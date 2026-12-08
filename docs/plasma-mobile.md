@@ -107,6 +107,17 @@ settings, a Folio dock) still win. The stock Dark Mode tile switches only
 between BreezeLight and BreezeDark, so it is disabled for new users in
 favour of the Vellum tile.
 
+The shell's own QML is compiled into its plugins and cannot be themed from
+outside, so the repository carries patched Alpine recipes. `plasma-mobile`
+draws the quick settings as a floating, rounded paper sheet of tiles that
+are solid ink when on and a faint well when off, each icon on a round paper
+seal, without shadows, translucency or scrolling labels; it also removes the
+soft shadows under status-bar, navigation and homescreen text, and makes
+Folio's labels and fills follow the colour scheme instead of assuming a dark
+wallpaper. `plasma-keyboard` caps the keyboard height at the screen width / 3.4, so the
+portrait keyboard is about as tall as the landscape one instead of 30% of a
+1600 px screen.
+
 Regenerate the wallpaper sources with `python3 tools/vellum/make-wallpaper.py`;
 the output is deterministic.
 

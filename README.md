@@ -128,8 +128,9 @@ Each release contains:
 - `jagar-boot.img` — the installed system's boot image;
 - `jagar-rootfs.ext4.zst` / `.tar.gz` — the root filesystem (ext4, label
   `jagar-root`);
-- the five modular Vanilla Alpine APKs (`linux-dc1`, `linux-dc1-modules`,
-  `dc1-base`, `dc1-audio`, `dc1-desktop`), plus the signed `APKINDEX.tar.gz`;
+- the eight modular Vanilla Alpine APKs (`linux-dc1`, `linux-dc1-modules`,
+  `dc1-base`, `dc1-audio`, `plasma-nm`, `plasma-keyboard`, `plasma-mobile`,
+  `dc1-desktop`), plus the signed `APKINDEX.tar.gz`;
 - `dc1-install.sh`, `dc1-migrate.sh`, and `dc1-repair-apk.sh`,
   `dc1-apk.rsa.pub`, `PROVENANCE`, `SOURCES`, `FILES.tsv`, the exact installed
   package inventory `PACKAGES.tsv`, and one `SHA256SUMS` covering all of it.

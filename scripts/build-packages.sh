@@ -1,6 +1,6 @@
 #!/bin/sh
 # Build the DC-1 Vanilla Alpine packages (linux-dc1, dc1-base, dc1-audio,
-# plasma-nm, dc1-desktop) inside a clean native aarch64 Alpine edge build chroot using
+# plasma-nm, plasma-keyboard, plasma-mobile, dc1-desktop) inside a clean native aarch64 Alpine edge build chroot using
 # standard abuild. No pmbootstrap, no pmaports, no deployment targets.
 set -eu
 
@@ -45,7 +45,7 @@ apkbuild_field() {
 # Check which recipes actually need building (unchanged pkgver-pkgrel APKs in
 # the cached repo are reused to preserve byte-identical release artifacts).
 to_build=""
-for pkg in linux-dc1 dc1-base dc1-audio plasma-nm dc1-desktop; do
+for pkg in linux-dc1 dc1-base dc1-audio plasma-nm plasma-keyboard plasma-mobile dc1-desktop; do
 	apkbuild="$aports_dir/$pkg/APKBUILD"
 	[ -f "$apkbuild" ] || { echo "missing $apkbuild" >&2; exit 1; }
 	ver=$(apkbuild_field "$apkbuild" pkgver)

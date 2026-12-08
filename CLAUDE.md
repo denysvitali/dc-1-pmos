@@ -65,7 +65,7 @@ floating branches. Kernel source is the public kernel repository's clean
 rebased linear series (`jagar-v7.4`) on mainline Linux at `KERNEL_COMMIT`,
 with `scripts/rebase-mainline.sh` for single-command mainline upgrades.
 
-Five standard Alpine recipes under `aports/` produce six runtime APKs (zero
+Seven standard Alpine recipes under `aports/` produce eight runtime APKs (zero
 `pmaports` / `pmbootstrap` / `postmarketos-*` / `systemd` dependencies):
 
 | Recipe under `aports/` | Output |
@@ -75,6 +75,8 @@ Five standard Alpine recipes under `aports/` produce six runtime APKs (zero
 | `dc1-audio` | ALSA UCM2 profile, WirePlumber fragment, and speaker mixer bring-up |
 | `dc1-desktop` | Plasma Mobile 6.8 on OpenRC + elogind, SDDM Wayland autologin, the Vellum greyscale look, frontlight/GPU/charging settings apps |
 | `plasma-nm` | Alpine's `plasma-nm` plus one patch: the mobile Wi-Fi KCM switch toggles the radio only on a user tap (otherwise it toggles forever). `pkgrel` >= 100 so it beats Alpine; rebase when Alpine bumps `pkgver`, drop once upstream ships the fix |
+| `plasma-keyboard` | Alpine's `plasma-keyboard` plus one patch: the Breeze style caps the keyboard height at screen width / 3.4, so portrait no longer gets a 30%-of-height keyboard. `pkgrel` >= 100; rebase when Alpine bumps `pkgver` |
+| `plasma-mobile` | Alpine's `plasma-mobile` (its `0001` patch and flashlight rule unchanged) plus `0002`: Vellum quick settings, no shell text shadows, and Folio colours that follow the scheme. Shell QML is compiled into the plugins, so it cannot be themed from outside. `pkgrel` >= 100; rebase when Alpine bumps `pkgver` |
 
 - Bump a recipe's `pkgrel` whenever its recipe or effective inputs change.
   CI reuses unchanged versions; an existing published APK filename must
@@ -83,7 +85,7 @@ Five standard Alpine recipes under `aports/` produce six runtime APKs (zero
   a script requires another shell; retain `set -eu` and fail-closed validation.
 - `linux-dc1-modules` owns all of `/lib/modules`, including kmod indexes;
   `linux-dc1` depends on its exact version. Export, signing, installed-version
-  parity, and `dc1-update` cover all six runtime APKs.
+  parity, and `dc1-update` cover all eight runtime APKs.
 - Kernel C and host tools use LLVM 20 + Rust/bindgen (for Linux 7.4+ Rust
   Binder): `LLVM=/usr/lib/llvm20/bin/`, `LD=/usr/bin/ld.lld`,
   `HOSTLD=/usr/bin/ld.lld`, `CC="ccache clang-20"`, `HOSTCC="clang-20"`
@@ -191,7 +193,7 @@ and the LocalSearch musl `LD_LIBRARY_PATH` drop-in for confined extractors.
   streamer. Normal system initramfs boots start neither; physical USB rescue
   is reserved for failed boots and installer mode. Charging mode excludes
   USB networking and DHCP as well as remote login daemons.
-- Automatic updates and parity checks cover all six runtime APKs. Respect
+- Automatic updates and parity checks cover all eight runtime APKs. Respect
   `/var/lib/dc1/no-auto-update`. Upstream versions must strictly lose to ours;
   bump `pkgrel` rather than bypassing the comparison gates.
 

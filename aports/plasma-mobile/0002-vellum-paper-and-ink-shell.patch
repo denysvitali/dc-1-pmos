@@ -1,0 +1,678 @@
+From cd0f72c1ba47586ce4aeed77fc0d6c5c8e0c989e Mon Sep 17 00:00:00 2001
+From: Denys Vitali <denys@denv.it>
+Date: Tue, 8 Dec 2026 21:10:51 +0100
+Subject: [PATCH] shell: paper-and-ink action drawer and homescreen for
+ greyscale panels
+
+The Daylight DC-1 has a greyscale reflective LCD. Hierarchy there can only
+come from luminance, weight and shape: hue is invisible, mid-greys
+compress under ambient light, and translucency, blur and soft shadows read
+as smudges while costing GPU time on a weak Mali.
+
+The stock drawer marks an enabled tile with the highlight colour tinted 60%
+into the background, which on such a panel is a muddy mid-grey with ink
+text and a heavier border; every tile carries a drop shadow; labels
+truncate or scroll as marquees. The status bar, navigation panel and
+homescreen labels carry soft drop shadows, and the Folio homescreen
+hard-codes white text and white translucent fills, assuming a dark
+wallpaper.
+
+Restyle them as paper and ink, deriving every colour from Kirigami.Theme
+so light and dark colour schemes both work:
+
+- Quick settings tiles are soft pebbles with a generous radius and no
+  border or shadow: enabled tiles are solid ink, disabled tiles a faint
+  well in the paper. Each icon sits on a round paper seal, so an enabled
+  tile reads as a stamp; icons are masked to ink so colourful icons keep
+  to the greyscale. Pressed tiles step slightly in luminance.
+- Tile titles are semibold and wrap to two lines; status text is dimmed
+  and wraps to a second line when the title fits on one, eliding only
+  past that. The marquee labels are gone. Row height grows to fit.
+- The landscape quick settings panel is a floating sheet of bright paper
+  with deeply rounded corners and one hairline, without MultiEffect or
+  rectangle shadows. The portrait drawer drops its gradient shadow. The
+  brightness control is a pill-shaped well. The full-screen backdrop is
+  opaque, and the page indicator marks the current page in ink.
+- The status bar, navigation panel, TextDropShadow and Folio's
+  DelegateShadow no longer draw shadows.
+- Folio labels, folder titles, category labels, the app drawer pill tab
+  bar and scroll bar use the Complementary colour set instead of white,
+  folder and press highlights are ink tints, and the app drawer, search
+  and settings backdrops lay paper over the wallpaper instead of dimming
+  it.
+
+Behaviour, gestures, pagination and the C++ side are unchanged.
+---
+ .../actiondrawer/private/BrightnessItem.qml   |  16 ++-
+ .../actiondrawer/private/ContentContainer.qml |   6 +-
+ .../actiondrawer/private/QuickSettings.qml    |  15 ++-
+ .../private/QuickSettingsDelegate.qml         |  31 ++++-
+ .../private/QuickSettingsDrawer.qml           |  22 +---
+ .../private/QuickSettingsFullDelegate.qml     | 108 ++++++++++--------
+ .../QuickSettingsMinimizedDelegate.qml        |  40 +++----
+ .../private/QuickSettingsPanel.qml            |  13 ++-
+ .../qml/components/TextDropShadow.qml         |   4 +-
+ .../qml/navigationpanel/NavigationPanel.qml   |   4 +-
+ .../mobileshell/qml/statusbar/StatusBar.qml   |   4 +-
+ .../qml/ExpandedCategoryAppGridTitle.qml      |   4 +-
+ .../homescreens/folio/qml/FolderViewTitle.qml |   8 +-
+ .../folio/qml/delegate/AbstractDelegate.qml   |   6 +-
+ .../folio/qml/delegate/AppDelegate.qml        |   5 +-
+ .../folio/qml/delegate/CategoryDelegate.qml   |  11 +-
+ .../folio/qml/delegate/DelegateFolderIcon.qml |   5 +-
+ .../folio/qml/delegate/DelegateShadow.qml     |   4 +-
+ containments/homescreens/folio/qml/main.qml   |  18 ++-
+ .../qml/private/AbstractAppDrawerGrid.qml     |   4 +-
+ .../folio/qml/private/PillTabBar.qml          |  15 ++-
+ 21 files changed, 208 insertions(+), 135 deletions(-)
+
+diff --git a/components/mobileshell/qml/actiondrawer/private/BrightnessItem.qml b/components/mobileshell/qml/actiondrawer/private/BrightnessItem.qml
+index 243348c..0da6be5 100644
+--- a/components/mobileshell/qml/actiondrawer/private/BrightnessItem.qml
++++ b/components/mobileshell/qml/actiondrawer/private/BrightnessItem.qml
+@@ -33,5 +33,8 @@ Item {
+     }
+ 
+-    MobileShell.PanelBackground {
++    // A pill-shaped well matching the tiles; while the rest of the drawer
++    // fades out during a brightness drag it turns into a floating paper
++    // pill with a hairline. No shadow.
++    Rectangle {
+         anchors.fill: parent
+         anchors.leftMargin: -Kirigami.Units.smallSpacing
+@@ -40,9 +43,14 @@ Item {
+         anchors.bottomMargin: -Kirigami.Units.smallSpacing * 2
+ 
+-        panelType: MobileShell.PanelBackground.PanelType.Base
+-        flatten:  root.brightnessPressedValue
++        radius: height / 2
++        color: Kirigami.ColorUtils.linearInterpolation(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, 0.07 * root.brightnessPressedValue)
++        border.width: root.brightnessPressedValue < 1 ? 1 : 0
++        border.color: {
++            const c = Kirigami.ColorUtils.linearInterpolation(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, 0.25);
++            return Qt.rgba(c.r, c.g, c.b, 1 - root.brightnessPressedValue);
++        }
+ 
+         Kirigami.Theme.inherit: false
+-        Kirigami.Theme.colorSet: Kirigami.Theme.Window
++        Kirigami.Theme.colorSet: Kirigami.Theme.View
+     }
+ 
+diff --git a/components/mobileshell/qml/actiondrawer/private/ContentContainer.qml b/components/mobileshell/qml/actiondrawer/private/ContentContainer.qml
+index aef9d15..8e59195 100644
+--- a/components/mobileshell/qml/actiondrawer/private/ContentContainer.qml
++++ b/components/mobileshell/qml/actiondrawer/private/ContentContainer.qml
+@@ -58,8 +58,6 @@ Item {
+     Rectangle {
+         anchors.fill: parent
+-        color: Qt.rgba(Kirigami.Theme.backgroundColor.r,
+-                       Kirigami.Theme.backgroundColor.g,
+-                       Kirigami.Theme.backgroundColor.b,
+-                       0.9)
++        // opaque paper: no ghosted content behind the drawer
++        color: Kirigami.Theme.backgroundColor
+         Behavior on color { ColorAnimation { duration: Kirigami.Units.longDuration; easing.type: Easing.OutQuad } }
+         opacity: Math.max(0, Math.min(brightnessPressedValue, actionDrawer.offset / root.minimizedQuickSettingsOffset))
+diff --git a/components/mobileshell/qml/actiondrawer/private/QuickSettings.qml b/components/mobileshell/qml/actiondrawer/private/QuickSettings.qml
+index f9b5536..516bfc3 100644
+--- a/components/mobileshell/qml/actiondrawer/private/QuickSettings.qml
++++ b/components/mobileshell/qml/actiondrawer/private/QuickSettings.qml
+@@ -35,5 +35,8 @@ Item {
+     readonly property real minimizedColumnWidth: Math.floor(width / minimizedColumns)
+ 
+-    readonly property real rowHeight: columnWidth * 0.7
++    // Tall enough for icon + a two-line title + one status line (see
++    // QuickSettingsFullDelegate) so labels wrap instead of truncating.
++    readonly property real rowHeight: Math.max(columnWidth * 0.7,
++        Math.ceil(Kirigami.Units.iconSizes.small + Kirigami.Units.smallSpacing * 9 + tileFontMetrics.lineSpacing * 3))
+     readonly property real fullHeight: fullView.implicitHeight
+ 
+@@ -57,4 +60,10 @@ Item {
+     readonly property alias brightnessPressedValue: brightnessItem.brightnessPressedValue
+ 
++    FontMetrics {
++        id: tileFontMetrics
++        font.pointSize: Kirigami.Theme.defaultFont.pointSize * 0.75
++        font.weight: Font.DemiBold
++    }
++
+     function resetSwipeView() {
+         swipeView.currentIndex = 0;
+@@ -205,7 +214,7 @@ Item {
+ 
+                         radius: parent.width / 2
+-                        color: Kirigami.Theme.disabledTextColor
++                        color: index === currentIndex ? Kirigami.Theme.textColor : Kirigami.Theme.disabledTextColor
+ 
+-                        opacity: index === currentIndex ? 0.95 : 0.45
++                        opacity: index === currentIndex ? 1 : 0.5
+                     }
+                 }
+diff --git a/components/mobileshell/qml/actiondrawer/private/QuickSettingsDelegate.qml b/components/mobileshell/qml/actiondrawer/private/QuickSettingsDelegate.qml
+index 10912ef..fec013d 100644
+--- a/components/mobileshell/qml/actiondrawer/private/QuickSettingsDelegate.qml
++++ b/components/mobileshell/qml/actiondrawer/private/QuickSettingsDelegate.qml
+@@ -45,10 +45,29 @@ MobileShell.BaseItem {
+     Kirigami.Theme.colorSet: Kirigami.Theme.Button
+ 
+-    readonly property color enabledButtonBorderColor: Qt.darker(Kirigami.Theme.highlightColor, 1.25)
+-    readonly property color disabledButtonBorderColor: separatorColorHelper(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, 0.2)
+-    readonly property color enabledButtonColor: Kirigami.ColorUtils.tintWithAlpha(Kirigami.Theme.highlightColor, Kirigami.Theme.backgroundColor, 0.6)
+-    readonly property color enabledButtonPressedColor: Kirigami.ColorUtils.tintWithAlpha(Kirigami.Theme.highlightColor, Kirigami.Theme.backgroundColor, 0.4);
+-    readonly property color disabledButtonColor: Kirigami.Theme.backgroundColor
+-    readonly property color disabledButtonPressedColor: Qt.darker(disabledButtonColor, 1.1)
++    // Vellum (paper and ink) palette for greyscale reflective panels: hierarchy
++    // comes from luminance only. An enabled tile is a solid ink pebble; a
++    // disabled tile is a soft well pressed into the paper sheet. Each tile
++    // carries its icon on a round paper seal, so an enabled tile reads as a
++    // stamp. Everything derives from the Button colour set, so light and dark
++    // schemes both work.
++    readonly property color inkColor: Kirigami.Theme.textColor
++    readonly property color paperColor: Kirigami.Theme.backgroundColor
++
++    readonly property color enabledButtonBorderColor: enabledButtonColor
++    readonly property color disabledButtonBorderColor: disabledButtonColor
++    readonly property color enabledButtonColor: inkColor
++    readonly property color enabledButtonPressedColor: Kirigami.ColorUtils.linearInterpolation(inkColor, paperColor, 0.2)
++    readonly property color disabledButtonColor: Kirigami.ColorUtils.linearInterpolation(paperColor, inkColor, 0.07)
++    readonly property color disabledButtonPressedColor: Kirigami.ColorUtils.linearInterpolation(paperColor, inkColor, 0.16)
++
++    // the round seal behind the icon: always paper, so the icon is always ink
++    readonly property color sealColor: paperColor
++    readonly property color sealIconColor: inkColor
++
++    // foreground colours for the tile's icon, title and status text
++    readonly property color contentColor: root.enabled ? paperColor : inkColor
++    readonly property color secondaryContentColor: root.enabled
++        ? Kirigami.ColorUtils.linearInterpolation(paperColor, inkColor, 0.25)
++        : Kirigami.ColorUtils.linearInterpolation(inkColor, paperColor, 0.4)
+ 
+     function separatorColorHelper(bg, fg, baseRatio) {
+diff --git a/components/mobileshell/qml/actiondrawer/private/QuickSettingsDrawer.qml b/components/mobileshell/qml/actiondrawer/private/QuickSettingsDrawer.qml
+index 2fc95e0..c69cd07 100644
+--- a/components/mobileshell/qml/actiondrawer/private/QuickSettingsDrawer.qml
++++ b/components/mobileshell/qml/actiondrawer/private/QuickSettingsDrawer.qml
+@@ -67,5 +67,5 @@ MobileShell.BaseItem {
+             id: background
+             anchors.fill: parent
+-            anchors.bottomMargin: shadow.height
++            anchors.bottomMargin: Kirigami.Units.largeSpacing
+             panelType: MobileShell.PanelBackground.PanelType.Flat
+             radius: 0
+@@ -82,23 +82,7 @@ MobileShell.BaseItem {
+             antialiasing: true
+ 
+-            // Only show separator on dark background
+-            visible: (Kirigami.ColorUtils.brightnessForColor(background.panelColor)) === Kirigami.ColorUtils.Dark ? 1 : 0
++            // a single hairline separates the drawer from the content below; no shadow
+             height: 1
+-            color: Kirigami.ColorUtils.tintWithAlpha(Kirigami.Theme.textColor, Kirigami.Theme.backgroundColor, 0.9)
+-        }
+-
+-        Rectangle {
+-            id: shadow
+-            anchors.top: background.bottom
+-            anchors.left: parent.left
+-            anchors.right: parent.right
+-            height: Kirigami.Units.largeSpacing
+-            opacity: 0.1
+-
+-            gradient: Gradient {
+-                orientation: Gradient.Vertical
+-                GradientStop { position: 0.0; color: 'black' }
+-                GradientStop { position: 1.0; color: 'transparent' }
+-            }
++            color: Kirigami.ColorUtils.linearInterpolation(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, 0.25)
+         }
+     }
+diff --git a/components/mobileshell/qml/actiondrawer/private/QuickSettingsFullDelegate.qml b/components/mobileshell/qml/actiondrawer/private/QuickSettingsFullDelegate.qml
+index da08c56..7944bd2 100644
+--- a/components/mobileshell/qml/actiondrawer/private/QuickSettingsFullDelegate.qml
++++ b/components/mobileshell/qml/actiondrawer/private/QuickSettingsFullDelegate.qml
+@@ -19,4 +19,5 @@ QuickSettingsDelegate {
+     id: root
+ 
++    // kept for API compatibility; labels no longer scroll (marquee) but wrap/elide
+     required property bool animationsEnabled
+ 
+@@ -27,30 +28,12 @@ QuickSettingsDelegate {
+     zoomScale: (ShellSettings.Settings.animationsEnabled && mouseArea.pressed) ? 0.9 : 1
+ 
+-    background: Item {
+-        // very simple shadow for performance
+-        Rectangle {
+-            anchors.top: parent.top
+-            anchors.topMargin: 1
+-            anchors.left: parent.left
+-            anchors.right: parent.right
+-            height: parent.height
+-
+-            radius: Kirigami.Units.cornerRadius
+-            color: Qt.rgba(0, 0, 0, 0.075)
+-        }
+-
+-        // background color
+-        Rectangle {
+-            anchors.fill: parent
+-            radius: Kirigami.Units.cornerRadius
+-            border.pixelAligned: false
+-            border.width: 1
+-            border.color: root.enabled ? root.enabledButtonBorderColor : root.disabledButtonBorderColor
+-            color: {
+-                if (root.enabled) {
+-                    return mouseArea.pressed ? root.enabledButtonPressedColor : root.enabledButtonColor
+-                } else {
+-                    return mouseArea.pressed ? root.disabledButtonPressedColor : root.disabledButtonColor
+-                }
++    // a soft pebble: generous radius, no border, no shadow
++    background: Rectangle {
++        radius: Kirigami.Units.gridUnit * 0.75
++        color: {
++            if (root.enabled) {
++                return mouseArea.pressed ? root.enabledButtonPressedColor : root.enabledButtonColor
++            } else {
++                return mouseArea.pressed ? root.disabledButtonPressedColor : root.disabledButtonColor
+             }
+         }
+@@ -73,34 +56,63 @@ QuickSettingsDelegate {
+         cursorShape: Qt.PointingHandCursor
+ 
+-        Kirigami.Icon {
+-            id: icon
+-            anchors.top: parent.top
+-            anchors.left: parent.left
+-            implicitWidth: Kirigami.Units.iconSizes.small
+-            implicitHeight: width
+-            source: root.icon
+-        }
+-
+         ColumnLayout {
+             id: column
+-            spacing: Kirigami.Units.smallSpacing
+-            anchors.right: parent.right
+-            anchors.left: parent.left
+-            anchors.bottom: parent.bottom
++            anchors.fill: parent
++            spacing: 0
++
++            // the seal: a paper disc carrying the ink icon
++            Rectangle {
++                id: seal
++                Layout.alignment: Qt.AlignLeft | Qt.AlignTop
++                implicitWidth: Kirigami.Units.iconSizes.small + Kirigami.Units.smallSpacing * 2.5
++                implicitHeight: implicitWidth
++                radius: width / 2
++                color: root.sealColor
++
++                Kirigami.Icon {
++                    id: icon
++                    anchors.centerIn: parent
++                    implicitWidth: Kirigami.Units.iconSizes.small
++                    implicitHeight: Kirigami.Units.iconSizes.small
++                    source: root.icon
++                    // recolour symbolic icons in ink; a mask keeps colourful
++                    // icons (airplane mode's red cross) from breaking the
++                    // greyscale seal
++                    color: root.sealIconColor
++                    isMask: true
++                }
++            }
+ 
+-            MobileShell.MarqueeLabel {
+-                scrollingEnabled: root.animationsEnabled
++            Item {
++                Layout.fillHeight: true
++                Layout.minimumHeight: Kirigami.Units.smallSpacing
++            }
++
++            // Title and status share a three-line budget (reserved by
++            // QuickSettings.rowHeight): the title may wrap to two lines, and
++            // the status may wrap to two when the title fits on one. Elide
++            // only past that, never scroll.
++            PlasmaComponents.Label {
++                id: titleLabel
+                 Layout.fillWidth: true
+-                inputText: root.text
++                text: root.text
++                textFormat: Text.PlainText
++                color: root.contentColor
++                wrapMode: Text.Wrap
++                maximumLineCount: 2
++                elide: Text.ElideRight
+                 font.pointSize: Kirigami.Theme.defaultFont.pointSize * 0.75 // TODO base height off of size of delegate
+-                font.weight: Font.Bold
++                font.weight: Font.DemiBold
+             }
+ 
+-            MobileShell.MarqueeLabel {
+-                scrollingEnabled: root.animationsEnabled
+-                inputText: root.statusText
+-                opacity: 0.6
+-
++            PlasmaComponents.Label {
+                 Layout.fillWidth: true
++                Layout.topMargin: Kirigami.Units.smallSpacing / 2
++                text: root.statusText
++                textFormat: Text.PlainText
++                color: root.secondaryContentColor
++                wrapMode: Text.Wrap
++                maximumLineCount: titleLabel.lineCount > 1 ? 1 : 2
++                elide: Text.ElideRight
+                 font.pointSize: Kirigami.Theme.defaultFont.pointSize * 0.75
+             }
+diff --git a/components/mobileshell/qml/actiondrawer/private/QuickSettingsMinimizedDelegate.qml b/components/mobileshell/qml/actiondrawer/private/QuickSettingsMinimizedDelegate.qml
+index d925331..5ea75fa 100644
+--- a/components/mobileshell/qml/actiondrawer/private/QuickSettingsMinimizedDelegate.qml
++++ b/components/mobileshell/qml/actiondrawer/private/QuickSettingsMinimizedDelegate.qml
+@@ -24,30 +24,14 @@ QuickSettingsDelegate {
+     zoomScale: (ShellSettings.Settings.animationsEnabled && mouseArea.pressed) ? 0.9 : 1
+ 
+-    background: Item {
+-        // very simple shadow for performance
+-        Rectangle {
+-            anchors.top: parent.top
+-            anchors.topMargin: 1
+-            anchors.left: parent.left
+-            anchors.right: parent.right
+-            height: parent.height
+-
+-            radius: Kirigami.Units.cornerRadius
+-            color: Qt.rgba(0, 0, 0, 0.075)
+-        }
+-
+-        // background
+-        Rectangle {
+-            anchors.fill: parent
+-            radius: Kirigami.Units.cornerRadius
+-            border.pixelAligned: false
+-            border.width: 1
+-            border.color: root.enabled ? root.enabledButtonBorderColor : root.disabledButtonBorderColor
+-            color: {
+-                if (root.enabled) {
+-                    return mouseArea.pressed ? root.enabledButtonPressedColor : root.enabledButtonColor
+-                } else {
+-                    return mouseArea.pressed ? root.disabledButtonPressedColor : root.disabledButtonColor
+-                }
++    // flat tile: no shadow, hairline border only when off
++    background: Rectangle {
++        radius: Kirigami.Units.cornerRadius
++        border.width: root.enabled ? 0 : 1
++        border.color: root.enabled ? root.enabledButtonBorderColor : root.disabledButtonBorderColor
++        color: {
++            if (root.enabled) {
++                return mouseArea.pressed ? root.enabledButtonPressedColor : root.enabledButtonColor
++            } else {
++                return mouseArea.pressed ? root.disabledButtonPressedColor : root.disabledButtonColor
+             }
+         }
+@@ -76,4 +60,8 @@ QuickSettingsDelegate {
+             implicitHeight: width
+             source: root.icon
++            // recolour symbolic icons; force a mask on the ink plate so
++            // colourful icons cannot disappear into it
++            color: root.contentColor
++            isMask: root.enabled
+         }
+     }
+diff --git a/components/mobileshell/qml/actiondrawer/private/QuickSettingsPanel.qml b/components/mobileshell/qml/actiondrawer/private/QuickSettingsPanel.qml
+index 9a19b0c..fddb9e8 100644
+--- a/components/mobileshell/qml/actiondrawer/private/QuickSettingsPanel.qml
++++ b/components/mobileshell/qml/actiondrawer/private/QuickSettingsPanel.qml
+@@ -48,12 +48,19 @@ MobileShell.BaseItem {
+     Kirigami.Theme.colorSet: Kirigami.Theme.Window
+ 
+-    background: MobileShell.PanelBackground {
++    // A floating sheet of bright paper with deeply rounded corners, inset
++    // from the screen edges and outlined by a single hairline: no shadow and
++    // no translucency, so it stays crisp on a reflective panel and costs the
++    // GPU nothing.
++    background: Rectangle {
+         anchors.fill: parent
+         anchors.margins: Kirigami.Units.largeSpacing
+-        panelType: MobileShell.PanelBackground.PanelType.Base
+         opacity: brightnessPressedValue
++        radius: Kirigami.Units.gridUnit * 1.5
++        color: Kirigami.Theme.backgroundColor
++        border.width: 1
++        border.color: Kirigami.ColorUtils.linearInterpolation(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, 0.3)
+ 
+         Kirigami.Theme.inherit: false
+-        Kirigami.Theme.colorSet: Kirigami.Theme.Window
++        Kirigami.Theme.colorSet: Kirigami.Theme.View
+     }
+ 
+diff --git a/components/mobileshell/qml/components/TextDropShadow.qml b/components/mobileshell/qml/components/TextDropShadow.qml
+index 698d16d..d853021 100644
+--- a/components/mobileshell/qml/components/TextDropShadow.qml
++++ b/components/mobileshell/qml/components/TextDropShadow.qml
+@@ -7,6 +7,8 @@ import QtQuick.Effects
+ // Use a drop shadow when text needs to be contrasted over a background.
+ 
++// Vellum: disabled. On a greyscale reflective panel a soft shadow reads as
++// smudged text rather than contrast; the effect now passes its source through.
+ MultiEffect {
+-    shadowEnabled: true
++    shadowEnabled: false
+     shadowVerticalOffset: 1
+     blurMax: 8
+diff --git a/components/mobileshell/qml/navigationpanel/NavigationPanel.qml b/components/mobileshell/qml/navigationpanel/NavigationPanel.qml
+index d0828a7..7168e61 100644
+--- a/components/mobileshell/qml/navigationpanel/NavigationPanel.qml
++++ b/components/mobileshell/qml/navigationpanel/NavigationPanel.qml
+@@ -36,7 +36,9 @@ Item {
+ 
+     // drop shadow for icons
++    // Vellum: no soft shadows. On a greyscale reflective panel they read as
++    // smudged text rather than contrast, and each one costs a GPU pass.
+     MultiEffect {
+         anchors.fill: icons
+-        visible: shadow
++        visible: false
+         source: icons
+         blurMax: 16
+diff --git a/components/mobileshell/qml/statusbar/StatusBar.qml b/components/mobileshell/qml/statusbar/StatusBar.qml
+index 0c69f89..322eb05 100644
+--- a/components/mobileshell/qml/statusbar/StatusBar.qml
++++ b/components/mobileshell/qml/statusbar/StatusBar.qml
+@@ -61,7 +61,9 @@ Item {
+ 
+     // drop shadow for icons
++    // Vellum: no soft shadows. On a greyscale reflective panel they read as
++    // smudged text rather than contrast, and each one costs a GPU pass.
+     MultiEffect {
+         anchors.fill: control
+-        visible: showDropShadow
++        visible: false
+         source: control
+         blurMax: 16
+diff --git a/containments/homescreens/folio/qml/ExpandedCategoryAppGridTitle.qml b/containments/homescreens/folio/qml/ExpandedCategoryAppGridTitle.qml
+index 70a3a9a..f462aa0 100644
+--- a/containments/homescreens/folio/qml/ExpandedCategoryAppGridTitle.qml
++++ b/containments/homescreens/folio/qml/ExpandedCategoryAppGridTitle.qml
+@@ -42,5 +42,7 @@ Item {
+ 
+         text: categoryAppGrid.__category
+-        color: "white"
++        Kirigami.Theme.inherit: false
++        Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
++        color: Kirigami.Theme.textColor
+         style: Text.Normal
+         styleColor: "transparent"
+diff --git a/containments/homescreens/folio/qml/FolderViewTitle.qml b/containments/homescreens/folio/qml/FolderViewTitle.qml
+index 0b62cea..101a05d 100644
+--- a/containments/homescreens/folio/qml/FolderViewTitle.qml
++++ b/containments/homescreens/folio/qml/FolderViewTitle.qml
+@@ -41,5 +41,7 @@ MobileShell.BaseItem {
+         TextEdit {
+             text: root.folder ? root.folder.name : ""
+-            color: "white"
++            Kirigami.Theme.inherit: false
++            Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
++            color: Kirigami.Theme.textColor
+             selectByMouse: true
+             wrapMode: TextEdit.Wrap
+@@ -74,5 +76,7 @@ MobileShell.BaseItem {
+         QQC2.Label {
+             text: root.folder ? root.folder.name : ""
+-            color: "white"
++            Kirigami.Theme.inherit: false
++            Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
++            color: Kirigami.Theme.textColor
+             style: Text.Normal
+             styleColor: "transparent"
+diff --git a/containments/homescreens/folio/qml/delegate/AbstractDelegate.qml b/containments/homescreens/folio/qml/delegate/AbstractDelegate.qml
+index daf77a4..e8b90e8 100644
+--- a/containments/homescreens/folio/qml/delegate/AbstractDelegate.qml
++++ b/containments/homescreens/folio/qml/delegate/AbstractDelegate.qml
+@@ -164,5 +164,9 @@ Folio.DelegateTouchArea {
+ 
+                 text: root.name
+-                color: "white"
++                Kirigami.Theme.inherit: false
++                Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
++                // Vellum: follow the colour scheme instead of assuming a dark
++                // wallpaper (Complementary is ink on the paper wallpaper).
++                color: Kirigami.Theme.textColor
+             }
+         }
+diff --git a/containments/homescreens/folio/qml/delegate/AppDelegate.qml b/containments/homescreens/folio/qml/delegate/AppDelegate.qml
+index 0088659..5e624ff 100644
+--- a/containments/homescreens/folio/qml/delegate/AppDelegate.qml
++++ b/containments/homescreens/folio/qml/delegate/AppDelegate.qml
+@@ -64,5 +64,8 @@ AbstractDelegate {
+             id: rect
+             radius: Kirigami.Units.cornerRadius
+-            color: Qt.rgba(255, 255, 255, 0.3)
++            // Vellum: an ink tint (Complementary text) instead of white
++            Kirigami.Theme.inherit: false
++            Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
++            color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.1)
+             anchors.fill: parent
+ 
+diff --git a/containments/homescreens/folio/qml/delegate/CategoryDelegate.qml b/containments/homescreens/folio/qml/delegate/CategoryDelegate.qml
+index 59abb6b..c169986 100644
+--- a/containments/homescreens/folio/qml/delegate/CategoryDelegate.qml
++++ b/containments/homescreens/folio/qml/delegate/CategoryDelegate.qml
+@@ -127,6 +127,9 @@ FocusScope {
+             radius: categoryFolderRadius
+ 
+-            property color backgroundColor: "white"
+-            color: Qt.rgba(backgroundColor.r, backgroundColor.g, backgroundColor.b, 0.15)
++            // Vellum: an ink tint (Complementary text) instead of white
++            Kirigami.Theme.inherit: false
++            Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
++            property color backgroundColor: Kirigami.Theme.textColor
++            color: Qt.rgba(backgroundColor.r, backgroundColor.g, backgroundColor.b, 0.08)
+ 
+             GridLayout {
+@@ -395,5 +398,7 @@ FocusScope {
+ 
+             text: root.category
+-            color: "white"
++            Kirigami.Theme.inherit: false
++            Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
++            color: Kirigami.Theme.textColor
+         }
+     }
+diff --git a/containments/homescreens/folio/qml/delegate/DelegateFolderIcon.qml b/containments/homescreens/folio/qml/delegate/DelegateFolderIcon.qml
+index f7e5d5f..c68e538 100644
+--- a/containments/homescreens/folio/qml/delegate/DelegateFolderIcon.qml
++++ b/containments/homescreens/folio/qml/delegate/DelegateFolderIcon.qml
+@@ -27,5 +27,8 @@ Item {
+         id: rect
+         radius: Kirigami.Units.cornerRadius
+-        color: Qt.rgba(255, 255, 255, 0.3)
++        // Vellum: an ink tint (Complementary text) instead of white
++        Kirigami.Theme.inherit: false
++        Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
++        color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.1)
+         anchors.fill: parent
+ 
+diff --git a/containments/homescreens/folio/qml/delegate/DelegateShadow.qml b/containments/homescreens/folio/qml/delegate/DelegateShadow.qml
+index ac8754f..441488f 100644
+--- a/containments/homescreens/folio/qml/delegate/DelegateShadow.qml
++++ b/containments/homescreens/folio/qml/delegate/DelegateShadow.qml
+@@ -5,6 +5,8 @@ import QtQuick
+ import QtQuick.Effects
+ 
++// Vellum: disabled. On a greyscale reflective panel a soft shadow reads as
++// smudged text rather than contrast; the effect now passes its source through.
+ MultiEffect {
+-    shadowEnabled: true
++    shadowEnabled: false
+     shadowVerticalOffset: 1
+     blurMax: 16
+diff --git a/containments/homescreens/folio/qml/main.qml b/containments/homescreens/folio/qml/main.qml
+index 6314d70..c4c6618 100644
+--- a/containments/homescreens/folio/qml/main.qml
++++ b/containments/homescreens/folio/qml/main.qml
+@@ -120,5 +120,9 @@ ContainmentItem {
+         id: appDrawerBackground
+         anchors.fill: parent
+-        color: Qt.rgba(0, 0, 0, 0.2)
++        // Vellum: lay a sheet of paper over the wallpaper instead of dimming
++        // it, so the app drawer, search and settings read as ink on paper.
++        Kirigami.Theme.inherit: false
++        Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
++        color: Qt.rgba(Kirigami.Theme.backgroundColor.r, Kirigami.Theme.backgroundColor.g, Kirigami.Theme.backgroundColor.b, 0.88)
+ 
+         opacity: folio.HomeScreenState.appDrawerOpenProgress
+@@ -128,5 +132,9 @@ ContainmentItem {
+         id: searchWidgetBackground
+         anchors.fill: parent
+-        color: Qt.rgba(0, 0, 0, 0.2)
++        // Vellum: lay a sheet of paper over the wallpaper instead of dimming
++        // it, so the app drawer, search and settings read as ink on paper.
++        Kirigami.Theme.inherit: false
++        Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
++        color: Qt.rgba(Kirigami.Theme.backgroundColor.r, Kirigami.Theme.backgroundColor.g, Kirigami.Theme.backgroundColor.b, 0.88)
+ 
+         opacity: folio.HomeScreenState.searchWidgetOpenProgress
+@@ -136,5 +144,9 @@ ContainmentItem {
+         id: settingsViewBackground
+         anchors.fill: parent
+-        color: Qt.rgba(0, 0, 0, 0.2)
++        // Vellum: lay a sheet of paper over the wallpaper instead of dimming
++        // it, so the app drawer, search and settings read as ink on paper.
++        Kirigami.Theme.inherit: false
++        Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
++        color: Qt.rgba(Kirigami.Theme.backgroundColor.r, Kirigami.Theme.backgroundColor.g, Kirigami.Theme.backgroundColor.b, 0.88)
+ 
+         opacity: folio.HomeScreenState.settingsOpenProgress
+diff --git a/containments/homescreens/folio/qml/private/AbstractAppDrawerGrid.qml b/containments/homescreens/folio/qml/private/AbstractAppDrawerGrid.qml
+index a78db02..990d901 100644
+--- a/containments/homescreens/folio/qml/private/AbstractAppDrawerGrid.qml
++++ b/containments/homescreens/folio/qml/private/AbstractAppDrawerGrid.qml
+@@ -117,5 +117,7 @@ MobileShell.GridView {
+         contentItem: Rectangle {
+             radius: width / 2
+-            color: Qt.rgba(1, 1, 1, 0.3)
++            Kirigami.Theme.inherit: false
++            Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
++            color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.3)
+         }
+     }
+diff --git a/containments/homescreens/folio/qml/private/PillTabBar.qml b/containments/homescreens/folio/qml/private/PillTabBar.qml
+index 4ad024c..7ed4f5c 100644
+--- a/containments/homescreens/folio/qml/private/PillTabBar.qml
++++ b/containments/homescreens/folio/qml/private/PillTabBar.qml
+@@ -20,9 +20,14 @@ FocusScope {
+     property int count: repeater.count
+ 
+-    property color backgroundColor: Qt.rgba(1, 1, 1, 0.15)
+-    property color highlightColor: Qt.rgba(1, 1, 1, 0.2)
+-    property color activeHighlightColor: Qt.rgba(1, 1, 1, 0.3)
+-    property color textColor: Qt.rgba(1, 1, 1, 0.9)
+-    property color activeTextColor: "white"
++    // Vellum: tints of the Complementary text colour (ink on the paper
++    // wallpaper) instead of white, which assumed a dark wallpaper.
++    Kirigami.Theme.inherit: false
++    Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
++    readonly property color __fg: Kirigami.Theme.textColor
++    property color backgroundColor: Qt.rgba(__fg.r, __fg.g, __fg.b, 0.08)
++    property color highlightColor: Qt.rgba(__fg.r, __fg.g, __fg.b, 0.14)
++    property color activeHighlightColor: Qt.rgba(__fg.r, __fg.g, __fg.b, 0.2)
++    property color textColor: Qt.rgba(__fg.r, __fg.g, __fg.b, 0.85)
++    property color activeTextColor: __fg
+     property font font
+     property real padding: Kirigami.Units.smallSpacing * 0.5 // internal padding around the active pill

@@ -1,0 +1,52 @@
+# Maintainer: Denys Vitali <denys@denv.it>
+# Alpine community/plasma-keyboard with one DC-1 change: the Breeze keyboard
+# style caps the panel height by the screen width, so a 4:3 tablet in
+# portrait no longer gets a keyboard covering 30% of a 1600 px tall screen
+# (see the patch). pkgrel starts at 100 so this build strictly beats Alpine's
+# plasma-keyboard-$pkgver-r0..r99; rebase onto Alpine's recipe whenever
+# Alpine bumps pkgver.
+pkgname=plasma-keyboard
+pkgver=6.8.4
+pkgrel=100
+pkgdesc="Virtual keyboard for Qt-based desktops (DC-1 portrait height cap)"
+arch="aarch64"
+url="https://invent.kde.org/plasma/plasma-keyboard"
+license="(GPL-2.0-only OR GPL-3.0-only) AND (LGPL-2.1-only OR LGPL-3.0-only)"
+makedepends="
+	extra-cmake-modules
+	kcmutils-dev
+	kcoreaddons-dev
+	ki18n-dev
+	libplasma-dev
+	qt6-qtbase-dev
+	qt6-qtdeclarative-dev
+	qt6-qtdeclarative-private-dev
+	qt6-qtvirtualkeyboard-dev
+	qt6-qtwayland-dev
+	samurai
+	wayland-dev
+	wayland-protocols
+	"
+options="!check" # No tests
+subpackages="$pkgname-lang"
+source="
+	https://download.kde.org/stable/plasma/$pkgver/plasma-keyboard-$pkgver.tar.xz
+	0001-breeze-style-cap-keyboard-height-by-screen-width.patch
+	"
+
+build() {
+	cmake -B build -G Ninja \
+		-DCMAKE_BUILD_TYPE=MinSizeRel \
+		-DCMAKE_INSTALL_PREFIX=/usr \
+		-DCMAKE_INSTALL_LIBDIR=lib
+	cmake --build build
+}
+
+package() {
+	DESTDIR="$pkgdir" cmake --install build
+}
+
+sha512sums="
+efdd25e97997901aebcbbf93b54afb32bbbfa783f5176134ff6f3e35f1e56da3a82afc7529051a7373c126da2abd89b86c51ef3569e8c186bdbbc592051ca263  plasma-keyboard-6.8.4.tar.xz
+b3693049b577f60ecaedad94d184d02701179ded6ae3038b94159dd810f9f3334b540c6aa3f6b4037167682bdeea05f899f2ed264850111955e9b3095148befb  0001-breeze-style-cap-keyboard-height-by-screen-width.patch
+"

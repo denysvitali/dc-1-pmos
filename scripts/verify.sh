@@ -9,6 +9,8 @@ base_dir="$aports_dir/dc1-base"
 audio_dir="$aports_dir/dc1-audio"
 desktop_dir="$aports_dir/dc1-desktop"
 plasma_nm_dir="$aports_dir/plasma-nm"
+plasma_keyboard_dir="$aports_dir/plasma-keyboard"
+plasma_mobile_dir="$aports_dir/plasma-mobile"
 
 fail() {
 	echo "Vanilla Alpine packaging verification failed: $*" >&2
@@ -22,7 +24,9 @@ for file in \
 	"$base_dir/APKBUILD" \
 	"$audio_dir/APKBUILD" \
 	"$desktop_dir/APKBUILD" \
-	"$plasma_nm_dir/APKBUILD"; do
+	"$plasma_nm_dir/APKBUILD" \
+	"$plasma_keyboard_dir/APKBUILD" \
+	"$plasma_mobile_dir/APKBUILD"; do
 	[ -f "$file" ] || fail "missing $file"
 done
 
@@ -44,7 +48,9 @@ for s in \
 	"$base_dir/APKBUILD" \
 	"$audio_dir/APKBUILD" \
 	"$desktop_dir/APKBUILD" \
-	"$plasma_nm_dir/APKBUILD"; do
+	"$plasma_nm_dir/APKBUILD" \
+	"$plasma_keyboard_dir/APKBUILD" \
+	"$plasma_mobile_dir/APKBUILD"; do
 	sh -n "$s"
 done
 
@@ -59,8 +65,9 @@ python3 "$script_dir/tests/test_verify_kernel_artifacts.py"
 python3 "$script_dir/tests/test_verify_kernel_modules.py"
 python3 "$script_dir/tests/test_kernel_config.py"
 
-# Positional source/sha512sums verification across all five Alpine recipes.
-for dir in "$kernel_dir" "$base_dir" "$audio_dir" "$desktop_dir" "$plasma_nm_dir"; do
+# Positional source/sha512sums verification across all seven Alpine recipes.
+for dir in "$kernel_dir" "$base_dir" "$audio_dir" "$desktop_dir" "$plasma_nm_dir" \
+	"$plasma_keyboard_dir" "$plasma_mobile_dir"; do
 	(
 		cd "$dir" || exit 1
 		startdir=$(pwd)

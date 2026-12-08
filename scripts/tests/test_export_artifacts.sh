@@ -24,6 +24,10 @@ desktop_ver=$(apkbuild_field "$aports/dc1-desktop/APKBUILD" pkgver)
 desktop_rel=$(apkbuild_field "$aports/dc1-desktop/APKBUILD" pkgrel)
 nm_ver=$(apkbuild_field "$aports/plasma-nm/APKBUILD" pkgver)
 nm_rel=$(apkbuild_field "$aports/plasma-nm/APKBUILD" pkgrel)
+kb_ver=$(apkbuild_field "$aports/plasma-keyboard/APKBUILD" pkgver)
+kb_rel=$(apkbuild_field "$aports/plasma-keyboard/APKBUILD" pkgrel)
+pm_ver=$(apkbuild_field "$aports/plasma-mobile/APKBUILD" pkgver)
+pm_rel=$(apkbuild_field "$aports/plasma-mobile/APKBUILD" pkgrel)
 
 root="$tmp/rootfs"
 mkdir -p "$root/sbin" "$root/etc" "$root/boot/dtbs/mediatek" \
@@ -46,6 +50,8 @@ write_installed_db() {
 	[ "$av" = - ] || printf 'P:dc1-audio\nV:%s\nA:noarch\n\n' "$av" >>"$r/lib/apk/db/installed"
 	[ "$dv" = - ] || printf 'P:dc1-desktop\nV:%s\nA:noarch\n\n' "$dv" >>"$r/lib/apk/db/installed"
 	printf 'P:plasma-nm\nV:%s\nA:aarch64\n\n' "$nm_ver-r$nm_rel" >>"$r/lib/apk/db/installed"
+	printf 'P:plasma-keyboard\nV:%s\nA:aarch64\n\n' "$kb_ver-r$kb_rel" >>"$r/lib/apk/db/installed"
+	printf 'P:plasma-mobile\nV:%s\nA:aarch64\n\n' "$pm_ver-r$pm_rel" >>"$r/lib/apk/db/installed"
 	[ -z "$extra" ] || printf '%s\n\n' "$extra" >>"$r/lib/apk/db/installed"
 }
 
@@ -61,6 +67,8 @@ base_apk="dc1-base-$base_ver-r$base_rel.apk"
 audio_apk="dc1-audio-$audio_ver-r$audio_rel.apk"
 desktop_apk="dc1-desktop-$desktop_ver-r$desktop_rel.apk"
 nm_apk="plasma-nm-$nm_ver-r$nm_rel.apk"
+kb_apk="plasma-keyboard-$kb_ver-r$kb_rel.apk"
+pm_apk="plasma-mobile-$pm_ver-r$pm_rel.apk"
 
 mkdir -p "$tmp/kernel-apk/boot"
 cp "$root/boot/vmlinuz" "$tmp/kernel-apk/boot/vmlinuz"
@@ -79,6 +87,8 @@ printf 'fake\n' >"$packages/$base_apk"
 printf 'fake\n' >"$packages/$audio_apk"
 printf 'fake\n' >"$packages/$desktop_apk"
 printf 'fake\n' >"$packages/$nm_apk"
+printf 'fake\n' >"$packages/$kb_apk"
+printf 'fake\n' >"$packages/$pm_apk"
 printf 'stale\n' >"$packages/linux-dc1-0.1-r0.apk"
 printf 'alpine=edge\n' >"$tmp/SOURCES"
 
@@ -90,11 +100,12 @@ PMOS_EXT4_SIZE_MIB=32 sh "$exporter" "$root" "$tmp/packages" "$tmp/SOURCES" \
 for f in jagar-rootfs.tar.gz jagar-rootfs.ext4.zst FILES.tsv PACKAGES.tsv SOURCES \
 	PROVENANCE SHA256SUMS boot/Image.gz boot/mt8781-daylight-jagar.dtb \
 	"packages/$kernel_apk" "packages/$modules_apk" "packages/$base_apk" \
-	"packages/$audio_apk" "packages/$desktop_apk" "packages/$nm_apk"; do
+	"packages/$audio_apk" "packages/$desktop_apk" "packages/$nm_apk" \
+	"packages/$kb_apk" "packages/$pm_apk"; do
 	[ -s "$out/$f" ] || fail "missing or empty output: $f"
 done
-[ "$(find "$out/packages" -name '*.apk' | wc -l | tr -d ' ')" = 6 ] ||
-	fail "export did not publish exactly 6 APKs"
+[ "$(find "$out/packages" -name '*.apk' | wc -l | tr -d ' ')" = 8 ] ||
+	fail "export did not publish exactly 8 APKs"
 (cd "$out" && sha256sum -c SHA256SUMS >/dev/null) ||
 	fail "SHA256SUMS verification failed"
 

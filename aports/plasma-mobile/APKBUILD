@@ -1,0 +1,120 @@
+# Maintainer: Denys Vitali <denys@denv.it>
+# Alpine community/plasma-mobile with one DC-1 change (0002): the action
+# drawer, status bar and Folio homescreen are redrawn as paper and ink for the
+# greyscale reflective panel (ink and paper quick-settings pebbles, no soft
+# shadows, labels that follow the colour scheme instead of assuming a dark
+# wallpaper). 0001 and 99-flashlight.rules are Alpine's (0001 minus a
+# trailing blank line). pkgrel starts at 100 so this build strictly beats
+# Alpine's plasma-mobile-$pkgver-r0..r99; rebase onto Alpine's recipe whenever
+# Alpine bumps pkgver.
+pkgname=plasma-mobile
+pkgver=6.8.4
+pkgrel=100
+pkgdesc="Modules providing phone functionality for Plasma (DC-1 quick settings)"
+arch="aarch64"
+url="https://www.plasma-mobile.org/"
+license="GPL-2.0-or-later AND LGPL-2.1-or-later"
+depends="
+	bluez-qt
+	breeze-icons
+	dbus-x11
+	feedbackd
+	kpipewire
+	kquickcharts
+	plasma-activities
+	plasma-keyboard
+	plasma-nano
+	plasma-nm
+	plasma-pa
+	plasma-settings
+	plasma-workspace
+	qqc2-breeze-style
+	"
+makedepends="
+	extra-cmake-modules
+	kauth-dev
+	kbookmarks-dev
+	kcodecs-dev
+	kcompletion-dev
+	kconfig-dev
+	kconfigwidgets-dev
+	kcoreaddons-dev
+	kdbusaddons-dev
+	kdeclarative-dev
+	ki18n-dev
+	kio-dev
+	kirigami-addons-dev
+	kitemviews-dev
+	kjobwidgets-dev
+	knotifications-dev
+	kpackage-dev
+	kpeople-dev
+	kservice-dev
+	kwayland-dev
+	kwidgetsaddons-dev
+	kwin-dev
+	kwindowsystem-dev
+	kxmlgui-dev
+	libphonenumber-dev
+	libplasma-dev
+	modemmanager-qt-dev
+	networkmanager-qt-dev
+	plasma-activities-dev
+	plasma-workspace-dev
+	qcoro-dev
+	qt6-qtdeclarative-dev
+	samurai
+	solid-dev
+	"
+# Alpine runs ctest; the build chroot has no headless compositor, and the
+# DC-1 patch only changes QML.
+options="!check"
+subpackages="
+	$pkgname-lang
+	$pkgname-systemd
+	$pkgname-waydroid
+	"
+provides="plasma-phone-components=$pkgver-r$pkgrel" # For backwards compatibility
+replaces="plasma-phone-components" # For backwards compatibility
+source="
+	https://download.kde.org/stable/plasma/$pkgver/plasma-mobile-$pkgver.tar.xz
+	99-flashlight.rules
+	0001-plasma-mobile-Work-around-Qt6.12-change-that-prevents-taskswitcher-from-loading.patch
+	0002-vellum-paper-and-ink-shell.patch
+	"
+
+build() {
+	cmake -B build -G Ninja \
+		-DCMAKE_BUILD_TYPE=RelWithDebInfo \
+		-DCMAKE_INSTALL_PREFIX=/usr \
+		-DCMAKE_INSTALL_LIBDIR=lib \
+		-DINSTALL_SYSTEMD_SERVICE=ON
+	cmake --build build
+}
+
+package() {
+	DESTDIR="$pkgdir" cmake --install build
+
+	install -Dm644 "$srcdir"/99-flashlight.rules -t "$pkgdir"/usr/lib/udev/rules.d/
+}
+
+waydroid() {
+	pkgdesc="$pkgdesc - Waydroid integration"
+	install_if="$pkgname=$pkgver-r$pkgrel waydroid"
+
+	amove usr/lib/libexec/kf6/kauth/waydroidhelper
+	amove usr/lib/qt6/plugins/plasma/kcms/systemsettings/kcm_waydroidintegration.so
+	amove usr/lib/qt6/qml/org/kde/plasma/private/mobileshell/waydroidintegrationplugin
+	amove usr/share/applications/kcm_waydroidintegration.desktop
+	amove usr/share/dbus-1/system-services/*waydroidhelper.service
+	amove usr/share/dbus-1/system.d/*waydroidhelper.conf
+	amove usr/share/plasma/quicksettings/*waydroid
+	amove usr/share/polkit-1/actions/*waydroidhelper.policy
+}
+
+sha512sums="
+c533492e57e12b087e5f295cd079d0163a36580335ab8c2799b9714926de90a217b7c2abbefcda2c0e8b547c29764f1bceb19099d33a6a7a29a81b8ef6c5bfd8  plasma-mobile-6.8.4.tar.xz
+4badc25cbb7dc84d6af54cff5f3c09dcc37da86b7e930bdcab6d75f8dd90ef0dd9c8a3837ab696b1f4de9cad82d5e64ddd44904640a92e910a8f45524542be95  99-flashlight.rules
+dfe9c7ede10dcd00a60e0e5b691cbeb2078b684f6905ad517445cb0a5a17e3bcfcdced617f59c8a71f29f4fa9a6a5613541f879942c6ca56d0133c121106ccb2  0001-plasma-mobile-Work-around-Qt6.12-change-that-prevents-taskswitcher-from-loading.patch
+8cd89919606df3489199ca899f1af876d74c50a21140488ecc4b4b96b4a2e36271d2cd9fc54836415b1b2c51502ffff4cc7a87d619196f53e41de99cb0af8ae7  0002-vellum-paper-and-ink-shell.patch
+"

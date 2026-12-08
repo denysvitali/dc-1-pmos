@@ -1,0 +1,26 @@
+Subject: [PATCH] breeze style: cap the keyboard height by the screen width
+
+The Breeze keyboard style makes the panel 30% of the screen height. On a
+4:3 tablet held in portrait that is 40% of the screen width: a 1200x1600
+panel gets a 480 px keyboard (320 px taller keys than in landscape) that
+covers nearly a third of the content area. Cap the height at the screen
+width divided by 3.4, so a portrait tablet gets about the same keyboard as
+in landscape. Landscape screens and phones are unchanged in practice: the
+30% term or the 150 px floor still wins there.
+---
+--- a/src/styles/breeze/style.qml
++++ b/src/styles/breeze/style.qml
+@@ -50,8 +50,11 @@
+         }
+     }
+ 
+-    // Always have the keyboard panel be 30% of the screen height, or 150px (whichever is larger)
+-    readonly property real targetKeyboardHeight: Math.max(Screen.height * 0.3, 150)
++    // The keyboard panel is 30% of the screen height, but never taller than
++    // the screen width divided by 3.4, and at least 150px. The width cap keeps
++    // portrait tablets from getting a keyboard far taller than in landscape
++    // (30% of a 4:3 portrait screen is 40% of its width).
++    readonly property real targetKeyboardHeight: Math.max(Math.min(Screen.height * 0.3, Screen.width / 3.4), 150)
+ 
+     // The value to multiply the height by to get the width
+     readonly property real aspectRatio: {
