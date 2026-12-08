@@ -141,7 +141,10 @@ EOF
 
 	# Create build-time placeholder account (renamed & password-hashed by
 	# installer/src/provision.sh before sshd is enabled). Lock root.
-	chroot "$rootfs_dir" /bin/sh -eu <<'EOF'
+	chroot "$rootfs_dir" /usr/bin/env -i \
+		PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+		SHELL=/bin/sh \
+		/bin/sh -eu <<'EOF'
 passwd -l root >/dev/null 2>&1 || true
 if ! id dc1 >/dev/null 2>&1; then
 	adduser -D -u 1000 -s /bin/sh dc1

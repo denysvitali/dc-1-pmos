@@ -127,16 +127,19 @@ mount --bind "$abuild_dir" "$chroot_dir/home/builder/.abuild"
 cp -a "$aports_dir/." "$chroot_dir/home/builder/aports/"
 
 # Create builder user and ensure a persistent local abuild signing keypair.
-chroot "$chroot_dir" /bin/sh -eu <<'EOF'
+chroot "$chroot_dir" /usr/bin/env -i \
+	PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+	SHELL=/bin/sh \
+	/bin/sh -eu <<'EOF'
 if ! id builder >/dev/null 2>&1; then
-	adduser -D -u 1000 builder
+	adduser -D -u 1000 -s /bin/sh builder
 fi
 addgroup builder abuild 2>/dev/null || true
 echo "builder ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/builder
 chmod 0440 /etc/sudoers.d/builder
 chown -R 1000:1000 /home/builder /var/cache/ccache /var/cache/distfiles
 if [ ! -f /home/builder/.abuild/abuild.conf ]; then
-	su - builder -c 'abuild-keygen -a -n'
+	su -s /bin/sh - builder -c 'abuild-keygen -n'
 fi
 cp -f /home/builder/.abuild/*.rsa.pub /etc/apk/keys/
 if ! grep -qxF '/home/builder/packages/aports' /etc/apk/repositories; then
@@ -147,15 +150,18 @@ EOF
 # Build requested recipes in dependency order.
 for pkg in $to_build; do
 	echo "=== Building $pkg ==="
-	chroot "$chroot_dir" su - builder -c "
-		set -eu
-		export CCACHE_DIR=/var/cache/ccache
-		export SRCDEST=/var/cache/distfiles
-		export REPODEST=/home/builder/packages
-		export SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH
-		cd /home/builder/aports/$pkg
-		abuild -r
-	"
+	chroot "$chroot_dir" /usr/bin/env -i \
+		PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+		SHELL=/bin/sh \
+		su -s /bin/sh - builder -c "
+			set -eu
+			export CCACHE_DIR=/var/cache/ccache
+			export SRCDEST=/var/cache/distfiles
+			export REPODEST=/home/builder/packages
+			export SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH
+			cd /home/builder/aports/$pkg
+			abuild -r
+		"
 done
 
 cleanup_mounts
