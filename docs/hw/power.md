@@ -317,8 +317,9 @@ directly because logind ignores the power key globally on this device
 outrank `/run`, so no volatile logind override could take. Kept units:
 PID 1 with its `RuntimeWatchdogSec=30s` feed (mandatory — LK arms a ~31 s
 SoC watchdog), journald, udevd, logind, `dc1-link-apk-keys`, and
-`dc1-rtcsync.timer`; excluded are USB networking and its DHCP server,
-gdm/GNOME, NetworkManager,
+`dc1-rtcsync` (an OpenRC service that restores the clock floor from
+`/var/lib/dc1/clock-stamp` and writes the RTC after chronyd syncs);
+excluded are USB networking and its DHCP server, gdm/GNOME, NetworkManager,
 wpa_supplicant, sshd, Bluetooth, ModemManager, and the audio/display/
 frontlight/backlight/GPU/first-boot/boot-sync/update services.
 

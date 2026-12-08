@@ -1,21 +1,80 @@
 #!/bin/sh
-# First-boot tablet app install: pull default desktop apps from official Alpine
-# edge once the network is reachable. Idempotent via marker written on success.
-MARK=/var/lib/dc1/first-boot-apps-done
-APPS="chromium konsole dolphin kcalc kwrite"
+# First-boot tablet app install: pull the desktop apps that are not image
+# dependencies from official Alpine edge. The init script runs this in the
+# background, so it never delays boot. It does not touch apk until
+# NetworkManager reports full connectivity (its HTTP check proves DNS and
+# routing), then backs off between failed attempts and gives up for this boot
+# after a few tries. Idempotent via the marker written on success; the marker
+# is also written when the apps are already present (installed by hand).
+set -eu
+
+MARK=${DC1_FIRST_BOOT_MARK:-/var/lib/dc1/first-boot-apps-done}
+# chromium and dolphin are dc1-desktop dependencies and ship in the image.
+APPS="konsole kcalc kwrite"
+ATTEMPTS=4
+# Seconds to wait for connectivity before giving up until the next boot.
+ONLINE_TIMEOUT=7200
+
+log() {
+	printf '%s dc1-first-boot: %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*"
+}
+
+apps_installed() {
+	for app in $APPS; do
+		apk info -e "$app" >/dev/null 2>&1 || return 1
+	done
+}
+
+online() {
+	case "$(nmcli -t -g CONNECTIVITY general 2>/dev/null || :)" in
+	full) return 0 ;;
+	# Connectivity checking disabled: fall back to resolving the mirror.
+	unknown) getent hosts dl-cdn.alpinelinux.org >/dev/null 2>&1 ;;
+	*) return 1 ;;
+	esac
+}
+
+# Poll every 30 s at first, then every 5 min; nmcli is cheap and no request
+# leaves the tablet until NetworkManager says the network is usable.
+wait_online() {
+	waited=0
+	until online; do
+		[ "$waited" -ge "$ONLINE_TIMEOUT" ] && return 1
+		if [ "$waited" -lt 600 ]; then step=30; else step=300; fi
+		sleep "$step"
+		waited=$((waited + step))
+	done
+}
 
 [ -e "$MARK" ] && exit 0
+mkdir -p "${MARK%/*}"
 
-mkdir -p /var/lib/dc1
-for attempt in 1 2 3 4 5 6 7 8; do
-	apk update ||
-		echo "dc1-first-boot: apk update failed (attempt $attempt/8)" >&2
+if apps_installed; then
+	log "apps already installed"
+	touch "$MARK"
+	exit 0
+fi
+
+attempt=1
+delay=120
+while :; do
+	if ! wait_online; then
+		log "no connectivity after ${ONLINE_TIMEOUT}s; will retry on next boot"
+		exit 1
+	fi
+	log "attempt $attempt/$ATTEMPTS: installing $APPS"
+	apk update -q || log "apk update failed; trying cached indexes"
 	if apk add $APPS; then
 		touch "$MARK"
+		log "done"
 		exit 0
 	fi
-	echo "dc1-first-boot: apk add failed (attempt $attempt/8), retrying in 15s" >&2
-	sleep 15
+	if [ "$attempt" -ge "$ATTEMPTS" ]; then
+		log "giving up after $ATTEMPTS attempts; will retry on next boot"
+		exit 1
+	fi
+	log "apk add failed; retrying in ${delay}s"
+	sleep "$delay"
+	attempt=$((attempt + 1))
+	delay=$((delay * 2))
 done
-echo "dc1-first-boot: giving up after 8 attempts; will retry on next boot" >&2
-exit 1

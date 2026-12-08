@@ -176,7 +176,10 @@ EOF
 		[ -f "$rootfs_dir/etc/init.d/$svc" ] &&
 			ln -sf "/etc/init.d/$svc" "$rootfs_dir/etc/runlevels/boot/$svc"
 	done
-	for svc in udev-postmount dbus elogind polkit networkmanager bluetooth iio-sensor-proxy \
+	# polkit is not listed: polkitd is D-Bus activated. elogind activates it
+	# when the autologin session opens, before OpenRC would reach polkit, and
+	# a second, supervised polkitd then loses the bus name and is marked failed.
+	for svc in udev-postmount dbus elogind networkmanager bluetooth iio-sensor-proxy \
 		chronyd dc1-audio dc1-bluetooth dc1-frontlight dc1-screen-backlight \
 		dc1-rtcsync dc1-battery-state dc1-boot-sync dc1-first-boot sddm; do
 		[ -f "$rootfs_dir/etc/init.d/$svc" ] &&

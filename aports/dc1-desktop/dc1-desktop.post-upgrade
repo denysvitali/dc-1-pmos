@@ -1,0 +1,6 @@
+#!/bin/sh
+# polkitd is D-Bus activated. Earlier releases also enabled the OpenRC polkit
+# service, whose supervised polkitd lost the bus name to the activated one and
+# left polkit [failed] in rc-status on every boot.
+rc-update del polkit default >/dev/null 2>&1 || true
+exit 0

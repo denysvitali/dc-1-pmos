@@ -187,7 +187,9 @@ for helper in \
 	"$audio_dir/dc1-audio" \
 	"$audio_dir/dc1-audio.post-install" \
 	"$desktop_dir/dc1-first-boot" \
-	"$desktop_dir/dc1-desktop.post-install"; do
+	"$desktop_dir/dc1-desktop.post-install" \
+	"$desktop_dir/dc1-desktop.post-upgrade" \
+	"$desktop_dir/sddm.confd-default"; do
 	sh -n "$helper"
 done
 

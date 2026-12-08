@@ -226,5 +226,5 @@ Units worth knowing (all from the device package unless noted):
 | `dc1-screen-backlight` | Mirrors DRM connector DPMS state onto both frontlight `bl_power` files |
 | `dc1-display-gate` | Panel power-on sequencing gate at boot |
 | `dc1-pwrkey` | Evdev power-key reader for charging mode (logind ignores the key) |
-| `dc1-rtcsync.timer` | Periodic RTC sync |
+| `dc1-rtcsync` | OpenRC service: at boot raises a 2000 clock to the newest of the image build time and `/var/lib/dc1/clock-stamp` (never steps back), then refreshes the stamp every 10 min and writes the RTC once chronyd is synchronised and hourly after |
 | `dc1-link-apk-keys` | Restores Alpine key links for the signed repository |

@@ -1,0 +1,32 @@
+# Installed as /etc/conf.d/sddm.default by dc1-desktop. While the default
+# runlevel is active, OpenRC sources this file instead of /etc/conf.d/sddm
+# (owned by sddm-openrc), so it first loads that file unchanged.
+[ -r /etc/conf.d/sddm ] && . /etc/conf.d/sddm
+
+# Alpine's /etc/init.d/sddm start_post runs
+#   ewaitfile 2 /run/user/$(id -u sddm)
+# and waits for the greeter's runtime directory. With SDDM autologin the
+# greeter never runs, so that directory never appears. start then fails,
+# OpenRC records sddm as stopped while supervise-daemon keeps it running,
+# and the shutdown runlevel never stops it cleanly. Shell functions take
+# precedence over the ewaitfile helper binary, and the init script does not
+# define one, so this replaces only that wait: wait for any login session's
+# runtime directory (the autologin user's or the greeter's). If none
+# appears, warn without failing because supervise-daemon already owns sddm.
+ewaitfile() {
+	case "${2:-}" in
+	/run/user/*) ;;
+	*) command ewaitfile "$@"; return ;;
+	esac
+	_dc1_left=10
+	while :; do
+		for _dc1_dir in /run/user/*; do
+			[ -d "$_dc1_dir" ] && return 0
+		done
+		[ "$_dc1_left" -le 0 ] && break
+		sleep 1
+		_dc1_left=$((_dc1_left - 1))
+	done
+	ewarn "No login session runtime directory yet; sddm is running under supervise-daemon"
+	return 0
+}

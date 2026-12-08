@@ -95,9 +95,11 @@ Tap **Install from network** and follow the prompts:
 ### Step 5 — First boot
 
 The system boots via OpenRC + SDDM (Wayland) directly into **Plasma Mobile 6.8**.
-On first boot, `dc1-first-boot` downloads and installs the initial tablet apps
-(Chromium, Konsole, Dolphin, KCalc, and KWrite) from official Alpine edge over
-the network. This runs once and retries automatically on the next boot if offline.
+Chromium and Dolphin ship in the image. On first boot, `dc1-first-boot`
+installs Konsole, KCalc and KWrite from official Alpine edge in the background.
+It waits for NetworkManager to report full connectivity, makes up to four
+attempts with increasing back-off, and otherwise tries again on the next boot
+until it succeeds. Progress is logged to `/var/log/dc1-first-boot.log`.
 
 Adjust frontlight brightness and cool/amber warmth via **Frontlight & Warmth**
 in the app drawer or from the terminal with `dc1-warmth [0..100]`.

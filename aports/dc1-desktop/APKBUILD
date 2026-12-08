@@ -1,7 +1,7 @@
 # Maintainer: Denys Vitali <denys@denv.it>
 pkgname=dc1-desktop
 pkgver=2.0.0
-pkgrel=3
+pkgrel=4
 pkgdesc="Daylight DC-1 Vanilla Alpine Plasma Mobile tablet desktop integration"
 url="https://github.com/denysvitali/dc-1-pmos"
 arch="noarch"
@@ -32,6 +32,7 @@ depends="
 	networkmanager-openrc
 	networkmanager-wifi
 	openrc-user-pam
+	openresolv
 	papers
 	plasma-desktop
 	plasma-mobile
@@ -49,14 +50,16 @@ depends="
 	upower
 	xdg-desktop-portal-kde
 "
-install="$pkgname.post-install"
+install="$pkgname.post-install $pkgname.post-upgrade"
 options="!check"
 source="
 	sddm-dc1.conf
+	sddm.confd-default
 	kscreenlockerrc
 	dc1-kwinoutputconfig.json
 	dc1-networkmanager-usb0.conf
 	dc1-networkmanager-connectivity.conf
+	dc1-networkmanager-dns.conf
 	dc1-kwin-gpu.sh
 	net.hadess.SensorProxy.service
 	10-dc1-pdf.json
@@ -75,6 +78,8 @@ source="
 
 package() {
 	install -Dm644 "$srcdir"/sddm-dc1.conf "$pkgdir"/etc/sddm.conf.d/10-dc1.conf
+	# Autologin-aware readiness wait for Alpine's sddm init script.
+	install -Dm644 "$srcdir"/sddm.confd-default "$pkgdir"/etc/conf.d/sddm.default
 	install -Dm644 "$srcdir"/kscreenlockerrc "$pkgdir"/etc/xdg/kscreenlockerrc
 	# KWin's own default is the highest refresh rate at the preferred size,
 	# i.e. the experimental 120 Hz mode. This system-wide fallback (read
@@ -87,6 +92,8 @@ package() {
 		"$pkgdir"/etc/NetworkManager/conf.d/60-dc1-usb0.conf
 	install -Dm644 "$srcdir"/dc1-networkmanager-connectivity.conf \
 		"$pkgdir"/etc/NetworkManager/conf.d/20-dc1-connectivity.conf
+	install -Dm644 "$srcdir"/dc1-networkmanager-dns.conf \
+		"$pkgdir"/etc/NetworkManager/conf.d/30-dc1-dns.conf
 	install -Dm644 "$srcdir"/net.hadess.SensorProxy.service \
 		"$pkgdir"/usr/share/dbus-1/system-services/net.hadess.SensorProxy.service
 
@@ -114,10 +121,12 @@ package() {
 
 sha512sums="
 afe5b4ecfb5171a2cb73abd32b3ca6c7296cd8d55d7eb97a9a2df400b760dc8529e7b1823a7f89f7616b810bef5dce688c2b90dc7dc8d50bc7226b068b975873  sddm-dc1.conf
+8b11f51caad16f39d5a5686531a926aa294ebba57392d9f2a36adc5d73cbdbfb054f96b57f65f6aa11ff2fd7aeb82a2257fabcd3c7e5742834915635415db656  sddm.confd-default
 b3017d44ce9e06086adf77aa0914dd6ad9f8f3003c373d25ee05a9ad1d45994c11b1362f8aa43fdac2a4efabd2a01b1c45b05029ed146c29aa7e5c85ad8e9881  kscreenlockerrc
 87adf30f2769916158fe7de02d8e18253b1c25427984f34fcd1efab323d955e4e1aeb1c5965f5391cd81a18c248756b2f98b097d218e28615cff94566d936509  dc1-kwinoutputconfig.json
 40cc32d4b8f241071f438bdf86c2a559b2145b004ec69aa3e17daec680385a35becfc70f4cec5d4bf1dbabd5efeca1d4163ce2ce6d69870ff4cd5996d1db527c  dc1-networkmanager-usb0.conf
 b40788bdc5a43daa161b6dbc42d9cbe95fb4464ceabce0cceba6a93ba05773ea62024aceca2593991147269074ba804507a2afe1b9dac2d742194ef7d21e6dd4  dc1-networkmanager-connectivity.conf
+55e22e6487e32c30fe322b639a223f5ada64edb04afb92943b044de0904c883b9bd297c717c088a149c1d812cba9a43b02f25a9ea025423751b71b65de72f3fc  dc1-networkmanager-dns.conf
 a7f4436519446c9daedf2c4b167ee15be9f1707b2740b9537d3cf0a4454a1bb7191a2e14426cc5feafb73245876e644d8b76568f664e99e1cc0ae55a59758721  dc1-kwin-gpu.sh
 9ba63fe59f355b45cfc5dbad15a9e4a94d571b28eaf6b09af040be110f080ba01fccc79f96f5ff40beabc9a76e1677fb1e0fd6359f1c03f4465543cad710026b  net.hadess.SensorProxy.service
 98ccb4d352f0c1ded1a33e159b0b2d3229835e124cb645eec062dabd55cccdf46d4ec3073be8a431d0d74ce71a7c20c9b17be1225a06c51290676429675ed3cf  10-dc1-pdf.json
@@ -130,6 +139,6 @@ bd4eb77fda2be0f5423fff7e652442b772b236a9fb65be4a0f327d54f9bb46e0572c0898975ce493
 4695a2905225f3499d0373b3dde270e8b2f26eb5cd6bf42b4153874a1f922ce2128da5a63f6344365a2886f6c2e73649516eb95b1e777f1166fc68ea902f8ca3  dc1-charging-settings.desktop
 50e507d2ae08bec9b2f1a63fbaaa85739fd0822e36f51e9404827473e110e7f0f5071e70d5ce373bd457b9c6d4c1af1fb47b80ae0e2385e728f66def4128b154  dc1-frontlight-settings
 1c61aefa70c2e1a742637a5f83acd977ffa8b5a284052b696019c9a1f04d4be937c2a6d63d334f4e167aa40259e026b9125089d8fd96986750fa3c929f942bb1  dc1-frontlight-settings.desktop
-7c4250a8ced2ecb5cebe746d4a0ea1acfd40e7477823ed6092471b9bbd8de81d3892c9b1d5db1af8f750494eeff3c0dfe4cac39f9409fd15d6da34fe2dbcaba1  dc1-first-boot
-fa481d2323960a8cfd6ca43c9e405e56f1d68f15ba051d2a8c10708040a2f63fa3dde5e6dd8ad705eb47126d071fb88bed9e44bf0eb7f615f2738c1ab75c0dc0  dc1-first-boot.initd
+a9b934e5c248d29cf21d0b8d22dbd9fa1726d5b56b786fd1b6ec4b50f46c884926a16058a4d6223b998030fbe0a5be05522b83629b779e1c17a63b59f748960c  dc1-first-boot
+ab314e0a5beeb8ebe9db8019fca05f9bfdf62e5896e340acc80b0b27d39e8d55ec1a65d1b0c358551b2e6e7d86f3608b37d4179ee5ed221336f2079e46f1bd75  dc1-first-boot.initd
 "

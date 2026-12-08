@@ -1,16 +1,18 @@
 #!/sbin/openrc-run
-# One-shot first-boot app install for Daylight DC-1.
+# One-shot first-boot app install for Daylight DC-1. The worker runs in the
+# background and waits for connectivity itself, so boot never blocks on it.
 
 description="Install initial DC-1 tablet apps on first networked boot"
 
 depend() {
-	need localmount net
+	need localmount
+	use net
 	after networkmanager
 }
 
 start() {
 	[ -e /var/lib/dc1/first-boot-apps-done ] && return 0
 	ebegin "Scheduling DC-1 first-boot app install"
-	/usr/libexec/dc1-first-boot >/var/log/dc1-first-boot.log 2>&1 &
+	/usr/libexec/dc1-first-boot </dev/null >/var/log/dc1-first-boot.log 2>&1 &
 	eend 0
 }
