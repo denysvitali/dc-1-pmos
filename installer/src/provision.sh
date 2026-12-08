@@ -206,6 +206,18 @@ apply_user() {
 	set_password
 }
 
+apply_sddm_autologin() {
+	# Update SDDM's Autologin User= target after renaming the build-time dc1
+	# account. No-op unless /etc/sddm.conf.d/10-dc1.conf exists.
+	conf="$ROOT/etc/sddm.conf.d/10-dc1.conf"
+	[ -f "$conf" ] || return 0
+	if grep -q '^User=' "$conf"; then
+		sed -i "s/^User=.*/User=$A_USER/" "$conf"
+	else
+		sed -i "/^\[Autologin\]/a User=$A_USER" "$conf"
+	fi
+}
+
 apply_gdm_autologin() {
 	# gdm autologs in by NAME, not uid (tinydm used AUTOLOGIN_UID=10000, which
 	# survives the rename; gdm's AutomaticLogin does not). The device package
@@ -410,6 +422,7 @@ validate_answers
 apply_hostname
 apply_timezone
 apply_user
+apply_sddm_autologin
 apply_gdm_autologin
 apply_gdm_wayland_only
 apply_libelogind_shim

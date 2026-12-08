@@ -1,0 +1,6 @@
+#!/bin/sh
+for svc in dbus elogind polkit networkmanager bluetooth iio-sensor-proxy \
+	dc1-first-boot sddm; do
+	[ -x "/etc/init.d/$svc" ] && rc-update add "$svc" default 2>/dev/null || true
+done
+exit 0

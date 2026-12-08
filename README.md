@@ -1,11 +1,13 @@
-# postmarketOS for Daylight DC-1
+# Vanilla Alpine Linux for Daylight DC-1
 
 [![build](https://github.com/denysvitali/dc-1-pmos/actions/workflows/build.yml/badge.svg)](https://github.com/denysvitali/dc-1-pmos/actions/workflows/build.yml)
 
-A mainline Linux port of postmarketOS / Alpine Linux for the Daylight DC-1
-(`jagar`, MediaTek MT8781 / Helio G99), with GNOME Mobile on Wayland and a
-touchscreen installer. Public CI builds the kernel, device and compositor
-packages, root filesystem, and both boot images from pinned sources.
+A mainline Linux port of **vanilla Alpine Linux (OpenRC + elogind)** for the
+Daylight DC-1 (`jagar`, MediaTek MT8781 / Helio G99), featuring **Plasma Mobile
+6.8** on Wayland and a touchscreen installer. Public CI builds the mainline-based
+kernel, modular Alpine packages, root filesystem, and both `dtbswap` boot images
+directly from official Alpine edge repositories — with zero postmarketOS or
+systemd forks.
 
 **Start here:** [Installation](docs/installation.md) ·
 [Downloads](https://github.com/denysvitali/dc-1-pmos/releases/latest) ·
@@ -71,11 +73,12 @@ model and records sourced board specifications.
 
 ## Living with it
 
-- **Updates are automatic.** `dc1-update.timer` runs `apk upgrade` shortly
-  after boot and weekly, converging the device on the rolling release —
-  kernel updates included (they arm the inactive A/B slot and apply on the
-  next reboot). No reflashing for userland fixes. Toggle it in **Settings →
-  Charging Profile** (or use `/var/lib/dc1/no-auto-update`).
+- **Updates & migration:** `/etc/periodic/weekly/dc1-update` (or `sudo dc1-migrate upgrade`)
+  keeps the device converging on the rolling release — kernel updates arm the
+  inactive A/B slot and apply on the next reboot. Migrating from an older
+  postmarketOS install? Use `dc1-migrate backup` before reflashing and
+  `dc1-migrate restore` after. Opt out of automatic updates with
+  `touch /var/lib/dc1/no-auto-update`.
 - **Charging while powered off is experimental.** The shipped logic is
   designed so plugging USB power into a cleanly powered-off DC-1 boots a
   headless charging mode instead of the desktop — unplug to power it off
@@ -123,10 +126,9 @@ Each release contains:
 - `jagar-boot.img` — the installed system's boot image;
 - `jagar-rootfs.ext4.zst` / `.tar.gz` — the root filesystem (ext4, label
   `jagar-root`);
-- the ten runtime APKs (kernel/modules, device, and the matched GNOME Mobile
-  stack with its schemas and service support), plus the signed
-  `APKINDEX.tar.gz`;
-- `dc1-install.sh` and `dc1-repair-apk.sh` (host-side helpers),
+- the five modular Vanilla Alpine APKs (`linux-dc1`, `linux-dc1-modules`,
+  `dc1-base`, `dc1-audio`, `dc1-desktop`), plus the signed `APKINDEX.tar.gz`;
+- `dc1-install.sh`, `dc1-migrate.sh`, and `dc1-repair-apk.sh`,
   `dc1-apk.rsa.pub`, `PROVENANCE`, `SOURCES`, `FILES.tsv`, the exact installed
   package inventory `PACKAGES.tsv`, and one `SHA256SUMS` covering all of it.
 

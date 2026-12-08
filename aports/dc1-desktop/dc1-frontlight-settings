@@ -1,0 +1,105 @@
+#!/usr/bin/python3
+"""Frontlight brightness and warmth control for Daylight DC-1.
+
+Works on any Wayland desktop (Plasma Mobile, Sway, Phosh, GNOME) by reading
+and writing the paired RT4539 backlight sysfs attributes directly.
+"""
+
+from pathlib import Path
+import sys
+
+import gi
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+from gi.repository import Adw, Gtk  # noqa: E402
+
+BACKLIGHT_DIR = Path("/sys/class/backlight/lcd-backlight")
+BRIGHTNESS_FILE = BACKLIGHT_DIR / "brightness"
+MAX_BRIGHTNESS_FILE = BACKLIGHT_DIR / "max_brightness"
+WARMTH_FILE = BACKLIGHT_DIR / "device/warmth"
+
+
+def read_int(path: Path, default: int) -> int:
+    try:
+        return int(path.read_text(encoding="utf-8").strip())
+    except OSError:
+        return default
+    except ValueError:
+        return default
+
+
+def write_int(path: Path, value: int) -> bool:
+    try:
+        path.write_text(f"{value}\n", encoding="utf-8")
+        return True
+    except OSError:
+        return False
+
+
+class FrontlightWindow(Adw.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title="DC-1 Frontlight")
+        self.set_default_size(420, 260)
+
+        header = Adw.HeaderBar()
+        page = Adw.PreferencesPage()
+
+        group = Adw.PreferencesGroup(
+            title="Frontlight",
+            description="Adjust total luminance and cool-to-amber warmth mix.",
+        )
+
+        max_br = max(1, read_int(MAX_BRIGHTNESS_FILE, 255))
+        cur_br = read_int(BRIGHTNESS_FILE, 0)
+        br_row = Adw.ActionRow(title="Brightness")
+        self.br_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, max_br, 1)
+        self.br_scale.set_value(cur_br)
+        self.br_scale.set_hexpand(True)
+        self.br_scale.set_size_request(200, -1)
+        self.br_scale.set_draw_value(True)
+        self.br_scale.set_digits(0)
+        self.br_scale.connect("value-changed", self._on_brightness)
+        br_row.add_suffix(self.br_scale)
+        group.add(br_row)
+
+        cur_warmth = read_int(WARMTH_FILE, 0)
+        warmth_row = Adw.ActionRow(
+            title="Warmth",
+            subtitle="0 = cool white, 100 = warm amber",
+        )
+        self.warmth_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1)
+        self.warmth_scale.set_value(cur_warmth)
+        self.warmth_scale.set_hexpand(True)
+        self.warmth_scale.set_size_request(200, -1)
+        self.warmth_scale.set_draw_value(True)
+        self.warmth_scale.set_digits(0)
+        self.warmth_scale.set_sensitive(WARMTH_FILE.exists())
+        self.warmth_scale.connect("value-changed", self._on_warmth)
+        warmth_row.add_suffix(self.warmth_scale)
+        group.add(warmth_row)
+
+        page.add(group)
+
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        box.append(header)
+        box.append(page)
+        self.set_content(box)
+
+    def _on_brightness(self, scale):
+        write_int(BRIGHTNESS_FILE, int(round(scale.get_value())))
+
+    def _on_warmth(self, scale):
+        write_int(WARMTH_FILE, int(round(scale.get_value())))
+
+
+class FrontlightApp(Adw.Application):
+    def __init__(self):
+        super().__init__(application_id="it.denv.dc1.FrontlightSettings")
+
+    def do_activate(self):
+        win = self.props.active_window or FrontlightWindow(self)
+        win.present()
+
+
+if __name__ == "__main__":
+    sys.exit(FrontlightApp().run(sys.argv))

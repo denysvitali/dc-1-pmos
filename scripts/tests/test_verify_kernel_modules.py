@@ -63,9 +63,9 @@ def build_tree(root, dep=APK_DEP):
     """A minimal module tree: drivers plus the metadata the gate requires."""
     modules = root / PREFIX
     modules.mkdir(parents=True, exist_ok=True)
-    (root / 'usr/share/kernel/postmarketos-mediatek-mt6789').mkdir(
+    (root / 'usr/share/kernel/dc1').mkdir(
         parents=True, exist_ok=True)
-    (root / 'usr/share/kernel/postmarketos-mediatek-mt6789/kernel.release').write_text(
+    (root / 'usr/share/kernel/dc1/kernel.release').write_text(
         RELEASE + '\n')
     for driver in DRIVERS:
         path = modules / driver

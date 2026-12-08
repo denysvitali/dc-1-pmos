@@ -1,0 +1,30 @@
+#!/bin/sh
+# dc1-warmth -- read or set the paired RT4539 frontlight warmth (0..100).
+# Uses the kernel driver's paired warmth attribute on lcd-backlight.
+set -eu
+
+WARMTH_FILE=${DC1_WARMTH_FILE:-/sys/class/backlight/lcd-backlight/device/warmth}
+
+if [ ! -e "$WARMTH_FILE" ]; then
+	echo "dc1-warmth: $WARMTH_FILE not found" >&2
+	exit 1
+fi
+
+if [ "$#" -eq 0 ]; then
+	cat "$WARMTH_FILE"
+	exit 0
+fi
+
+val=$1
+case "$val" in
+	''|*[!0-9]*)
+		echo "usage: dc1-warmth [0..100]" >&2
+		exit 2
+		;;
+esac
+if [ "$val" -gt 100 ]; then
+	echo "dc1-warmth: value must be between 0 and 100" >&2
+	exit 2
+fi
+
+printf '%s\n' "$val" > "$WARMTH_FILE"

@@ -9,7 +9,7 @@
 set -eu
 
 HERE=$(cd "$(dirname "$0")" && pwd)
-DEVDIR="$HERE/../../pmaports/device/testing/device-daylight-jagar"
+DEVDIR="$HERE/../../aports/dc1-base"
 HELPER="$DEVDIR/dc1-gpu-freq"
 
 fail() { echo "dc1-gpu-freq test failed: $*" >&2; exit 1; }

@@ -4,7 +4,7 @@
 set -eu
 
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-UPDATE="$HERE/../../pmaports/device/testing/device-daylight-jagar/dc1-update"
+UPDATE="$HERE/../../aports/dc1-base/dc1-update"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 

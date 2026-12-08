@@ -94,9 +94,13 @@ Tap **Install from network** and follow the prompts:
 
 ### Step 5 — First boot
 
-On first boot, the system installs the default desktop apps (Chromium, Ghostty,
-GNOME Console, GNOME Calculator, GNOME Text Editor, and Nautilus) over the
-network. This runs once and retries automatically on the next boot if offline.
+The system boots via OpenRC + SDDM (Wayland) directly into **Plasma Mobile 6.8**.
+On first boot, `dc1-first-boot` downloads and installs the initial tablet apps
+(Chromium, Konsole, Dolphin, KCalc, and KWrite) from official Alpine edge over
+the network. This runs once and retries automatically on the next boot if offline.
+
+Adjust frontlight brightness and cool/amber warmth via **Frontlight & Warmth**
+in the app drawer or from the terminal with `dc1-warmth [0..100]`.
 
 ---
 
@@ -171,18 +175,33 @@ kernel log.
 
 ## Staying current
 
-Installed systems track the rolling release automatically — reflashing is not
-needed for normal updates:
+Installed Vanilla Alpine systems track the rolling release automatically —
+reflashing is not needed for normal updates:
 
-- `dc1-update.timer` runs `apk update && apk upgrade` ~15 minutes after boot
-  and weekly thereafter (`Persistent=true`).
-- Kernel updates arm the inactive A/B boot slot via `dc1-boot-sync --deploy`
-  and take effect on the next reboot, keeping the previous slot as fallback.
-- Summaries land in `/var/lib/dc1/update-state` and
-  `journalctl -u dc1-update.service`, reporting version parity for all overlay
-  packages against the rolling release.
-- Opt out in **Settings → Charging Profile**, or run
-  `touch /var/lib/dc1/no-auto-update` (or `systemctl mask dc1-update.timer`).
+- Run `sudo dc1-migrate upgrade` at any time (or let `/etc/periodic/weekly/dc1-update`
+  run automatically) to verify repository trust, run `apk update && apk upgrade`,
+  and arm any updated `linux-dc1` kernel in the inactive A/B boot slot.
+- Kernel updates take effect on the next reboot, keeping the previous slot as
+  fallback.
+- Summaries land in `/var/lib/dc1/update-state`, reporting version parity for
+  all five DC-1 APKs (`linux-dc1`, `linux-dc1-modules`, `dc1-base`, `dc1-audio`,
+  `dc1-desktop`) against the rolling release.
+- Opt out of automatic updates with `touch /var/lib/dc1/no-auto-update`.
+
+### Migrating from an older postmarketOS install
+
+Because Vanilla Alpine replaces systemd/GNOME Mobile with OpenRC/Plasma Mobile,
+a clean install via `installer-boot.img` is recommended. To preserve your home
+files, Wi-Fi profiles, SSH host keys, and `/var/lib/dc1` preferences across the
+reflash:
+
+```sh
+# Before reflashing (on the old install):
+sudo dc1-migrate backup /tmp/dc1-backup.tar.gz --skip-cache
+# Copy /tmp/dc1-backup.tar.gz off the tablet (or onto a microSD card),
+# flash the new Vanilla Alpine release, then on the new install:
+sudo dc1-migrate restore /path/to/dc1-backup.tar.gz
+```
 
 ### Updating an old (pre-August-2026) installation
 

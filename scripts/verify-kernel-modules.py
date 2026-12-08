@@ -50,7 +50,7 @@ def index_modules(data):
 
 
 def verify(apk, root):
-    release = (root / 'usr/share/kernel/postmarketos-mediatek-mt6789/kernel.release').read_text().strip()
+    release = (root / 'usr/share/kernel/dc1/kernel.release').read_text().strip()
     if not release or '/' in release or release in ('.', '..'):
         raise ValueError('invalid kernel release')
     prefix = f'lib/modules/{release}/'

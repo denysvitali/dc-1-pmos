@@ -1,0 +1,19 @@
+#!/sbin/openrc-run
+# Opt-in screen-off suspend watcher (active only when /var/lib/dc1/enable-auto-suspend exists).
+
+description="DC-1 opt-in sleep-on-blank daemon"
+
+command="/usr/libexec/dc1-sleep-on-blank"
+command_background="yes"
+pidfile="/run/dc1-sleep-on-blank.pid"
+
+depend() {
+	need localmount dc1-screen-backlight
+}
+
+start_pre() {
+	if [ ! -e /var/lib/dc1/enable-auto-suspend ]; then
+		einfo "dc1-sleep-on-blank disabled (no /var/lib/dc1/enable-auto-suspend)"
+		return 1
+	fi
+}

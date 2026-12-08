@@ -7,7 +7,7 @@ import tempfile
 from types import SimpleNamespace
 import unittest
 
-SOURCE = Path(__file__).resolve().parents[2] / "pmaports/device/testing/device-daylight-jagar/dc1-charging-settings"
+SOURCE = Path(__file__).resolve().parents[2] / "aports/dc1-desktop/dc1-charging-settings"
 tree = ast.parse(SOURCE.read_text())
 functions = {"amps", "profile_choices", "rate_explanation", "read_text", "read_pack_temperature", "parse_owner_status"}
 nodes = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name in functions]

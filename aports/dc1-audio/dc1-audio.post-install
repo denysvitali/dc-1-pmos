@@ -1,0 +1,3 @@
+#!/bin/sh
+rc-update add dc1-audio default 2>/dev/null || true
+exit 0

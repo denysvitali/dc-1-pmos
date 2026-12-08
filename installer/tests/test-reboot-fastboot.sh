@@ -8,8 +8,8 @@
 set -eu
 
 HERE=$(cd "$(dirname "$0")" && pwd)
-SRC="$HERE/../../pmaports/device/testing/device-daylight-jagar/dc1-reboot-fastboot.c"
-MISC_SRC="$HERE/../../pmaports/device/testing/device-daylight-jagar/dc1-misc.c"
+SRC="$HERE/../../aports/dc1-base/dc1-reboot-fastboot.c"
+MISC_SRC="$HERE/../../aports/dc1-base/dc1-misc.c"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 

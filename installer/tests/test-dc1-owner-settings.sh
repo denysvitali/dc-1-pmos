@@ -3,7 +3,7 @@
 set -eu
 
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-HELPER="$HERE/../../pmaports/device/testing/device-daylight-jagar/dc1-owner-settings"
+HELPER="$HERE/../../aports/dc1-base/dc1-owner-settings"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 

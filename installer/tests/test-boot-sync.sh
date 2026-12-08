@@ -9,7 +9,7 @@
 set -eu
 
 HERE=$(cd "$(dirname "$0")" && pwd)
-SRC="$HERE/../../pmaports/device/testing/device-daylight-jagar/dc1-boot-sync"
+SRC="$HERE/../../aports/dc1-base/dc1-boot-sync"
 
 fail() { echo "boot-sync test failed: $*" >&2; exit 1; }
 

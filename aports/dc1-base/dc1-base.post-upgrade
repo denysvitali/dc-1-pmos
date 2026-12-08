@@ -1,0 +1,16 @@
+#!/bin/sh
+# Re-assert DC-1 OpenRC services, /etc/tcb permissions, and udev hwdb on upgrade.
+set -u
+
+for svc in dc1-display-gate dc1-gpu dc1-usb-gadget; do
+	rc-update add "$svc" boot 2>/dev/null || true
+done
+for svc in dc1-bluetooth dc1-frontlight dc1-screen-backlight dc1-rtcsync \
+	dc1-battery-state dc1-boot-sync; do
+	rc-update add "$svc" default 2>/dev/null || true
+done
+
+[ -d /etc/tcb ] && chmod 711 /etc/tcb 2>/dev/null || true
+udevadm hwdb --update 2>/dev/null || true
+udevadm trigger /dev/input/event* 2>/dev/null || true
+exit 0

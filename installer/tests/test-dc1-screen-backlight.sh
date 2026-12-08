@@ -3,7 +3,7 @@
 # Discovered by run-tests.sh's test-*.sh loop; no service or hardware access.
 set -eu
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-DEVDIR="$HERE/../../pmaports/device/testing/device-daylight-jagar"
+DEVDIR="$HERE/../../aports/dc1-base"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 ${CC:-cc} -std=c99 -O2 -Wall -Wextra -Werror \

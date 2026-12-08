@@ -71,7 +71,7 @@ for group do
 	case "$group" in
 		syntax) require sh ;;
 		packaging)
-			require sh python3 gjs "${CC:-cc}" git openssl zstd tar gzip sha256sum sha512sum \
+			require sh python3 "${CC:-cc}" git openssl zstd tar gzip sha256sum sha512sum \
 				mkfs.ext4 e2fsck dumpe2fs debugfs
 			;;
 		installer) require sh python3 gcc "${CC:-cc}" openssl mkfs.ext4 blkid pkg-config; require_libdrm ;;
@@ -104,7 +104,7 @@ for group do
 				boot/dtbswap/*.sh installer/*.sh installer/src/*.sh \
 				installer/src/*.script installer/src/system/*.sh \
 				installer/host/*.sh installer/tests/*.sh \
-				pmaports/device/testing/*/APKBUILD; do
+				aports/*/APKBUILD; do
 				sh -n "$source"
 			done
 			;;
@@ -119,7 +119,7 @@ for group do
 					-o "$scratch/init" "$source"
 				printf 'compiled %s\n' "$source"
 			done
-			device=pmaports/device/testing/device-daylight-jagar
+			device=aports/dc1-base
 			for tool in dc1-reboot-fastboot dc1-slotctl; do
 				gcc -Wall -Wextra -Os -o "$scratch/$tool" \
 					"$device/$tool.c" "$device/dc1-misc.c"

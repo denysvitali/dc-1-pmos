@@ -1,0 +1,21 @@
+#!/bin/sh
+# First-boot tablet app install: pull default desktop apps from official Alpine
+# edge once the network is reachable. Idempotent via marker written on success.
+MARK=/var/lib/dc1/first-boot-apps-done
+APPS="chromium konsole dolphin kcalc kwrite"
+
+[ -e "$MARK" ] && exit 0
+
+mkdir -p /var/lib/dc1
+for attempt in 1 2 3 4 5 6 7 8; do
+	apk update ||
+		echo "dc1-first-boot: apk update failed (attempt $attempt/8)" >&2
+	if apk add $APPS; then
+		touch "$MARK"
+		exit 0
+	fi
+	echo "dc1-first-boot: apk add failed (attempt $attempt/8), retrying in 15s" >&2
+	sleep 15
+done
+echo "dc1-first-boot: giving up after 8 attempts; will retry on next boot" >&2
+exit 1

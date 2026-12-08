@@ -31,7 +31,7 @@ release_dir=$(CDPATH= cd -- "$1" && pwd)
 
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 keyname=dc1-apk
-pubkey="$script_dir/../pmaports/device/testing/device-daylight-jagar/$keyname.rsa.pub"
+pubkey="$script_dir/../aports/dc1-base/$keyname.rsa.pub"
 [ -f "$pubkey" ] || { echo "build-apkindex: committed public key missing: $pubkey" >&2; exit 1; }
 
 for tool in openssl python3 sha256sum tar gzip head diff; do

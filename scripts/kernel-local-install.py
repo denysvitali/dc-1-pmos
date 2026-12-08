@@ -21,7 +21,7 @@ import zlib
 
 BASE = Path('/var/lib/dc1/local-kernel')
 STATE = BASE / 'pending.json'
-FLAVOR = 'postmarketos-mediatek-mt6789'
+FLAVOR = 'dc1'
 PACKAGE = 'linux-' + FLAVOR
 MODULES_PACKAGE = PACKAGE + '-modules'
 
@@ -348,7 +348,7 @@ def install(repo, apk, keydir, index=None):
     require(signature == (repo/'boot/boot-signature.bin').read_bytes(), 'boot signature provenance mismatch')
     # Require the audited deploy implementation; do not silently use a drifted tool.
     require(Path('/usr/libexec/dc1-boot-sync').read_bytes() ==
-            (repo/'pmaports/device/testing/device-daylight-jagar/dc1-boot-sync').read_bytes(),
+            (repo/'aports/dc1-base/dc1-boot-sync').read_bytes(),
             'installed boot deployment helper differs from repository')
     directory = BASE / time.strftime('%Y%m%d-%H%M%S')
     directory.mkdir(mode=0o700)
@@ -386,7 +386,7 @@ def install(repo, apk, keydir, index=None):
     new_banner = banner(kernel)
     require(new_banner != current, 'increment pkgrel: build identity must differ from running kernel')
     check_config(member(apk_copy, 'usr/share/kernel/'+FLAVOR+'/config'),
-                 (repo/'pmaports/device/testing'/PACKAGE/'sdcard.config').read_text())
+                 (repo/'aports'/PACKAGE/'required.config').read_text())
     # Preserve the boot-proven stub, DTB, ramdisk and signature. Only replace
     # the kernel and the two payload size fields. This is a kernel-only updater.
     payload = bytearray(old_payload[:offset] + kernel)

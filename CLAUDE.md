@@ -1,10 +1,11 @@
 # Working on dc-1-pmos
 
-This public repository builds and documents postmarketOS / Alpine Linux for
-Daylight DC-1 (`jagar`, MediaTek MT8781/MT6789). The supported installation
-boots `installer-boot.img` from `boot_a`, provisions an account on-device,
-then writes `userdata` and the system boot image. The USB host installer is
-the fallback. Read [docs/README.md](docs/README.md) for the documentation map.
+This public repository builds and documents **vanilla Alpine Linux** (OpenRC +
+elogind + Plasma Mobile 6.8) for Daylight DC-1 (`jagar`, MediaTek MT8781/MT6789).
+The supported installation boots `installer-boot.img` from `boot_a`, provisions
+an account on-device, then writes `userdata` and the system boot image. The USB
+host installer is the fallback. Read [docs/README.md](docs/README.md) for the
+documentation map.
 
 `AGENTS.md` is a tracked symlink to this file. Edit `CLAUDE.md`, preserve the
 symlink, and keep these instructions about current behavior and constraints.
@@ -58,76 +59,51 @@ replace a differing existing key or repository list silently.
 
 ## Sources, packages and builds
 
-`scripts/versions.env` pins pmaports, pmbootstrap, kernel and
-`SOURCE_DATE_EPOCH`. Reproduce those commits, never floating branches. Kernel
-source is the public kernel repository's `jagar` branch at `KERNEL_COMMIT`.
+`scripts/versions.env` pins `ALPINE_BRANCH=edge`, `KERNEL_COMMIT`,
+`KERNEL_VERSION`, and `SOURCE_DATE_EPOCH`. Reproduce pinned commits, never
+floating branches. Kernel source is the public kernel repository's clean
+rebased linear series (`jagar-v7.4`) on mainline Linux at `KERNEL_COMMIT`,
+with `scripts/rebase-mainline.sh` for single-command mainline upgrades.
 
-Five overlays produce ten runtime APKs:
+Four standard Alpine recipes under `aports/` produce five runtime APKs (zero
+`pmaports` / `pmbootstrap` / `postmarketos-*` / `systemd` dependencies):
 
-| Recipe under `pmaports/device/testing/` | Staging / output |
+| Recipe under `aports/` | Output |
 | --- | --- |
-| `device-daylight-jagar` | Upstream `device/testing/`; device APK |
-| `linux-postmarketos-mediatek-mt6789` | Upstream `device/testing/`; kernel and modules APKs |
-| `mutter-mobile` | Upstream `extra-repos/systemd/mutter-mobile`; compositor, schemas and udev APKs |
-| `gnome-shell-mobile` | Upstream `extra-repos/systemd/gnome-shell-mobile`; Shell and schemas APKs |
-| `gnome-settings-daemon-mobile` | Upstream `extra-repos/systemd/gnome-settings-daemon-mobile`; settings daemon and systemd APKs |
+| `linux-dc1` | Kernel (`linux-dc1`) and modules (`linux-dc1-modules`) APKs |
+| `dc1-base` | Core hardware bring-up, A/B boot sync, OpenRC init scripts, udev/hwdb, `dc1-migrate`, signing key & repo config |
+| `dc1-audio` | ALSA UCM2 profile, WirePlumber fragment, and speaker mixer bring-up |
+| `dc1-desktop` | Plasma Mobile 6.8 on OpenRC + elogind, SDDM Wayland autologin, frontlight/GPU/charging settings apps |
 
-- Keep Shell, Mutter and settings-daemon on the matched `51.1.mobile.21`
-  source cohort. Settings uses Shell's native brightness capability interface
-  and the DC-1 opts into inverse ambient response. Do not add a second sensor
-  controller.
 - Bump a recipe's `pkgrel` whenever its recipe or effective inputs change.
   CI reuses unchanged versions; an existing published APK filename must
-  retain identical bytes. Before staging, compare the recipe against the
-  published release, not only against the branch tip: a `pkgrel` whose APK
-  already shipped must not gain new content.
-- Keep recipes conventional. Use POSIX `sh` unless a script requires another
-  shell; retain `set -eu` and fail-closed build validation. Installation policy belongs in `installer/`
-  or build scripts.
-- The modules APK owns all of `/lib/modules`, including kmod indexes; the
-  kernel APK depends on its exact version. Export, signing, installed-version
-  parity and rollback cover all ten runtime APKs.
-- Keep `usb-host.config` optional dock drivers modular and essential
-  controller/gadget/HID/storage drivers built in. Check both `y` and `m`
-  after Kconfig. The installer stages only its gadget-module allowlist.
-- Kernel C and host tools use LLVM 20: `LLVM=/usr/lib/llvm20/bin/`,
-  `LD=/usr/bin/ld.lld`, `HOSTLD=/usr/bin/ld.lld`,
-  `CC="ccache clang-20"`, `HOSTCC="ccache clang-20"`. DTB generation is
-  serial with `HOSTCC=gcc`. Keep `CCACHE_DIR=/home/pmos/.ccache` and the
-  positive check that ccache recorded compiles.
-- The recipe merges and checks seven fragments after Kconfig: `sdcard`,
-  `latency`, `suspend`, `usb-host`, `resource-control`, `waydroid` and
-  `sensors` (`.config`). Preserve especially `CONFIG_HIGH_RES_TIMERS=y`, the
-  shallow WFI cpuidle driver needed to freeze s2idle timekeeping, built-in
-  Binder with `/proc/config.gz`, and `CONFIG_MN29005=m`. Ship the resolved
-  pre-DTB config snapshot. A new or changed fragment needs an entry in the
-  recipe's check loop and in `scripts/tests/test_kernel_config.py`.
-- Resolve installer Alpine dependencies from the current signed edge index,
-  not hard-coded package versions. Authenticate the apk bootstrap and all
-  packages before use; fail closed on untrusted keys or integrity failures.
-- Device helpers ship as regular files or compiled C, never as shell scripts
-  kept under an old path. A helper that moves from shell to C needs: the
-  `source=` entry and checksum renamed, a `build()` compile line, its `sh -n`
-  line removed from `scripts/verify.sh`, and compile coverage with
-  `-Wall -Wextra -Werror` either in a `installer/tests/test-*.sh` (the
-  `installer` group runs it) or in the `c` group of `scripts/check.sh`. Its
-  fake-input tests belong under `installer/tests/` and run without hardware.
-- The shipped image boots systemd. Units that must also work on an OpenRC
-  host ship a paired `dc1-*.initd` with equivalent logic and stop/restore
-  hooks; anything OpenRC cannot express (system generators, timers,
-  `ConditionPathExists`, `ExecStopPost`) is systemd-only and must say so in
-  its header. Do not invent an initd that silently does less.
+  retain identical bytes.
+- Keep recipes conventional standard Alpine `APKBUILD`s. Use POSIX `sh` unless
+  a script requires another shell; retain `set -eu` and fail-closed validation.
+- `linux-dc1-modules` owns all of `/lib/modules`, including kmod indexes;
+  `linux-dc1` depends on its exact version. Export, signing, installed-version
+  parity, and `dc1-update` cover all five runtime APKs.
+- Kernel C and host tools use LLVM 20 + Rust/bindgen (for Linux 7.4+ Rust
+  Binder): `LLVM=/usr/lib/llvm20/bin/`, `LD=/usr/bin/ld.lld`,
+  `HOSTLD=/usr/bin/ld.lld`, `CC="ccache clang-20"`, `HOSTCC="ccache clang-20"`.
+  Only `mediatek/mt8781-daylight-jagar.dtb` is built in the `HOSTCC=gcc` pass.
+  Keep ccache positive-control verification and `aports/linux-dc1/required.config`
+  checking after `olddefconfig` (preserving `CONFIG_HIGH_RES_TIMERS=y`,
+  `CONFIG_MN29005=m`, `CONFIG_RUST=y`, `CONFIG_ANDROID_BINDER_IPC_RUST=y`,
+  `CONFIG_IKCONFIG_PROC=y`, and modular optional dock drivers).
+- Resolve Alpine packages from the signed edge index via
+  `scripts/bootstrap-alpine-apk.py` and committed Alpine keys in
+  `scripts/alpine-keys/`; fail closed on untrusted keys or integrity failures.
+- The shipped image boots Vanilla Alpine OpenRC + elogind + SDDM (Wayland) into
+  Plasma Mobile 6.8 with autologin to the build-time `dc1` account; provisioning
+  renames that account and updates `/etc/sddm.conf.d/10-dc1.conf`. Keep
+  `/etc/tcb` mode `0711` so non-root `unix_chkpwd` works for screen lockers.
+- Use `dc1-migrate` (`scripts/dc1-migrate.sh`) for upgrading between releases
+  or backing up/restoring user data across a clean reflash.
 
-The rootfs builder is non-deploying: `pmbootstrap install --no-image
---no-sshd --no-firewall --no-recommends`. Builders write regular files;
-never use fastboot, SSH/SCP or block-device targets in the build path.
-
-The image ships GNOME Mobile as its only desktop (`ui = gnome-mobile`) with
-gdm autologin to the build-time `dc1` account; provisioning renames that
-account and updates the autologin target to the chosen username. Plasma Mobile, an
-owner-installed Sway session and the Waydroid manager are add-ons on the
-tablet, not rootfs content, and their session files are what `dc1-session`
-selects between.
+The rootfs builder (`scripts/build-packages.sh` + `scripts/build-rootfs.sh`) is
+pure Alpine `abuild` + `apk.static --root`, non-deploying, writing regular files
+only; never use fastboot, SSH/SCP, or block-device targets in the build path.
 
 See [building](docs/building.md) for commands and artifact inventory,
 [releases](docs/releases.md) for publication,

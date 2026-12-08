@@ -18,7 +18,7 @@ dest_dir=$1
 }
 
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-apkbuild=${DC1_KERNEL_APKBUILD:-"$script_dir/../pmaports/device/testing/linux-postmarketos-mediatek-mt6789/APKBUILD"}
+apkbuild=${DC1_KERNEL_APKBUILD:-"$script_dir/../aports/linux-dc1/APKBUILD"}
 [ -f "$apkbuild" ] || {
 	echo "missing $apkbuild" >&2
 	exit 1

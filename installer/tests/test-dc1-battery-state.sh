@@ -4,7 +4,7 @@
 set -eu
 
 HERE=$(cd "$(dirname "$0")" && pwd)
-HELPER="$HERE/../../pmaports/device/testing/device-daylight-jagar/dc1-battery-state"
+HELPER="$HERE/../../aports/dc1-base/dc1-battery-state"
 
 fail() { echo "dc1-battery-state test failed: $*" >&2; exit 1; }
 [ -r "$HELPER" ] || fail "missing helper: $HELPER"

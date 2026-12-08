@@ -7,7 +7,7 @@ import types
 import unittest
 from unittest.mock import patch
 
-HELPER = Path(__file__).resolve().parents[2] / 'pmaports/device/testing/device-daylight-jagar/dc1-gpu-settings'
+HELPER = Path(__file__).resolve().parents[2] / 'aports/dc1-desktop/dc1-gpu-settings'
 
 
 class PollTests(unittest.TestCase):

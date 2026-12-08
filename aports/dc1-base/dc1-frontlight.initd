@@ -1,0 +1,15 @@
+#!/sbin/openrc-run
+# Raise the DC-1 frontlight once a Wayland compositor is running.
+
+description="Raise the DC-1 frontlight after compositor startup"
+
+depend() {
+	need dc1-display-gate
+	after sddm
+}
+
+start() {
+	ebegin "Setting initial DC-1 frontlight level"
+	/usr/libexec/dc1-frontlight &
+	eend 0
+}

@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-DEVICE = ROOT / 'pmaports/device/testing/device-daylight-jagar'
+DEVICE = ROOT / 'aports/dc1-base'
 
 
 class DockingTests(unittest.TestCase):
@@ -73,7 +73,7 @@ class DockingTests(unittest.TestCase):
     def test_udev_dispatches_late_identity_and_scopes_touch(self):
         # Guard the event subscription as well as the helper: testing only
         # the helper cannot catch the original add-only discovery bug.
-        rules = (DEVICE / '90-device-daylight-jagar.rules').read_text().replace('\\\n', '')
+        rules = (DEVICE / '90-dc1.rules').read_text().replace('\\\n', '')
         dock = next(line for line in rules.splitlines() if 'RUN+="/usr/libexec/dc1-usb-host' in line)
         self.assertIn('ACTION=="add|change"', dock)
         self.assertIn('ATTR{type}=="hub"', dock)

@@ -1,13 +1,9 @@
 #!/bin/sh
-# Turn a pmbootstrap-installed root filesystem into the published artifact set.
+# Turn an installed Vanilla Alpine root filesystem into the published artifact set.
 #
 # Split out of build-rootfs.sh so it can be exercised offline against a
-# synthetic tree (tests/test_export_artifacts.sh). Everything here runs only
-# after a ~1 hour package build, so a typo found in CI costs an hour; a typo
-# found by the unit test costs a second.
-#
-# It writes files below OUTPUT_DIRECTORY and nothing else. No device node, no
-# slot, no partition, no transport.
+# synthetic tree (tests/test_export_artifacts.sh). Writes files below
+# OUTPUT_DIRECTORY and nothing else.
 set -eu
 
 usage() {
@@ -33,9 +29,6 @@ fail() { echo "artifact export failed: $*" >&2; exit 1; }
 [ -z "$(find "$output_dir" -mindepth 1 -maxdepth 1 -print -quit)" ] ||
 	fail "output directory must be empty: $output_dir"
 
-# pmbootstrap builds its chroots as root even when invoked as a normal user, so
-# these steps have to be able to read a root-owned tree. Escalate only when the
-# tree is genuinely unreadable.
 as_root() {
 	if [ "$(id -u)" -eq 0 ] || [ -r "$rootfs_dir/etc/os-release" ]; then
 		"$@"
@@ -46,8 +39,6 @@ as_root() {
 	fi
 }
 
-# Anything an escalated step created is owned by root; hand it back so the
-# remaining unprivileged steps (compression, hashing) can operate on it.
 reclaim_outputs() {
 	[ "$(id -u)" -ne 0 ] || return 0
 	find "$output_dir" ! -user "$(id -un)" -print -quit 2>/dev/null |
@@ -63,11 +54,8 @@ as_root python3 "$script_dir/make-rootfs-archive.py" \
 	--inventory "$output_dir/FILES.tsv" \
 	--epoch "$SOURCE_DATE_EPOCH"
 
-# The bootable payload. LK loads the Android boot image but ignores the DTB in
-# vendor_boot; boot/dtbswap packs this kernel and our DTB into the boot image's
-# kernel slot and replaces LK's signed-tree handoff at runtime. This exporter
-# produces only those two inputs; release assembly builds the images later.
-kernel_release_file="$rootfs_dir/usr/share/kernel/postmarketos-mediatek-mt6789/kernel.release"
+# Export kernel image and mainline DTB for dtbswap boot-image assembly.
+kernel_release_file="$rootfs_dir/usr/share/kernel/dc1/kernel.release"
 [ -s "$kernel_release_file" ] || fail "kernel package recorded no kernel.release"
 kernel_release=$(cat "$kernel_release_file")
 
@@ -80,9 +68,7 @@ cp "$rootfs_dir/boot/dtbs/mediatek/mt8781-daylight-jagar.dtb" \
 [ "$(magic "$output_dir/boot/mt8781-daylight-jagar.dtb" 4)" = d00dfeed ] ||
 	fail "exported DTB has no FDT magic"
 
-# The deliverable a user can actually write to userdata. It is a plain file
-# here; writing it to a partition is a separate step done on the device by the
-# installer (see the installation documentation).
+# Build ext4 rootfs image labelled jagar-root.
 ext4_result=$(as_root env SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH" \
 	sh "$script_dir/make-ext4-image.sh" \
 	"$rootfs_dir" "$output_dir/jagar-rootfs.ext4" jagar-root)
@@ -93,48 +79,32 @@ case "$ext4_uuid" in
 	*) fail "could not read back the filesystem UUID" ;;
 esac
 reclaim_outputs
-# Level 19 on a multi-gigabyte image costs more wall clock than the size it
-# saves; 12 keeps a hosted runner honest.
 zstd -q -12 -T0 --rm "$output_dir/jagar-rootfs.ext4"
 [ -s "$output_dir/jagar-rootfs.ext4.zst" ] ||
 	fail "ext4 image compression produced nothing"
 
-# Publish all ten packages by EXACT version, never "whatever *.apk is there".
-# The local binary repository is cached between CI runs so it legitimately
-# holds older builds; globbing would ship one of those and the release would
-# describe a kernel it does not contain.
-overlay="$script_dir/../pmaports/device/testing"
+# Publish all five Vanilla Alpine packages by exact pkgver-pkgrel and assert
+# parity with the installed database in the rootfs.
+aports="$script_dir/../aports"
 apkbuild_field() {
 	awk -F= -v field="$2" '
 		$1 == field { gsub(/"/, "", $2); print $2; exit }
 	' "$1"
 }
 
-# Gate A: the rootfs must contain exactly the builds we are about to ship.
-# pmbootstrap silently reuses an unchanged pkgver-pkgrel from cache, and
-# nothing else here would notice the shipped .apk set and the installed
-# database drifting apart -- the release would describe packages the image
-# does not have, and dc1-update's parity report would compare against air.
 installed_db="$rootfs_dir/lib/apk/db/installed"
 as_root [ -s "$installed_db" ] ||
 	fail "no installed package database at $installed_db"
 
 mkdir "$output_dir/packages"
 package_provenance=""
-for package in gnome-settings-daemon-mobile gnome-settings-daemon-mobile-systemd \
-	gnome-shell-mobile gnome-shell-mobile-schemas \
-	mutter-mobile mutter-mobile-schemas mutter-mobile-udev linux-postmarketos-mediatek-mt6789 \
-	linux-postmarketos-mediatek-mt6789-modules \
-	device-daylight-jagar; do
+for package in linux-dc1 linux-dc1-modules dc1-base dc1-audio dc1-desktop; do
 	recipe=$package
 	case "$package" in
 		*-modules) recipe=${package%-modules} ;;
-		*-schemas) recipe=${package%-schemas} ;;
-		*-systemd) recipe=${package%-systemd} ;;
-		*-udev) recipe=${package%-udev} ;;
 	esac
-	apkbuild="$overlay/$recipe/APKBUILD"
-	[ -f "$apkbuild" ] || fail "missing overlay APKBUILD: $apkbuild"
+	apkbuild="$aports/$recipe/APKBUILD"
+	[ -f "$apkbuild" ] || fail "missing recipe APKBUILD: $apkbuild"
 	pkgver=$(apkbuild_field "$apkbuild" pkgver)
 	pkgrel=$(apkbuild_field "$apkbuild" pkgrel)
 	[ -n "$pkgver" ] && [ -n "$pkgrel" ] ||
@@ -152,103 +122,91 @@ for package in gnome-settings-daemon-mobile gnome-settings-daemon-mobile-systemd
 	[ -n "$installed" ] ||
 		fail "package $package is not recorded in the rootfs database"
 	[ "$installed" = "$pkgver-r$pkgrel" ] ||
-		fail "rootfs holds $package $installed but the release ships $pkgver-r$pkgrel (stale package cache?)"
-	# Versions alone are insufficient for the kernel: a cache miss can relink a
-	# different Image under the same pkgver-pkgrel. That exact drift left a live
-	# device reporting parity while dc1-boot-sync correctly refused the release.
-	# Prove the APK we ship contains the byte-identical compressed vmlinuz that
-	# was installed in the rootfs and exported as the boot-image input.
-	if [ "$package" = linux-postmarketos-mediatek-mt6789 ]; then
+		fail "rootfs holds $package $installed but the release ships $pkgver-r$pkgrel"
+	if [ "$package" = linux-dc1 ]; then
 		apk_vmlinuz=$(mktemp)
 		trap 'rm -f "$apk_vmlinuz"' EXIT HUP INT TERM
 		tar -xOzf "$output_dir/packages/$wanted" boot/vmlinuz >"$apk_vmlinuz" 2>/dev/null ||
 			fail "cannot extract boot/vmlinuz from $wanted"
 		cmp -s "$apk_vmlinuz" "$rootfs_dir/boot/vmlinuz" ||
-			fail "$wanted contains a different vmlinuz than the installed rootfs (same-version cache drift?)"
+			fail "$wanted contains a different vmlinuz than the installed rootfs"
 		rm -f "$apk_vmlinuz"
 		trap - EXIT HUP INT TERM
-	fi
-	if [ "$package" = linux-postmarketos-mediatek-mt6789-modules ]; then
+	elif [ "$package" = linux-dc1-modules ]; then
 		as_root python3 "$script_dir/verify-kernel-modules.py" \
 			"$output_dir/packages/$wanted" "$rootfs_dir" ||
-			fail "modules APK and rootfs differ"
+			fail "kernel modules APK and rootfs differ"
 	fi
-	# Space-separated: $(...) strips the trailing newline a printf-per-entry
-	# would produce, so the lines are split again where they are written.
-	package_provenance="$package_provenance package_$(echo "$package" | tr - _)=$installed"
+	key=$(printf '%s' "$package" | tr '-' '_')
+	package_provenance="${package_provenance}package_${key}=${wanted}
+"
 done
 
-# Deterministic installed-package inventory: this is the release SBOM and the
-# exact-version/checksum record needed to reproduce or audit a rootfs whose
-# upstream Alpine/postmarketOS repositories continue moving after publication.
-{
-	printf 'package\tversion\tarchitecture\tchecksum\n'
-	as_root awk '
-		function emit() {
-			if (p != "") print p "\t" v "\t" a "\t" c
-			p = v = a = c = ""
-		}
-		/^P:/ { p = substr($0, 3) }
-		/^V:/ { v = substr($0, 3) }
-		/^A:/ { a = substr($0, 3) }
-		/^C:/ { c = substr($0, 3) }
-		/^$/ { emit() }
-		END { emit() }
-	' "$installed_db" | LC_ALL=C sort
-} >"$output_dir/PACKAGES.tsv"
+as_root awk '
+	/^P:/ { p = substr($0, 3) }
+	/^V:/ { v = substr($0, 3) }
+	/^$/ && p != "" { print p "\t" v; p = ""; v = "" }
+	END { if (p != "") print p "\t" v }
+' "$installed_db" | LC_ALL=C sort > "$output_dir/PACKAGES.tsv"
+[ -s "$output_dir/PACKAGES.tsv" ] || fail "no installed packages recorded"
 
-cp "$sources_file" "$output_dir/SOURCES"
-{
-	echo "builder_source=$PMBOOTSTRAP_COMMIT"
-	echo "pmaports_source=$PMAPORTS_COMMIT"
-	echo "kernel_source=$KERNEL_COMMIT"
-	echo "source_date_epoch=$SOURCE_DATE_EPOCH"
-	echo "device=daylight-jagar"
-	echo "architecture=aarch64"
-	echo "kernel_release=$kernel_release"
-	# Exact package builds this rootfs was verified (Gate A) to contain.
-	for provenance_entry in $package_provenance; do
-		echo "$provenance_entry"
-	done
-	# The identity stamped into dc1tools (dc1-debug version/info): short SHA,
-	# -dirty on an unclean tree, unknown without git -- same rule as
-	# installer/build.sh, computed independently so the exporter also works
-	# when re-run against exported inputs.
-	installer_version=${DC1_SOURCE_VERSION:-}
-	if [ -z "$installer_version" ]; then
-		installer_version=$(git -C "$script_dir/.." rev-parse --short HEAD 2>/dev/null || true)
-		if [ -n "$(git -C "$script_dir/.." status --porcelain 2>/dev/null)" ] &&
-			[ -n "$installer_version" ]; then
-			installer_version="${installer_version}-dirty"
+for forbidden in \
+	etc/wpa_supplicant/wpa_supplicant.conf \
+	etc/NetworkManager/system-connections; do
+	if as_root test -e "$rootfs_dir/$forbidden"; then
+		if as_root test -d "$rootfs_dir/$forbidden"; then
+			[ -z "$(as_root find "$rootfs_dir/$forbidden" -mindepth 1 -print -quit)" ] ||
+				fail "rootfs contains credential directory contents: $forbidden"
+		else
+			fail "rootfs contains credential-like file: $forbidden"
 		fi
 	fi
-	echo "installer_version=${installer_version:-unknown}"
-	echo "rootfs_label=jagar-root"
-	echo "user=dc1"
-	echo "user_password=build placeholder, change on first boot"
-	echo "rootfs_uuid=$ext4_uuid"
-	# flash_method stays none: generic postmarketOS boot deployment does not
-	# reproduce this device's proven Android v4 image, and nothing here may
-	# write a partition. The rootfs image is deployable only through the
-	# documented installer flow, and no artifact here is boot-proven.
-	echo "flash_method=none"
-	echo "boot_image_included=false"
-	echo "deployable=rootfs-image-only"
-	echo "hardware_verified=false"
-} >"$output_dir/PROVENANCE"
+done
+if as_root find "$rootfs_dir" -xdev \
+	\( -name 'authorized_keys' -o -name 'id_rsa' -o -name 'id_ed25519' -o -name '*.rsa' \) \
+	-print -quit | grep -q .; then
+	fail "rootfs contains a private key or authorized_keys"
+fi
 
-# Relative paths: the manifest travels with the artifacts and must not record
-# the build machine's directory layout.
+# Verify no postmarketOS packages leaked into the Vanilla Alpine rootfs.
+if grep -q '^postmarketos-' "$output_dir/PACKAGES.tsv"; then
+	fail "Vanilla Alpine rootfs contains unexpected postmarketos-* packages"
+fi
+
+cp "$sources_file" "$output_dir/SOURCES"
+if [ -n "${DC1_SOURCE_VERSION:-}" ]; then
+	repo_commit=$DC1_SOURCE_VERSION
+elif git -C "$script_dir/.." rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+	repo_commit=$(git -C "$script_dir/.." rev-parse --short HEAD)
+	if ! git -C "$script_dir/.." diff --quiet --ignore-submodules HEAD -- 2>/dev/null; then
+		repo_commit="${repo_commit}-dirty"
+	fi
+else
+	repo_commit=unknown
+fi
+cat > "$output_dir/PROVENANCE" <<EOF
+device=daylight-jagar
+distro=alpine-edge
+init=openrc
+desktop=plasma-mobile
+flash_method=none
+boot_image_included=false
+deployable=rootfs-image-only
+installer_version=$repo_commit
+hardware_verified=false
+build_user=dc1
+kernel_release=$kernel_release
+ext4_label=jagar-root
+ext4_uuid=$ext4_uuid
+source_date_epoch=$SOURCE_DATE_EPOCH
+${package_provenance}
+EOF
+
 (
 	cd "$output_dir"
-	find . -type f ! -name SHA256SUMS -exec sha256sum {} + |
-		LC_ALL=C sort >SHA256SUMS
-	# -c, not --check --strict: busybox coreutils have neither long option,
-	# so the GNU spelling made this (and scripts/verify.sh with it) fail on
-	# any Alpine host -- including the device itself, where verify.sh is the
-	# obvious thing to run. --strict only guards against a malformed manifest,
-	# which cannot happen here: sha256sum generated it one line earlier.
-	sha256sum -c SHA256SUMS >/dev/null
-) || fail "the manifest does not describe the files that were written"
-
-echo "exported non-deployable postmarketOS artifacts to $output_dir"
+	find . -type f ! -name SHA256SUMS -print | sed 's|^\./||' | LC_ALL=C sort |
+		while IFS= read -r rel; do sha256sum "$rel"; done
+) > "$output_dir/SHA256SUMS"
+(cd "$output_dir" && sha256sum -c SHA256SUMS >/dev/null)
+reclaim_outputs
+echo "exported Vanilla Alpine artifacts to $output_dir"

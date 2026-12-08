@@ -4,8 +4,8 @@
 set -eu
 
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-overlay="$here/../../pmaports/device/testing/device-daylight-jagar"
-trigger="$overlay/device-daylight-jagar.trigger"
+overlay="$here/../../aports/dc1-base"
+trigger="$overlay/dc1-base.trigger"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
@@ -32,7 +32,7 @@ run_trigger /boot/vmlinuz
 grep -qx 'boot-sync --deploy' "$tmp/boot.log" ||
 	fail "unexpected dc1-boot-sync arguments: $(cat "$tmp/boot.log")"
 
-run_trigger /usr/share/kernel/postmarketos-mediatek-mt6789/kernel.release
+run_trigger /usr/share/kernel/dc1/kernel.release
 [ -f "$tmp/boot.log" ] || fail "kernel metadata trigger did not run dc1-boot-sync"
 
 run_trigger

@@ -1,0 +1,20 @@
+#!/sbin/openrc-run
+# Persist and restore the calibrated MT6358 fuel-gauge anchor across clean reboots.
+
+description="Restore and save DC-1 battery gauge anchor"
+
+depend() {
+	need localmount
+}
+
+start() {
+	ebegin "Restoring DC-1 battery state anchor"
+	/usr/libexec/dc1-battery-state restore || true
+	eend 0
+}
+
+stop() {
+	ebegin "Saving DC-1 battery state anchor"
+	/usr/libexec/dc1-battery-state save || true
+	eend 0
+}

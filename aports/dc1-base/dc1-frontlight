@@ -1,0 +1,12 @@
+#!/bin/sh
+# dc1-frontlight -- raise the DC-1 white frontlight once a Wayland compositor is up.
+set -u
+
+n=0
+while ! pidof kwin_wayland sway phoc gnome-shell >/dev/null 2>&1; do
+	n=$((n + 1))
+	[ "$n" -ge 30 ] && break
+	sleep 1
+done
+sleep 2
+echo 10 > /sys/class/backlight/lcd-backlight/brightness 2>/dev/null || true

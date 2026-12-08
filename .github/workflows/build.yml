@@ -1,15 +1,12 @@
-# CI for dc-1-pmos. Public GitHub-hosted runners only.
+# CI for Daylight DC-1 Vanilla Alpine Linux. Public GitHub-hosted runners only.
 #
 # verify (ubuntu-24.04, x86, fast): offline packaging/installer/mkboot checks
 #   on every push and pull request.
-# build (ubuntu-24.04-arm, native aarch64, no qemu): full pinned-source
-#   rootfs + kernel build, installer/system boot images, release assembly.
-#   Publishes retained build-N releases and refreshes latest on main.
-#   PR runs upload a workflow artifact instead.
-#
-# Every commit builds — no path filters, by design: pmbootstrap skips
-# unchanged pkgver-pkgrel, so a "docs-only" filter would be the second layer
-# of skipping that hides a broken build recipe.
+# build (ubuntu-24.04-arm, native aarch64, no qemu): builds the four Vanilla
+#   Alpine recipes (linux-dc1, dc1-base, dc1-audio, dc1-desktop) with standard
+#   abuild, assembles an OpenRC + Plasma Mobile rootfs directly from official
+#   Alpine edge repositories, packs both dtbswap boot images, and publishes
+#   retained build-N releases + rolling latest on main.
 name: build
 
 on:
@@ -20,7 +17,7 @@ on:
     inputs:
       release_tag:
         description: >-
-          Optional versioned tag (pmos-v*). Empty uses build-<run number>
+          Optional versioned tag (dc1-v* or pmos-v*). Empty uses build-<run number>
           and refreshes latest when run on the default branch.
         required: false
         default: ""
@@ -43,27 +40,24 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      # Fail a bad workflow_dispatch immediately, not after a multi-hour build.
       - name: Validate requested release tag
         if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
         env:
           TAG: ${{ inputs.release_tag }}
         run: |
-          if [[ ! "$TAG" =~ ^pmos-v[A-Za-z0-9][A-Za-z0-9._-]*$ ]] ||
+          if [[ ! "$TAG" =~ ^(dc1|pmos)-v[A-Za-z0-9][A-Za-z0-9._-]*$ ]] ||
              ! git check-ref-format "refs/tags/$TAG"; then
-            echo "release_tag must be a valid pmos-v* tag" >&2
+            echo "release_tag must be a valid dc1-v* or pmos-v* tag" >&2
             exit 1
           fi
 
       - uses: actions/checkout@v4
 
-      # Install all missing verifier packages in one transaction. Bound the
-      # entire update+install attempt so both tries fit the step timeout.
       - name: Install verification dependencies
         timeout-minutes: 12
         run: |
           packages=()
-          for package in e2fsprogs zstd gjs libdrm-dev pkg-config; do
+          for package in e2fsprogs zstd libdrm-dev pkg-config; do
             if ! dpkg-query -W -f='${Status}' "$package" 2>/dev/null \
                 | grep -qx 'install ok installed'; then
               packages+=("$package")
@@ -83,11 +77,8 @@ jobs:
           else
             echo "verification dependencies already present; skipping apt"
           fi
-          # Offline ext4 tools must be available without sudo. gjs runs the
-          # lock-sheet regression test and is required even on Node-equipped hosts.
           echo /usr/sbin >> "$GITHUB_PATH"
           echo /sbin >> "$GITHUB_PATH"
-          gjs --version
 
       - name: Shell syntax and packaging verification
         run: |
@@ -114,9 +105,6 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: 1.23.9
-          # mkboot has no dependencies (no go.sum); key its cache on go.mod.
-          # installer/gotools now vendors golang.org/x/image (the
-          # anti-aliased font), so key its cache on go.sum.
           cache-dependency-path: |
             boot/mkboot/go.mod
             installer/gotools/go.sum
@@ -141,10 +129,6 @@ jobs:
             /opt/ghc /usr/local/.ghcup
           df -h /
 
-      # Install rootfs and boot-image tools before the long build. The stub
-      # keeps its hardware-proven LLVM 19; kernel LLVM 20 lives in the chroot.
-      # pigz parallelizes rootfs archive creation. Ubuntu busybox-static is
-      # deliberately omitted: the installer resolves its Alpine package.
       - name: Install build and boot-image dependencies
         timeout-minutes: 12
         run: |
@@ -173,193 +157,77 @@ jobs:
           echo /usr/sbin >> "$GITHUB_PATH"
           echo /sbin >> "$GITHUB_PATH"
 
-      # Persistence across ephemeral runners. Cached:
-      #   cache_ccache*   — compiler cache (ccache_size = 2G in pmb.cfg)
-      #   cache_distfiles — kernel source tarballs
-      #   cache_apk_aarch64 — upstream Alpine/pmaports binary packages
-      #   packages        — OUR built apks (see below)
-      # Never cached: chroots.
-      #
-      # An earlier revision deliberately did NOT cache our built packages, so
-      # that export-artifacts.sh's exact pkgver-pkgrel requirement would force
-      # a fresh build. That property survives caching: a version bump is
-      # absent from the cached repo and builds fresh; only an UNCHANGED
-      # pkgver-pkgrel is reused — which is the documented contract ("bump
-      # pkgrel when you change a build recipe") and, since dc1-boot-sync,
-      # a correctness requirement, not a shortcut (see the next comment).
-      #
-      # cache_apk_aarch64 is safe to cache because apk always fetches a fresh
-      # APKINDEX from the mirror and verifies every cached file against it;
-      # any stale or mismatched package is silently re-downloaded. Caching it
-      # avoids re-downloading ~1.3 GB of gnome-mobile packages every run.
-      #
-      # The run_id suffix makes every run save an updated cache; restore
-      # falls back to the newest entry for the same (then any) source pins.
-      #
-      # The BUILT-packages repo is cached too, and it is not an optimization:
-      # pmbootstrap only skips a rebuild when the same pkgver-pkgrel apk is
-      # already in the local repo, and that repo used to start empty every
-      # run. So every push relinked the kernel, the GNU build-id note changed
-      # (~32 bytes; everything else byte-identical), and the rolling release
-      # replaced the kernel apk AND jagar-boot.img with a pair that only
-      # matches ITSELF -- a device that installed the apk from run N and the
-      # image from run N+1 fails dc1-boot-sync's kernel comparison forever
-      # (measured on hardware 2026-08-19: "it did not stick"). With the repo
-      # cached, an unchanged pkgver-pkgrel keeps byte-identical artifacts
-      # across runs, which is the property the whole sync design assumes.
-      #
-      # That property only holds while the cache survives: GitHub evicts an
-      # untouched cache after 7 days, and Alpine edge moves on, so the first
-      # run after a longer gap rebuilds from a drifted chroot and every
-      # unchanged pkgver-pkgrel comes back with different bytes. The
-      # "Reject cross-release same-version APK drift" step then fails on the
-      # first APK whose filename the published release already used (measured
-      # 2026-09-10 on mutter-mobile-999948.0-r5, nine days after the 2026-09-01
-      # publish). The fix is the one the gate prints: bump that recipe's
-      # pkgrel, which gives the new bytes a new filename.
-      #
-      # config_abuild (abuild.conf + the signing keypair; the name comes from
-      # pmb/build/init.py, whose keygen triggers on config_abuild/abuild.conf
-      # -- the first attempt cached a nonexistent config_abuild_keys and tar
-      # silently skipped it) rides in the SAME cache entry as packages, on
-      # purpose: the packages are only trustable together with the key that
-      # signed them (apk index verifies every .apk; a key/package split
-      # brought down two builds). Persisting this key is the same model the
-      # pmOS binary mirror uses. Threat check: it signs only the CI-LOCAL
-      # repo; everything a device trusts is anchored on the dc1-apk key,
-      # which lives in repo secrets, never in a cache. The pmb4- prefix
-      # retires the pre-key cache generation atomically.
-      - name: Restore pmbootstrap ccache, source and package caches
+      - name: Restore Alpine ccache, distfiles, and package caches
         uses: actions/cache/restore@v4
         with:
           path: |
-            work/postmarketos/pmbootstrap-work/cache_ccache*
-            work/postmarketos/pmbootstrap-work/cache_distfiles
-            work/postmarketos/pmbootstrap-work/cache_apk_aarch64
-            work/postmarketos/pmbootstrap-work/packages
-            work/postmarketos/pmbootstrap-work/config_abuild
-          key: pmb4-${{ hashFiles('scripts/versions.env') }}-${{ github.run_id }}
+            work/alpine/cache_ccache
+            work/alpine/cache_distfiles
+            work/alpine/cache_apk_aarch64
+            work/alpine/packages
+            work/alpine/config_abuild
+          key: alpine1-${{ hashFiles('scripts/versions.env') }}-${{ github.run_id }}
           restore-keys: |
-            pmb4-${{ hashFiles('scripts/versions.env') }}-
-            pmb4-
+            alpine1-${{ hashFiles('scripts/versions.env') }}-
+            alpine1-
 
-      # The chroot build runs as pmbootstrap's `pmos` user, which is UID 12345
-      # (pmb.config.chroot_uid_user), and pmbootstrap chowns the ccache mount to
-      # that user. A restored cache that is owned by anything else -- root, or
-      # the runner user after the post-job reclaim below -- is not writable by
-      # UID 12345, so ccache dies with "Permission denied" and nothing is
-      # cached (hence the ~17 min cold kernel builds). Reclaim ownership up
-      # front, before the build, to the chroot user's UID.
-      - name: Reclaim restored cache ownership (pre-build)
-        run: |
-          # config_apk_keys is derived state, not a cache path. pmbootstrap
-          # populates it only when generating a new abuild key; on a restore,
-          # reconstruct the public half before its existence makes keygen skip.
-          sh scripts/restore-local-apk-key.sh \
-            work/postmarketos/pmbootstrap-work
-          for d in work/postmarketos/pmbootstrap-work/cache_ccache* \
-                   work/postmarketos/pmbootstrap-work/cache_distfiles \
-                   work/postmarketos/pmbootstrap-work/cache_apk_aarch64 \
-                   work/postmarketos/pmbootstrap-work/packages \
-                   work/postmarketos/pmbootstrap-work/config_abuild; do
-            if [ -e "$d" ]; then
-              sudo chown -R 12345:12345 "$d"
-            fi
-          done
-
-      # installer/build.sh cross-compiles the dc1tools Go userland into the
-      # initramfs (CGO_ENABLED=0 GOOS=linux GOARCH=arm64), so this job needs a
-      # Go toolchain on PATH before the boot-image build, not just the lint
-      # job. This runner is already aarch64, so the "cross" build is native;
-      # the flags are kept explicit anyway. gotools vendors golang.org/x/image
-      # (the anti-aliased font), so key its cache on go.sum.
       - uses: actions/setup-go@v5
         with:
           go-version: 1.23.9
           cache-dependency-path: installer/gotools/go.sum
 
-      - name: Prepare pinned sources
-        run: sh scripts/prepare.sh work/postmarketos
-
-      # pmbootstrap escalates through the runner's passwordless sudo for its
-      # chroots; export-artifacts.sh is invoked by this script and fills out/.
-      - name: Build rootfs and export artifacts
-        # On failure, surface the error tail as ::error:: annotations so the
-        # failure is diagnosable through the public checks API.
+      - name: Build Vanilla Alpine packages and rootfs
         run: |
           set -o pipefail
-          if ! env DC1_SOURCE_VERSION="${GITHUB_SHA:0:7}" \
-              sh scripts/build-rootfs.sh work/postmarketos out 2>&1 \
+          if ! sudo env DC1_SOURCE_VERSION="${GITHUB_SHA:0:7}" \
+              sh scripts/build-rootfs.sh work/alpine out 2>&1 \
               | tee build-rootfs.log; then
-            # pmbootstrap keeps apk's decisive output in its own log and its
-            # marker wording varies. Always publish the failure tail instead
-            # of searching for one brittle marker (which hid an UNTRUSTED
-            # local-package signature on the first restored-cache run).
-            # GitHub renders at most ten annotations per step, so emit each
-            # tail as ONE multi-line annotation (newlines escaped as %0A).
-            # build-rootfs.log carries the wrapper/exporter's own failure
-            # message; the pmbootstrap log tail alone ends in routine chroot
-            # cleanup and hid a post-install export failure.
             annotate() {
               printf '::error title=%s::%s\n' "$1" \
                 "$(sed -e 's/%/%25/g' -e 's/\r/%0D/g' | sed -e ':a;N;$!ba;s/\n/%0A/g')"
             }
-            tail -n 30 build-rootfs.log | annotate "build-rootfs.log tail"
-            pmblog=work/postmarketos/pmbootstrap-work/log.txt
-            sudo tail -n 40 "$pmblog" 2>/dev/null | annotate "pmbootstrap log tail"
+            tail -n 40 build-rootfs.log | annotate "build-rootfs.log tail"
             exit 1
           fi
+          sudo chown -R "$(id -u):$(id -g)" out
 
-      # actions/cache/save runs as the runner user. config_abuild contains a
-      # mode-0600 private key, so leaving the tree owned by UID 12345 makes the
-      # post-action silently warn and save nothing; that exact failure rebuilt
-      # a different kernel under r54. Hand every cached path to the runner,
-      # prove it is archivable, then save in a normal (failure-visible) step.
-      # The next run chowns the restored tree back to UID 12345 above.
       - name: Prepare cache ownership for explicit save
         run: |
           runner_uid=$(id -u)
           runner_gid=$(id -g)
           cache_paths=()
-          for d in work/postmarketos/pmbootstrap-work/cache_ccache* \
-                   work/postmarketos/pmbootstrap-work/cache_distfiles \
-                   work/postmarketos/pmbootstrap-work/cache_apk_aarch64 \
-                   work/postmarketos/pmbootstrap-work/packages \
-                   work/postmarketos/pmbootstrap-work/config_abuild; do
+          for d in work/alpine/cache_ccache \
+                   work/alpine/cache_distfiles \
+                   work/alpine/cache_apk_aarch64 \
+                   work/alpine/packages \
+                   work/alpine/config_abuild; do
             if [ -e "$d" ]; then
               sudo chown -R "$runner_uid:$runner_gid" "$d"
               cache_paths+=("$d")
             fi
           done
           ((${#cache_paths[@]} > 0)) || {
-            echo "::error::pmbootstrap produced no cache paths" >&2
+            echo "::error::Alpine build produced no cache paths" >&2
             exit 1
           }
           tar -cf /dev/null "${cache_paths[@]}"
 
-      - name: Save pmbootstrap ccache, source and package caches
+      - name: Save Alpine ccache, distfiles, and package caches
         uses: actions/cache/save@v4
         with:
           path: |
-            work/postmarketos/pmbootstrap-work/cache_ccache*
-            work/postmarketos/pmbootstrap-work/cache_distfiles
-            work/postmarketos/pmbootstrap-work/cache_apk_aarch64
-            work/postmarketos/pmbootstrap-work/packages
-            work/postmarketos/pmbootstrap-work/config_abuild
-          key: pmb4-${{ hashFiles('scripts/versions.env') }}-${{ github.run_id }}
+            work/alpine/cache_ccache
+            work/alpine/cache_distfiles
+            work/alpine/cache_apk_aarch64
+            work/alpine/packages
+            work/alpine/config_abuild
+          key: alpine1-${{ hashFiles('scripts/versions.env') }}-${{ github.run_id }}
 
-      # Root is required for initramfs device nodes. installer/build.sh
-      # resolves Alpine busybox-static; Ubuntu's lacks required applets.
-      # Pass MODDIR only when the rootfs ships modules.
       - name: Build installer and system boot images
         run: |
           moddir=$(sudo sh -c \
-            'ls -d work/postmarketos/pmbootstrap-work/chroot_rootfs_daylight-jagar/lib/modules/* 2>/dev/null' \
+            'ls -d work/alpine/rootfs/lib/modules/* 2>/dev/null' \
             | head -n 1 || true)
-          # The full log is teed to a file and uploaded as an artifact on
-          # failure: the Actions log API needs authentication, but artifacts
-          # on a public repo do not, so a red run stays diagnosable from
-          # anywhere.
           set -o pipefail
           if [ -n "$moddir" ]; then
             echo "staging kernel modules from $moddir"
@@ -376,11 +244,6 @@ jobs:
               DTBSWAP_LLVM=/usr/lib/llvm-19/bin/ DTBSWAP_LLD=/usr/bin/ld.lld-19 \
               sh installer/build.sh 2>&1 | tee boot-images.log
           fi
-          # The release must never silently regress to a stock-DT image:
-          # prove each kernel slot is a dtbswap payload (stub magic at 56,
-          # payload table at 0x40, FDT magic at the dtb offset). Both images
-          # carry it -- issue #1 proved installation mode needs the mainline
-          # tree on some units.
           python3 - <<'EOF'
           import struct, gzip
           for name in ('installer-boot.img', 'jagar-boot.img'):
@@ -395,8 +258,7 @@ jobs:
           EOF
 
           kernel_apk=$(find out/packages -type f \
-            -name 'linux-postmarketos-mediatek-mt6789-*.apk' \
-            ! -name '*-modules-*.apk' -print -quit)
+            -name 'linux-dc1-*.apk' ! -name '*-modules-*.apk' -print -quit)
           test -n "$kernel_apk"
           python3 scripts/verify-kernel-artifacts.py \
             "$kernel_apk" out/boot/Image.gz \
@@ -410,10 +272,6 @@ jobs:
           path: boot-images.log
           if-no-files-found: ignore
 
-      # One directory holding exactly what the README promises users, with a
-      # single regenerated SHA256SUMS: the exporter's manifest predates the
-      # boot images, so it cannot cover them. Convert its rootfs-only scope to
-      # release-level provenance while preserving hardware_verified=false.
       - name: Assemble release directory
         run: |
           mkdir release
@@ -421,12 +279,9 @@ jobs:
           cp out/jagar-rootfs.tar.gz out/jagar-rootfs.ext4.zst release/
           cp installer/out/installer-boot.img installer/out/jagar-boot.img release/
           cp installer/host/dc1-install.sh release/
-
-          # Rescue path for pre-key installs: the repair script plus the
-          # public key it installs (hash-verified against this same
-          # release's SHA256SUMS at run time).
           cp installer/host/dc1-repair-apk.sh release/
-          cp pmaports/device/testing/device-daylight-jagar/dc1-apk.rsa.pub release/
+          cp scripts/dc1-migrate.sh release/
+          cp aports/dc1-base/dc1-apk.rsa.pub release/
           cp out/PROVENANCE out/SOURCES out/FILES.tsv out/PACKAGES.tsv release/
           sed -i \
             -e 's/^flash_method=none$/flash_method=dc1-installer/' \
@@ -441,20 +296,11 @@ jobs:
           grep -qx "installer_version=${GITHUB_SHA:0:7}" release/PROVENANCE
           grep -qx 'hardware_verified=false' release/PROVENANCE
 
-          # No jagar-vendor-boot.img on purpose. LK builds the kernel's tree
-          # from its SIGNED lk_main_dtb + dtbo and never reads vendor_boot's
-          # DTB, so a vendor_boot image cannot ship a device tree; the tree
-          # reaches the kernel through the dtbswap stub inside jagar-boot.img
-          # (asserted above). Writing vendor_boot buys nothing.
-
           (cd release && sha256sum -- *) | LC_ALL=C sort -k 2 > SHA256SUMS.tmp
           mv SHA256SUMS.tmp release/SHA256SUMS
           (cd release && sha256sum --check --strict SHA256SUMS)
           ls -l release/
 
-      # An APK filename encodes pkgver-pkgrel and is immutable. Compare against
-      # the current rolling release before signing/publishing: changed bytes
-      # under an existing filename mean the recipe needed a pkgrel bump.
       - name: Reject cross-release same-version APK drift
         if: github.event_name != 'pull_request'
         env:
@@ -467,22 +313,6 @@ jobs:
             echo "no existing rolling release; cross-release identity check skipped"
           fi
 
-      # Build and sign the apk repository index for the published .apk files,
-      # so a running device can `apk upgrade` its device/kernel packages over
-      # the network instead of re-flashing. The index is signed with a STABLE
-      # key: the private half lives only in the DC1_APK_PRIVATE_KEY secret,
-      # and its public half is committed at
-      #   pmaports/device/testing/device-daylight-jagar/dc1-apk.rsa.pub
-      # and shipped on-device into /etc/apk/keys by the device package. A
-      # device that trusts that key once keeps verifying every future release.
-      #
-      # One-time keygen (run on any machine with openssl, then set the secret
-      # and keep the .rsa file safe — it is never committed):
-      #   openssl genrsa -out dc1-apk.rsa 4096
-      #   openssl rsa -in dc1-apk.rsa -pubout -out dc1-apk.rsa.pub
-      #   gh secret set DC1_APK_PRIVATE_KEY < dc1-apk.rsa
-      # The committed dc1-apk.rsa.pub must be the mate of the secret, or the
-      # build fails here (the mate check is below).
       - name: Build and sign APKINDEX
         if: github.event_name != 'pull_request'
         env:
@@ -493,59 +323,44 @@ jobs:
             exit 1
           fi
           sh scripts/build-apkindex.sh release
-          # Rebuild the manifest so it also covers APKINDEX.tar.gz. SHA256SUMS
-          # already exists from the assemble step, so drop it first to keep
-          # the glob from hashing the manifest itself.
           rm -f release/SHA256SUMS
           (cd release && sha256sum -- *) | LC_ALL=C sort -k 2 > SHA256SUMS.tmp
           mv SHA256SUMS.tmp release/SHA256SUMS
           (cd release && sha256sum --check --strict SHA256SUMS)
           ls -l release/APKINDEX.tar.gz
 
-      # Pull-request code never receives or executes with the production APK
-      # signing key. Its downloadable artifact proves the packages/rootfs/boot
-      # images build, but intentionally omits the production-signed repository
-      # index; only publish events produce the final release contract.
       - name: Verify pull-request artifact is unsigned and non-publishing
         if: github.event_name == 'pull_request'
         run: |
           test ! -e release/APKINDEX.tar.gz
           (cd release && sha256sum --check --strict SHA256SUMS)
 
-      # PR runs: upload a workflow artifact so reviewers can download the
-      # outputs. Main-branch push and workflow_dispatch runs publish a GitHub
-      # releases below (retained build number plus rolling `latest`), which are the
-      # canonical copy of the same files; skip the redundant upload there
-      # (~24 s) and avoid a second 500 MB+ upload of the same bytes.
       - name: Upload workflow artifact
         if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@v4
         with:
-          name: dc1-pmos-${{ github.sha }}
+          name: dc1-alpine-${{ github.sha }}
           path: release/
-          # Rootfs archives, APKs and boot payloads are already compressed.
           compression-level: 0
           if-no-files-found: error
 
       - name: Write release notes
         run: |
           {
-            echo "Automated ${RELEASE_TAG} of \`${GITHUB_SHA}\`."
+            echo "Automated ${RELEASE_TAG} of \`${GITHUB_SHA}\` (Vanilla Alpine Linux + Plasma Mobile + Linux 7.4)."
             echo
             echo "**hardware_verified=false** — a green build proves the"
             echo "artifacts compile, not that they boot. Read the README"
             echo "warning before flashing anything."
             echo
             echo "Retained release: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${RELEASE_TAG}"
-            echo "The installer downloads this release's payloads. Installed devices still follow the configured update policy."
+            echo "The installer downloads this release's payloads. Use \`dc1-migrate\` to upgrade or migrate user data."
             echo
             echo '```'
             cat release/PROVENANCE
             echo '```'
           } > notes.md
 
-      # Main builds are queued, so asset updates never overlap. A rerun cannot
-      # overwrite its published numbered release or roll latest backwards.
       - name: Publish retained release and refresh latest
         if: github.event_name != 'pull_request'
         env:

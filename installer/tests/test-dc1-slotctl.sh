@@ -10,7 +10,7 @@
 set -eu
 
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-devdir="$here/../../pmaports/device/testing/device-daylight-jagar"
+devdir="$here/../../aports/dc1-base"
 slotctl_src="$devdir/dc1-slotctl.c"
 misc_src="$devdir/dc1-misc.c"
 

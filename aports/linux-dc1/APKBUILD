@@ -1,0 +1,163 @@
+# Maintainer: Denys Vitali <denys@denv.it>
+pkgname=linux-dc1
+pkgver=7.4_rc6
+pkgrel=0
+pkgdesc="Mainline-based Linux kernel for Daylight DC-1 (MediaTek MT8781/MT6789)"
+url="https://github.com/denysvitali/dc-1-linux-kernel"
+arch="aarch64"
+license="GPL-2.0-only"
+_carch="arm64"
+_flavor="dc1"
+subpackages="$pkgname-modules"
+options="!check !strip !tracedeps"
+makedepends="
+	bash
+	bc
+	bison
+	ccache
+	clang20
+	elfutils-dev
+	findutils
+	flex
+	linux-headers
+	lld20
+	llvm20
+	openssl-dev
+	pahole
+	perl
+	python3
+	rust
+	rust-bindgen
+	rust-src
+	zstd
+"
+
+_repository="dc-1-linux-kernel"
+_commit="4439726749dd79c088311407a122e414489c1963"
+# Cleanly rebased linear patch series on top of mainline v7.4-rc6 with all
+# DC-1 driver patches and Kconfig fragments unified into jagar_defconfig.
+source="
+	$pkgname-$_commit.tar.gz::https://github.com/denysvitali/$_repository/archive/$_commit.tar.gz
+	required.config
+"
+builddir="$srcdir/$_repository-$_commit"
+
+_check_kernel_config() {
+	local config=$1 setting
+	for setting in \
+		CONFIG_CC_OPTIMIZE_FOR_PERFORMANCE=y \
+		'# CONFIG_CC_OPTIMIZE_FOR_SIZE is not set' \
+		'# CONFIG_SLUB_TINY is not set' \
+		CONFIG_COMPACTION=y CONFIG_CC_IS_CLANG=y CONFIG_LD_IS_LLD=y; do
+		grep -qxF "$setting" "$config" || {
+			error "required kernel setting missing: $setting ($config)"
+			return 1
+		}
+	done
+	for setting in CLANG LLD; do
+		grep -qxE "CONFIG_${setting}_VERSION=20[0-9]{4}" "$config" || {
+			error "required kernel compiler/linker: $setting 20 ($config)"
+			return 1
+		}
+	done
+	while IFS= read -r setting; do
+		case "$setting" in
+			CONFIG_*=y|CONFIG_*=m)
+				grep -qxF "$setting" "$config" || {
+					error "required kernel support missing (required.config): $setting"
+					return 1
+				}
+				;;
+		esac
+	done < "$srcdir/required.config"
+}
+
+prepare() {
+	default_prepare
+	command -v clang-20 >/dev/null
+	command -v ld.lld >/dev/null
+	test -x /usr/lib/llvm20/bin/llvm-ar
+	cp "$builddir/arch/arm64/configs/jagar_defconfig" .config
+	make ARCH="$_carch" LLVM=/usr/lib/llvm20/bin/ \
+		LD=/usr/bin/ld.lld HOSTLD=/usr/bin/ld.lld olddefconfig
+	_check_kernel_config .config || return 1
+}
+
+build() {
+	unset LDFLAGS
+	rm -f .config.kernel
+	_check_kernel_config .config || return 1
+
+	export CCACHE_DIR="${CCACHE_DIR:-/var/cache/ccache}"
+	export CCACHE_BASEDIR="$srcdir"
+	export CCACHE_MAXSIZE="${CCACHE_MAXSIZE:-4G}"
+	export CCACHE_COMPILERCHECK="content"
+	export CCACHE_SLOPPINESS="time_macros,include_file_mtime,include_file_ctime,file_stat_matches,pch_defines,system_headers"
+
+	make ARCH="$_carch" LLVM=/usr/lib/llvm20/bin/ \
+		LD=/usr/bin/ld.lld \
+		HOSTLD=/usr/bin/ld.lld \
+		CC="ccache clang-20" \
+		HOSTCC="ccache clang-20" \
+		KBUILD_BUILD_TIMESTAMP="2026-08-17 08:27:49 UTC" \
+		KBUILD_BUILD_USER="alpine" \
+		KBUILD_BUILD_HOST="builder" \
+		KBUILD_BUILD_VERSION="$((pkgrel + 1))-$_flavor" \
+		Image.gz modules || return 1
+
+	_check_kernel_config .config || return 1
+	cp .config .config.kernel || return 1
+
+	# Build only the DC-1 device tree with gcc HOSTCC (clang-20 intermittently
+	# miscompiles bundled fdtoverlay/dtc host tools).
+	make ARCH="$_carch" \
+		CC="ccache clang-20" \
+		HOSTCC="gcc" \
+		-j1 mediatek/mt8781-daylight-jagar.dtb
+
+	ccache --show-stats
+	local calls
+	calls=$(ccache --print-stats |
+		awk '$1=="direct_cache_hit"||$1=="preprocessed_cache_hit"||$1=="cache_miss" { t+=$2 } END { print t+0 }')
+	if [ "$calls" -eq 0 ]; then
+		error "ccache saw zero compiles -- the build is bypassing it entirely"
+		return 1
+	fi
+	msg "ccache handled $calls compiles"
+}
+
+package() {
+	depends="$pkgname-modules=$pkgver-r$pkgrel"
+	_check_kernel_config .config.kernel || return 1
+
+	mkdir -p "$pkgdir"/boot
+	install -Dm644 arch/$_carch/boot/Image.gz "$pkgdir"/boot/vmlinuz
+
+	make modules_install \
+		ARCH="$_carch" \
+		LLVM=/usr/lib/llvm20/bin/ \
+		LD=/usr/bin/ld.lld \
+		HOSTLD=/usr/bin/ld.lld \
+		CC="ccache clang-20" \
+		HOSTCC="ccache clang-20" \
+		INSTALL_MOD_PATH="$pkgdir" \
+		INSTALL_MOD_STRIP=1
+	rm -f "$pkgdir"/lib/modules/*/build "$pkgdir"/lib/modules/*/source
+
+	install -Dm644 arch/$_carch/boot/dts/mediatek/mt8781-daylight-jagar.dtb \
+		"$pkgdir"/boot/dtbs/mediatek/mt8781-daylight-jagar.dtb
+	install -Dm644 include/config/kernel.release \
+		"$pkgdir/usr/share/kernel/$_flavor/kernel.release"
+	install -Dm644 .config.kernel "$pkgdir/usr/share/kernel/$_flavor/config"
+}
+
+modules() {
+	pkgdesc="Loadable kernel modules for the Daylight DC-1"
+	depends="kmod linux-firmware-rtl_nic"
+	amove lib/modules
+}
+
+sha512sums="
+843e8380b0456272a346ba53bf437a174c9da9ee1f35fa00f7895f00030ba8ca2192cded8cf74429e5313656c16dc2c908b58672217f9f12d336082762a1553f  linux-dc1-4439726749dd79c088311407a122e414489c1963.tar.gz
+e6c8d0ef643e77f5c3f028ac1801006f9e88648fb759198f463af500f8faa86ff3ffca81164a5d9cb6b5039b4d48e69640f6e832f502b76c584ad0f91bcdc7af  required.config
+"

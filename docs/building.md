@@ -1,9 +1,10 @@
 # Building from pinned sources
 
-This repository builds ten runtime packages from five recipes: kernel and
-modules, device integration, Mutter with schemas and udev support, Shell with
-schemas, and settings-daemon with systemd support. These produce
-a GNOME Mobile rootfs, and installer/system boot images. The
+This repository builds five modular Vanilla Alpine APKs from four recipes under
+`aports/`: `linux-dc1` (kernel + `linux-dc1-modules`), `dc1-base`, `dc1-audio`,
+and `dc1-desktop` (Plasma Mobile 6.8 on OpenRC + elogind). These produce a pure
+Alpine edge rootfs (zero postmarketOS / pmbootstrap dependencies) and both
+installer and system `dtbswap` boot images. The
 [build workflow](../.github/workflows/build.yml) is the complete release recipe.
 Local rootfs export is an intermediate output, not a complete installer release.
 For kernel-only work on the DC-1, use [local kernel development](kernel-development.md).
@@ -37,42 +38,34 @@ Ubuntu's busybox-static lacks required applets.
 
 ## Source and package identity
 
-[`scripts/versions.env`](../scripts/versions.env) pins the pmaports,
-pmbootstrap, and public kernel commits, plus `SOURCE_DATE_EPOCH`.
-Do not substitute branch tips to reproduce a release. The build writes its
-source inventory to `WORK/SOURCES`.
+[`scripts/versions.env`](../scripts/versions.env) pins `ALPINE_BRANCH=edge`,
+the public `dc-1-linux-kernel` commit (`KERNEL_COMMIT`, cleanly rebased linear
+series on mainline `v7.4-rc6`), `KERNEL_VERSION`, and `SOURCE_DATE_EPOCH`.
+Do not substitute floating branch tips to reproduce a release.
 
-Five local recipes live under `pmaports/device/testing/`. Preparation copies
-the device and kernel overlays to upstream `device/testing/`, and the three
-matched GNOME Mobile recipes to `extra-repos/systemd/`. Every recipe or effective package-input
-change needs a `pkgrel` bump: caches deliberately reuse an unchanged package
-version, and releases refuse to replace an existing APK filename with different
-bytes. Restored pmbootstrap signing caches require the public-key handoff in
-`scripts/restore-local-apk-key.sh`; keep that step when reproducing CI caches.
+Four standard Alpine recipes live under `aports/`: `linux-dc1`, `dc1-base`,
+`dc1-audio`, and `dc1-desktop`. Every recipe or effective input change needs a
+`pkgrel` bump: caches deliberately reuse unchanged `pkgver-pkgrel` APKs, and
+releases refuse to replace an existing APK filename with different bytes.
 
 ## Build and export the rootfs
 
 Run from the repository root. `work/` and `out/` are ignored build directories;
-`out/` must be empty before either command. Both commands prepare the pinned
-checkouts automatically, so a separate `scripts/prepare.sh` invocation is only
-needed when inspecting or staging sources without running the builder.
+`out/` must be empty before running.
 
 ```sh
-sh scripts/build-rootfs.sh --validate-only --verify-sources work/postmarketos out
-sh scripts/build-rootfs.sh work/postmarketos out
+sh scripts/build-rootfs.sh --validate-only work/alpine out
+sudo sh scripts/build-rootfs.sh work/alpine out
 ```
 
-The first command fetches pinned sources and validates package metadata and
-checksums; it needs network access and can download large source archives.
-Use the [offline contribution checks](../CONTRIBUTING.md#validation-gates)
-for routine local validation. The second command builds packages and installs with
-`--no-image --no-sshd --no-firewall --no-recommends` before exporting.
-It never selects a device, flashes a slot, or writes a block-device target.
-
-The rootfs export contains:
+The first command validates recipe syntax and checks for forbidden inputs
+offline. The second command bootstraps a verified Alpine `apk.static`, builds
+the four recipes inside a clean native aarch64 Alpine `abuild` chroot, assembles
+a pure Alpine edge + OpenRC + Plasma Mobile rootfs, and exports:
 
 - `jagar-rootfs.tar.gz` and `jagar-rootfs.ext4.zst` (ext4 label `jagar-root`);
-- exact-version copies of the ten runtime overlay APKs;
+- exact-version copies of the five DC-1 APKs (`linux-dc1`, `linux-dc1-modules`,
+  `dc1-base`, `dc1-audio`, `dc1-desktop`);
 - kernel and DTB inputs under `boot/`;
 - `FILES.tsv`, `PACKAGES.tsv`, `SOURCES`, `PROVENANCE`, and `SHA256SUMS`.
 

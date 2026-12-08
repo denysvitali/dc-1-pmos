@@ -298,6 +298,16 @@ sh "$PROV" "$R" "$TMP/ans3" >/dev/null || bad "provision run failed"
 	&& ok "sshd enabled in openrc default runlevel" \
 	|| bad "openrc sshd symlink missing"
 
+echo "== apply: sddm autologin follows the rename =="
+R="$TMP/rootsddm"
+make_rootfs "$R"
+mkdir -p "$R/etc/sddm.conf.d"
+printf '[Autologin]\nUser=dc1\nSession=plasma-mobile\n' > "$R/etc/sddm.conf.d/10-dc1.conf"
+sh "$PROV" "$R" "$TMP/ans3" >/dev/null || bad "provision run failed"
+grep -q '^User=alice$' "$R/etc/sddm.conf.d/10-dc1.conf" \
+	&& ok "sddm autologin rewritten to the renamed user" \
+	|| bad "sddm autologin not rewritten"
+
 echo "== apply: rootfs without any sshd refuses to provision =="
 R="$TMP/root7"
 make_rootfs "$R"

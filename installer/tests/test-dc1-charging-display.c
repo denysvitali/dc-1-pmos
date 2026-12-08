@@ -32,7 +32,7 @@ static void *test_map(void *, size_t, int, int, int, off_t);
 static int test_unmap(void *, size_t);
 static int test_sleep(useconds_t);
 
-#include "../../pmaports/device/testing/device-daylight-jagar/dc1-charging-display.c"
+#include "../../aports/dc1-base/dc1-charging-display.c"
 #undef main
 
 static int master_busy, enable_fails, disable_fails, readback_active, addfb_fails;

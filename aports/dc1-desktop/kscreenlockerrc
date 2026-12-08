@@ -1,0 +1,6 @@
+# Default Plasma Mobile screen locking for Daylight DC-1.
+# Owner preferences in ~/.config/kscreenlockerrc override this file.
+[Daemon]
+Autolock=true
+LockOnResume=true
+Timeout=5

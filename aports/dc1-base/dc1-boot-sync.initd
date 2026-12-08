@@ -1,0 +1,15 @@
+#!/sbin/openrc-run
+# Sync the installed linux-dc1 kernel APK with the active A/B boot slot.
+
+description="Sync DC-1 kernel package with A/B boot slots"
+
+depend() {
+	need localmount net
+	after networking networkmanager
+}
+
+start() {
+	ebegin "Checking DC-1 A/B boot slot sync"
+	/usr/libexec/dc1-boot-sync
+	eend $?
+}
