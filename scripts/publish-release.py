@@ -20,13 +20,21 @@ def fields(text):
 
 
 class Publisher:
-    def __init__(self, directory, notes, tag, sha, number):
+    def __init__(self, directory, notes, tag, sha, number, rolling_tag='alpine-latest'):
         self.directory, self.notes = Path(directory), Path(notes)
         self.tag, self.sha, self.number = tag, sha, number
-        require(re.fullmatch(r'(build-[1-9][0-9]*|pmos-v[A-Za-z0-9][A-Za-z0-9._-]*)', tag), 'invalid release tag')
+        self.rolling_tag = rolling_tag
+        require(
+            re.fullmatch(r'((alpine-)?build-[1-9][0-9]*|(dc1|pmos)-v[A-Za-z0-9][A-Za-z0-9._-]*)', tag),
+            'invalid release tag',
+        )
         require(re.fullmatch(r'[0-9a-f]{40}', sha), 'invalid commit')
         require(number > 0, 'invalid build number')
-        require(not tag.startswith('build-') or tag == f'build-{number}', 'build tag/number mismatch')
+        if tag.startswith('build-'):
+            require(tag == f'build-{number}', 'build tag/number mismatch')
+        elif tag.startswith('alpine-build-'):
+            require(tag == f'alpine-build-{number}', 'build tag/number mismatch')
+        require(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*', rolling_tag), 'invalid rolling tag')
         self.assets = sorted(p for p in self.directory.iterdir() if p.is_file())
         self.names = {p.name for p in self.assets}
         require({'SHA256SUMS', 'PROVENANCE', 'APKINDEX.tar.gz', 'installer-boot.img', 'jagar-boot.img'} <= self.names,
@@ -109,35 +117,36 @@ class Publisher:
                 '--notes-file', self.notes)
 
     def rolling(self):
-        release = self.api('releases/tags/latest')
+        rtag = self.rolling_tag
+        release = self.api('releases/tags/' + rtag)
         if release:
-            old = fields(self.download('latest', 'PROVENANCE'))
+            old = fields(self.download(rtag, 'PROVENANCE'))
             previous = old.get('build_number', '0')  # Migration from unnumbered releases.
-            require(previous.isdigit(), 'invalid latest build number')
+            require(previous.isdigit(), f'invalid {rtag} build number')
             if int(previous) > self.number:
-                print('Newer build already published; preserving latest.')
+                print(f'Newer build already published; preserving {rtag}.')
                 return
         else:
-            self.gh('release', 'create', 'latest', '--draft', '--prerelease', '--latest=false',
-                    '--target', self.sha, '--title', 'Latest DC-1 build', '--notes-file', self.notes)
+            self.gh('release', 'create', rtag, '--draft', '--prerelease', '--latest=false',
+                    '--target', self.sha, '--title', f'DC-1 {rtag} build', '--notes-file', self.notes)
         # Check once more under the workflow's publishing serialization.
         with tempfile.TemporaryDirectory() as td:
             if release:
                 old_sums = Path(td)/'SHA256SUMS'
-                old_sums.write_text(self.download('latest', 'SHA256SUMS'))
+                old_sums.write_text(self.download(rtag, 'SHA256SUMS'))
                 subprocess.run(['sh', str(Path(__file__).with_name('check-release-version-identity.sh')),
                                 str(self.directory), str(old_sums)], check=True)
         # Prune after replacement assets exist, but before the final manifest.
         for p in self.assets:
             if p.name != 'SHA256SUMS':
-                self.gh('release', 'upload', 'latest', p, '--clobber')
-        self.prune('latest')
-        self.gh('release', 'upload', 'latest', self.directory/'SHA256SUMS', '--clobber')
-        if self.api('git/ref/tags/latest') is not None:
-            self.gh('api', '--method', 'PATCH', 'repos/{owner}/{repo}/git/refs/tags/latest',
+                self.gh('release', 'upload', rtag, p, '--clobber')
+        self.prune(rtag)
+        self.gh('release', 'upload', rtag, self.directory/'SHA256SUMS', '--clobber')
+        if self.api('git/ref/tags/' + rtag) is not None:
+            self.gh('api', '--method', 'PATCH', 'repos/{owner}/{repo}/git/refs/tags/' + rtag,
                     '-f', 'sha='+self.sha, '-F', 'force=true')
-        self.gh('release', 'edit', 'latest', '--draft=false', '--prerelease', '--latest=false',
-                '--target', self.sha, '--title', f'Latest DC-1 build ({self.tag})', '--notes-file', self.notes)
+        self.gh('release', 'edit', rtag, '--draft=false', '--prerelease', '--latest=false',
+                '--target', self.sha, '--title', f'DC-1 {rtag} ({self.tag})', '--notes-file', self.notes)
 
 
 def main():
@@ -145,9 +154,11 @@ def main():
     parser.add_argument('directory')
     parser.add_argument('notes')
     parser.add_argument('--latest', action='store_true')
+    parser.add_argument('--rolling-tag', default='alpine-latest')
     args = parser.parse_args()
     publisher = Publisher(args.directory, args.notes, os.environ['RELEASE_TAG'],
-                          os.environ['GITHUB_SHA'], int(os.environ['GITHUB_RUN_NUMBER']))
+                          os.environ['GITHUB_SHA'], int(os.environ['GITHUB_RUN_NUMBER']),
+                          rolling_tag=args.rolling_tag)
     publisher.retained()
     if args.latest:
         publisher.rolling()

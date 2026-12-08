@@ -14,8 +14,9 @@ SHA = 'a'*40
 
 
 class FakePublisher(m.Publisher):
-    def __init__(self, directory, number=10):
-        super().__init__(directory, Path(directory)/'../notes.md', f'build-{number}', SHA, number)
+    def __init__(self, directory, number=10, rolling_tag='alpine-latest', tag=None):
+        tag = tag or f'alpine-build-{number}'
+        super().__init__(directory, Path(directory)/'../notes.md', tag, SHA, number, rolling_tag=rolling_tag)
         self.releases, self.refs, self.calls = {}, {}, []
         self.fail_asset = None
 
@@ -30,7 +31,7 @@ class FakePublisher(m.Publisher):
         args = tuple(map(str, args))
         self.calls.append(args)
         if args[0] == 'api':
-            self.refs['latest'] = self.sha
+            self.refs[self.rolling_tag] = self.sha
             return ''
         _, op, tag, *rest = args
         if op == 'create':
@@ -62,7 +63,7 @@ class Releases(unittest.TestCase):
         (self.root/'notes.md').write_text('notes')
         for n in ['APKINDEX.tar.gz','installer-boot.img','jagar-boot.img','kernel.apk']:
             (self.directory/n).write_text(n)
-        (self.directory/'PROVENANCE').write_text(f'release_commit={SHA}\nrelease_tag=build-10\nbuild_number=10\n')
+        (self.directory/'PROVENANCE').write_text(f'release_commit={SHA}\nrelease_tag=alpine-build-10\nbuild_number=10\n')
         self.sums()
         self.p = FakePublisher(self.directory)
 
@@ -73,24 +74,25 @@ class Releases(unittest.TestCase):
 
     def test_retained_then_latest_and_manifest_last(self):
         self.p.retained()
-        self.assertFalse(self.p.releases['build-10']['draft'])
-        self.assertNotIn('latest', self.p.releases)
+        self.assertFalse(self.p.releases['alpine-build-10']['draft'])
+        self.assertNotIn('alpine-latest', self.p.releases)
         self.p.rolling()
-        self.assertEqual(self.p.releases['latest']['files'], self.p.releases['build-10']['files'])
-        uploads = [c for c in self.p.calls if c[:3] == ('release','upload','latest')]
+        self.assertEqual(self.p.releases['alpine-latest']['files'], self.p.releases['alpine-build-10']['files'])
+        self.assertNotIn('latest', self.p.releases)
+        uploads = [c for c in self.p.calls if c[:3] == ('release','upload','alpine-latest')]
         self.assertEqual(Path(uploads[-1][3]).name, 'SHA256SUMS')
-        self.assertFalse(self.p.releases['latest']['draft'])
+        self.assertFalse(self.p.releases['alpine-latest']['draft'])
 
     def test_interrupted_draft_resumes_without_publication(self):
         self.p.fail_asset = 'installer-boot.img'
         with self.assertRaisesRegex(RuntimeError, 'interrupted'):
             self.p.retained()
-        self.assertTrue(self.p.releases['build-10']['draft'])
-        self.assertNotIn('latest', self.p.releases)
+        self.assertTrue(self.p.releases['alpine-build-10']['draft'])
+        self.assertNotIn('alpine-latest', self.p.releases)
         self.p.fail_asset = None
-        self.p.releases['build-10']['files']['stale.apk'] = b'old'
+        self.p.releases['alpine-build-10']['files']['stale.apk'] = b'old'
         self.p.retained()
-        self.assertNotIn('stale.apk', self.p.releases['build-10']['files'])
+        self.assertNotIn('stale.apk', self.p.releases['alpine-build-10']['files'])
 
     def test_published_rerun_does_no_writes(self):
         self.p.retained()
@@ -100,36 +102,37 @@ class Releases(unittest.TestCase):
 
     def test_published_version_never_replaced(self):
         self.p.retained()
-        original = dict(self.p.releases['build-10']['files'])
+        original = dict(self.p.releases['alpine-build-10']['files'])
         (self.directory/'jagar-boot.img').write_text('different')
         self.sums()
         other = FakePublisher(self.directory)
         other.releases, other.refs = self.p.releases, self.p.refs
         with self.assertRaisesRegex(RuntimeError, 'refusing to replace'):
             other.retained()
-        self.assertEqual(original, other.releases['build-10']['files'])
+        self.assertEqual(original, other.releases['alpine-build-10']['files'])
 
     def test_existing_wrong_tag_commit_refused(self):
-        self.p.refs['build-10'] = 'b'*40
+        self.p.refs['alpine-build-10'] = 'b'*40
         with self.assertRaisesRegex(RuntimeError, 'existing tag'):
             self.p.retained()
         self.assertFalse(self.p.calls)
 
     def test_older_run_cannot_roll_latest_back(self):
-        self.p.releases['latest'] = {'draft': False, 'target_commitish': SHA,
-                                    'files': {'PROVENANCE': b'build_number=11\n'}}
+        self.p.releases['alpine-latest'] = {'draft': False, 'target_commitish': SHA,
+                                            'files': {'PROVENANCE': b'build_number=11\n'}}
         self.p.rolling()
         self.assertTrue(all(c[:2] == ('release','download') for c in self.p.calls))
 
     def test_upgrade_latest_moves_tag_and_removes_obsolete_assets(self):
         self.p.retained()
         self.p.rolling()
-        self.p.refs['latest'] = 'b'*40
-        self.p.releases['latest']['files']['obsolete.apk'] = b'old'
+        self.p.refs['alpine-latest'] = 'b'*40
+        self.p.releases['alpine-latest']['files']['obsolete.apk'] = b'old'
         self.p.rolling()
-        self.assertEqual(self.p.refs['latest'], SHA)
-        self.assertNotIn('obsolete.apk', self.p.releases['latest']['files'])
-        self.assertIn('build-10', self.p.releases)
+        self.assertEqual(self.p.refs['alpine-latest'], SHA)
+        self.assertNotIn('obsolete.apk', self.p.releases['alpine-latest']['files'])
+        self.assertIn('alpine-build-10', self.p.releases)
+        self.assertNotIn('latest', self.p.releases)
 
     def test_manifest_tampering_fails_before_network(self):
         (self.directory/'installer-boot.img').write_text('tampered')

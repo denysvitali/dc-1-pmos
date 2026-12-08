@@ -10,7 +10,7 @@ directly from official Alpine edge repositories — with zero postmarketOS or
 systemd forks.
 
 **Start here:** [Installation](docs/installation.md) ·
-[Downloads](https://github.com/denysvitali/dc-1-pmos/releases/latest) ·
+[Vanilla Alpine Downloads (`alpine-latest`)](https://github.com/denysvitali/dc-1-pmos/releases/tag/alpine-latest) ·
 [Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md)
 
 > [!CAUTION]
@@ -73,12 +73,14 @@ model and records sourced board specifications.
 
 ## Living with it
 
-- **Updates & migration:** `/etc/periodic/weekly/dc1-update` (or `sudo dc1-migrate upgrade`)
-  keeps the device converging on the rolling release — kernel updates arm the
-  inactive A/B slot and apply on the next reboot. Migrating from an older
-  postmarketOS install? Use `dc1-migrate backup` before reflashing and
-  `dc1-migrate restore` after. Opt out of automatic updates with
-  `touch /var/lib/dc1/no-auto-update`.
+- **Opt-in channel & migration:** Vanilla Alpine releases publish under
+  **`alpine-latest`** (retained `alpine-build-<N>`), leaving the legacy
+  postmarketOS `latest` release untouched so existing tablets are never broken
+  or auto-migrated. On an existing postmarketOS install, run
+  `sudo dc1-migrate opt-in` to explicitly accept, back up your data, and fetch
+  the verified Vanilla Alpine installer. On Vanilla Alpine,
+  `/etc/periodic/weekly/dc1-update` (or `sudo dc1-migrate upgrade`) tracks
+  `alpine-latest` automatically; opt out with `touch /var/lib/dc1/no-auto-update`.
 - **Charging while powered off is experimental.** The shipped logic is
   designed so plugging USB power into a cleanly powered-off DC-1 boots a
   headless charging mode instead of the desktop — unplug to power it off

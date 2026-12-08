@@ -31,7 +31,7 @@
 # Offline-testable: DC1_LIB=1 sources only the pure functions.
 
 STATUS_FILE=${DC1_STATUS_FILE:-/tmp/installer-status}
-release_tag=latest
+release_tag=alpine-latest
 release_tag_file=${DC1_RELEASE_TAG_FILE:-/etc/dc1-release-tag}
 if [ -f "$release_tag_file" ]; then
 	release_tag=$(cat "$release_tag_file")

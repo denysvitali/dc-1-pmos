@@ -1,3 +1,3 @@
-# DC-1 Vanilla Alpine rolling package repository, served from the GitHub release.
+# DC-1 Vanilla Alpine opt-in rolling package repository (separate from legacy pmOS `latest`).
 # Signed with /etc/apk/keys/dc1-apk.rsa.pub.
-https://github.com/denysvitali/dc-1-pmos/releases/download/latest/APKINDEX.tar.gz
+https://github.com/denysvitali/dc-1-pmos/releases/download/alpine-latest/APKINDEX.tar.gz

@@ -28,7 +28,7 @@ the tablet's touchscreen over Wi-Fi.
 - A WPA Wi-Fi network (for the on-device installer). For offline / USB-only
   installs, see [Install from a computer](#install-from-a-computer-advanced--fallback).
 - `installer-boot.img` and `SHA256SUMS` from the
-  [latest release](https://github.com/denysvitali/dc-1-pmos/releases/latest).
+  [Vanilla Alpine release (`alpine-latest`)](https://github.com/denysvitali/dc-1-pmos/releases/tag/alpine-latest).
 
 ### Step 1 — Verify the download
 
@@ -188,18 +188,21 @@ reflashing is not needed for normal updates:
   `dc1-desktop`) against the rolling release.
 - Opt out of automatic updates with `touch /var/lib/dc1/no-auto-update`.
 
-### Migrating from an older postmarketOS install
+### Migrating from an older postmarketOS install (opt-in)
 
-Because Vanilla Alpine replaces systemd/GNOME Mobile with OpenRC/Plasma Mobile,
-a clean install via `installer-boot.img` is recommended. To preserve your home
-files, Wi-Fi profiles, SSH host keys, and `/var/lib/dc1` preferences across the
-reflash:
+Existing postmarketOS installs track the legacy `latest` release tag and are
+**never automatically migrated** to Vanilla Alpine. To opt in, fetch and run
+`dc1-migrate opt-in` on the tablet (it asks for explicit confirmation, writes a
+mode-0600 backup archive of your home directory, Wi-Fi profiles, SSH host keys,
+and `/var/lib/dc1` preferences, and downloads + verifies `installer-boot.img`
+from `alpine-latest` without touching any partition):
 
 ```sh
-# Before reflashing (on the old install):
-sudo dc1-migrate backup /tmp/dc1-backup.tar.gz --skip-cache
-# Copy /tmp/dc1-backup.tar.gz off the tablet (or onto a microSD card),
-# flash the new Vanilla Alpine release, then on the new install:
+curl -fsSL -o /tmp/dc1-migrate.sh \
+  https://github.com/denysvitali/dc-1-pmos/raw/main/scripts/dc1-migrate.sh
+sudo sh /tmp/dc1-migrate.sh opt-in
+# Copy /tmp/dc1-vanilla-alpine-migration/{dc1-backup.tar.gz,installer-boot.img}
+# off the tablet, flash installer-boot.img via fastboot, then on the new install:
 sudo dc1-migrate restore /path/to/dc1-backup.tar.gz
 ```
 

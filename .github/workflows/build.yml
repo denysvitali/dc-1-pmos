@@ -117,7 +117,7 @@ jobs:
     needs: verify
     timeout-minutes: 360
     env:
-      RELEASE_TAG: ${{ github.event_name == 'pull_request' && 'latest' || inputs.release_tag || format('build-{0}', github.run_number) }}
+      RELEASE_TAG: ${{ github.event_name == 'pull_request' && 'alpine-latest' || inputs.release_tag || format('alpine-build-{0}', github.run_number) }}
     permissions:
       contents: write
     steps:
@@ -301,16 +301,19 @@ jobs:
           (cd release && sha256sum --check --strict SHA256SUMS)
           ls -l release/
 
+      # Compare against the Vanilla Alpine rolling release (`alpine-latest`) so
+      # the legacy postmarketOS `latest` release remains untouched for existing
+      # users until they explicitly opt in.
       - name: Reject cross-release same-version APK drift
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view latest >/dev/null 2>&1; then
+          if gh release view alpine-latest >/dev/null 2>&1; then
             sh scripts/check-release-version-identity.sh release \
-              https://github.com/denysvitali/dc-1-pmos/releases/download/latest/SHA256SUMS
+              https://github.com/denysvitali/dc-1-pmos/releases/download/alpine-latest/SHA256SUMS
           else
-            echo "no existing rolling release; cross-release identity check skipped"
+            echo "no existing alpine-latest rolling release; cross-release identity check skipped"
           fi
 
       - name: Build and sign APKINDEX
@@ -361,12 +364,14 @@ jobs:
             echo '```'
           } > notes.md
 
-      - name: Publish retained release and refresh latest
+      # Publish retained alpine-build-N and refresh the opt-in `alpine-latest`
+      # rolling release. Never overwrites the legacy postmarketOS `latest` tag.
+      - name: Publish retained release and refresh alpine-latest
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
           REFRESH_LATEST: ${{ github.ref_name == github.event.repository.default_branch && inputs.release_tag == '' }}
         run: |
-          args=()
+          args=(--rolling-tag alpine-latest)
           if [ "$REFRESH_LATEST" = true ]; then args+=(--latest); fi
           python3 scripts/publish-release.py release notes.md "${args[@]}"

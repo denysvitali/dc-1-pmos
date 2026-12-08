@@ -33,7 +33,7 @@ VAR_DIR=${DC1_VAR_DIR:-/var/lib/dc1}
 MARK_NO_UPDATE="$VAR_DIR/no-auto-update"
 APK_DB=${DC1_APK_DB:-/lib/apk/db/installed}
 STATE_FILE=${DC1_UPDATE_STATE:-$VAR_DIR/update-state}
-URL_BASE=${DC1_URL_BASE:-https://github.com/denysvitali/dc-1-pmos/releases/download/latest}
+URL_BASE=${DC1_URL_BASE:-https://github.com/denysvitali/dc-1-pmos/releases/download/alpine-latest}
 VERSION_CMP=${DC1_VERSION_CMP:-apk version -t}
 
 # The overlay packages whose versions define "converged". Keep in step with

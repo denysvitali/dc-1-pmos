@@ -1,22 +1,21 @@
 #!/bin/sh
-# dc1-migrate -- upgrade between Vanilla Alpine DC-1 releases, or back up and
-# restore user data across a clean reflash (e.g. migrating from legacy dc-1-pmos).
+# dc1-migrate -- upgrade between Vanilla Alpine DC-1 releases, or opt in to
+# migrate from a legacy postmarketOS (dc-1-pmos) install with backup/restore.
 #
 # Usage:
 #   dc1-migrate upgrade [--url-base URL]
+#   dc1-migrate opt-in [--output-dir DIR] [--user NAME] [--skip-cache] [--accept]
 #   dc1-migrate backup OUTPUT.tar.gz [--user NAME] [--skip-cache]
 #   dc1-migrate restore INPUT.tar.gz [--user NAME] [--dry-run]
 #
-# Environment overrides (used by offline tests):
-#   DC1_ROOT       Target root filesystem (default: /)
-#   DC1_URL_BASE   Release base URL
-#   DC1_APK        apk executable (default: apk)
-#   DC1_CURL       curl executable (default: curl)
+# Existing postmarketOS users remain on the untouched `latest` release channel
+# and are never migrated automatically. Moving to Vanilla Alpine requires
+# explicit opt-in via `dc1-migrate opt-in` (or flashing `alpine-latest`).
 set -eu
 
 ROOT=${DC1_ROOT:-/}
 ROOT=${ROOT%/}
-URL_BASE=${DC1_URL_BASE:-https://github.com/denysvitali/dc-1-pmos/releases/download/latest}
+URL_BASE=${DC1_URL_BASE:-https://github.com/denysvitali/dc-1-pmos/releases/download/alpine-latest}
 APK_BIN=${DC1_APK:-apk}
 CURL_BIN=${DC1_CURL:-curl}
 REPO_URL="$URL_BASE/APKINDEX.tar.gz"
@@ -31,10 +30,15 @@ usage: dc1-migrate <command> [options]
 
 Commands:
   upgrade [--url-base URL]
-      Verify the DC-1 repository key against SHA256SUMS (refusing to overwrite
-      a differing existing key), ensure Alpine edge + DC-1 repositories and
-      OpenRC services are configured, run apk update/upgrade, and arm any
-      updated kernel via dc1-boot-sync --deploy.
+      Upgrade an installed Vanilla Alpine DC-1 system against the `alpine-latest`
+      channel. Refuses to run on legacy postmarketOS installs (use `opt-in`).
+
+  opt-in [--output-dir DIR] [--user NAME] [--skip-cache] [--accept]
+      Interactive opt-in wizard to migrate from legacy postmarketOS (`latest`)
+      to Vanilla Alpine (`alpine-latest`). Requires explicit confirmation,
+      writes a mode-0600 backup archive, downloads and SHA-256 verifies the
+      Vanilla Alpine `installer-boot.img`, and prints the flashing steps.
+      Never writes partitions automatically.
 
   backup OUTPUT.tar.gz [--user NAME] [--skip-cache]
       Archive user home data, NetworkManager Wi-Fi profiles, SSH host keys,
@@ -44,6 +48,19 @@ Commands:
       Safely restore a backup archive created by `dc1-migrate backup` onto a
       fresh Vanilla Alpine DC-1 installation.
 EOF
+}
+
+is_legacy_pmos() {
+	if [ -f "$ROOT/etc/apk/repositories.d/dc1-pmos.list" ]; then
+		return 0
+	fi
+	if [ -f "$ROOT/etc/os-release" ] && grep -qi 'postmarketos' "$ROOT/etc/os-release"; then
+		return 0
+	fi
+	if [ -f "$ROOT/lib/apk/db/installed" ] && grep -qx 'P:device-daylight-jagar' "$ROOT/lib/apk/db/installed"; then
+		return 0
+	fi
+	return 1
 }
 
 sums_digest() {
@@ -87,6 +104,10 @@ cmd_upgrade() {
 		esac
 	done
 
+	if is_legacy_pmos; then
+		die "detected legacy postmarketOS install; refusing to mix Vanilla Alpine repos automatically. Existing installs stay untouched on 'latest'. Run 'dc1-migrate opt-in' to explicitly accept and prepare migration to Vanilla Alpine."
+	fi
+
 	tmp=$(mktemp -d)
 	trap 'rm -rf -- "$tmp"' EXIT
 
@@ -123,7 +144,7 @@ cmd_upgrade() {
 	else
 		printf '%s\n' "$REPO_URL" > "$repo_list"
 		chmod 0644 "$repo_list"
-		msg "configured DC-1 repository ($repo_list)"
+		msg "configured DC-1 Vanilla Alpine repository ($repo_list)"
 	fi
 
 	msg "upgrading packages via $APK_BIN"
@@ -147,6 +168,91 @@ cmd_upgrade() {
 	fi
 
 	msg "upgrade complete"
+}
+
+cmd_opt_in() {
+	out_dir="/tmp/dc1-vanilla-alpine-migration"
+	user=""
+	skip_cache=yes
+	accept=no
+	while [ "$#" -gt 0 ]; do
+		case "$1" in
+			--output-dir)
+				[ "$#" -ge 2 ] || die "--output-dir requires an argument"
+				out_dir=$2; shift 2 ;;
+			--user)
+				[ "$#" -ge 2 ] || die "--user requires an argument"
+				user=$2; shift 2 ;;
+			--include-cache) skip_cache=no; shift ;;
+			--skip-cache) skip_cache=yes; shift ;;
+			--accept) accept=yes; shift ;;
+			--url-base)
+				[ "$#" -ge 2 ] || die "--url-base requires an argument"
+				URL_BASE=$2; shift 2 ;;
+			*) die "unknown opt-in option: $1" ;;
+		esac
+	done
+
+	cat <<'EOF'
+=== Daylight DC-1: Opt-In Migration to Vanilla Alpine Linux ===
+This prepares a clean migration from legacy postmarketOS (systemd + GNOME Mobile)
+to pure Vanilla Alpine Linux (OpenRC + Plasma Mobile 6.8 + Linux 7.4) on the
+`alpine-latest` channel.
+
+- Your existing installation is NOT modified unless you choose to proceed.
+- Installing Vanilla Alpine erases `userdata`; this wizard backs up your home
+  files, Wi-Fi profiles, SSH host keys, and /var/lib/dc1 preferences first,
+  and downloads + verifies `installer-boot.img` from `alpine-latest`.
+- Nothing is flashed automatically.
+EOF
+
+	if [ "$accept" != yes ]; then
+		printf "Type 'yes' to accept migrating to Vanilla Alpine: "
+		read -r reply || reply=""
+		if [ "$reply" != "yes" ]; then
+			die "migration not accepted; exiting with no changes"
+		fi
+	fi
+
+	mkdir -p "$out_dir" "$ROOT/var/lib/dc1"
+	printf 'opted_in=yes\nchannel=alpine-latest\n' > "$ROOT/var/lib/dc1/vanilla-alpine-opt-in"
+
+	backup_file="$out_dir/dc1-backup.tar.gz"
+	if [ -n "$user" ]; then
+		if [ "$skip_cache" = yes ]; then
+			cmd_backup "$backup_file" --user "$user" --skip-cache
+		else
+			cmd_backup "$backup_file" --user "$user"
+		fi
+	else
+		if [ "$skip_cache" = yes ]; then
+			cmd_backup "$backup_file" --skip-cache
+		else
+			cmd_backup "$backup_file"
+		fi
+	fi
+
+	msg "downloading and verifying Vanilla Alpine installer from $URL_BASE"
+	"$CURL_BIN" -fsSL -o "$out_dir/SHA256SUMS" "$URL_BASE/SHA256SUMS" ||
+		die "failed to download SHA256SUMS from $URL_BASE"
+	want_img=$(sums_digest "$out_dir/SHA256SUMS" "installer-boot.img") ||
+		die "missing installer-boot.img digest in SHA256SUMS"
+	"$CURL_BIN" -fsSL -o "$out_dir/installer-boot.img" "$URL_BASE/installer-boot.img" ||
+		die "failed to download installer-boot.img"
+	got_img=$(sha256sum "$out_dir/installer-boot.img" | awk '{ print $1 }')
+	[ "$got_img" = "$want_img" ] ||
+		die "installer-boot.img checksum mismatch (expected $want_img, got $got_img)"
+
+	msg "opt-in complete! Files staged in $out_dir:"
+	msg "  1. Copy $backup_file and $out_dir/installer-boot.img off the tablet (or backup to microSD)."
+	msg "  2. Reboot into fastboot: sudo dc1-reboot-fastboot"
+	msg "  3. On your host computer:"
+	msg "       fastboot flash boot_a installer-boot.img"
+	msg "       fastboot set_active a"
+	msg "       fastboot reboot"
+	msg "  4. Complete the touchscreen installer (it installs Vanilla Alpine from alpine-latest)."
+	msg "  5. On your fresh Vanilla Alpine install, restore your data:"
+	msg "       sudo dc1-migrate restore /path/to/dc1-backup.tar.gz"
 }
 
 cmd_backup() {
@@ -303,6 +409,7 @@ cmd=$1
 shift
 case "$cmd" in
 	upgrade) cmd_upgrade "$@" ;;
+	opt-in) cmd_opt_in "$@" ;;
 	backup) cmd_backup "$@" ;;
 	restore) cmd_restore "$@" ;;
 	-h|--help|help) usage ;;

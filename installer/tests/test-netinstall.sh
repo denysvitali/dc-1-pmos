@@ -27,8 +27,8 @@ selected_url() (
  . "$HERE/../src/netinstall.sh"
  printf '%s\n' "$URL_BASE"
 )
-[ "$(selected_url)" = 'https://github.com/denysvitali/dc-1-pmos/releases/download/latest' ] \
- && ok "unstamped installer uses latest" || bad "default release changed"
+[ "$(selected_url)" = 'https://github.com/denysvitali/dc-1-pmos/releases/download/alpine-latest' ] \
+ && ok "unstamped installer uses alpine-latest" || bad "default release changed"
 printf '%s\n' build-123 > "$TMP/release-tag"
 [ "$(selected_url)" = 'https://github.com/denysvitali/dc-1-pmos/releases/download/build-123' ] \
  && ok "numbered installer selects its own release" || bad "numbered release ignored"

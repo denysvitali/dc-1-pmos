@@ -46,7 +46,7 @@ set -eu
 FLAVOR=dc1
 VMLINUZ=/boot/vmlinuz
 MARK=/var/lib/dc1/boot-sync-attempted
-URL_BASE=${DC1_URL_BASE:-https://github.com/denysvitali/dc-1-pmos/releases/download/latest}
+URL_BASE=${DC1_URL_BASE:-https://github.com/denysvitali/dc-1-pmos/releases/download/alpine-latest}
 # boot_a/boot_b size window in 512-byte sectors (8 MiB .. 1 GiB), same as the
 # installer's resolve_named_part uses: outside it the GPT mapping moved.
 BOOT_MIN_SECTORS=16384

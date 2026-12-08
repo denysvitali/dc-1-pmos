@@ -191,9 +191,11 @@ Preserve package/ccache reuse, cache ownership, local APK public-key restoration
 into `config_apk_keys`, and final checksums.
 
 PRs receive artifacts without the APK index and never receive signing secrets.
-Publishing must fail without `DC1_APK_PRIVATE_KEY`. Retain immutable numbered
-builds, prevent older runs moving `latest` backwards, and embed release tags
-in installer images. See [releases](docs/releases.md) for dispatch/rerun rules.
+Publishing must fail without `DC1_APK_PRIVATE_KEY`. Vanilla Alpine publishes
+retained `alpine-build-<N>` tags and advances the opt-in **`alpine-latest`**
+rolling release, never overwriting the legacy postmarketOS `latest` release so
+existing users remain unaffected until they explicitly opt in (`dc1-migrate opt-in`).
+See [releases](docs/releases.md) for dispatch/rerun rules.
 
 Export provenance is rootfs-only (`flash_method=none`, no boot image).
 Release assembly records `flash_method=dc1-installer`, boot images, complete
