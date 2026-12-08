@@ -1,8 +1,9 @@
 # Building from pinned sources
 
-This repository builds five modular Vanilla Alpine APKs from four recipes under
+This repository builds six modular Vanilla Alpine APKs from five recipes under
 `aports/`: `linux-dc1` (kernel + `linux-dc1-modules`), `dc1-base`, `dc1-audio`,
-and `dc1-desktop` (Plasma Mobile 6.8 on OpenRC + elogind). These produce a pure
+`dc1-desktop` (Plasma Mobile 6.8 on OpenRC + elogind), and a patched
+`plasma-nm` (Wi-Fi settings switch fix). These produce a pure
 Alpine edge rootfs (zero postmarketOS / pmbootstrap dependencies) and both
 installer and system `dtbswap` boot images. The
 [build workflow](../.github/workflows/build.yml) is the complete release recipe.
@@ -43,8 +44,10 @@ the public `dc-1-linux-kernel` commit (`KERNEL_COMMIT`, cleanly rebased linear
 series on mainline `v7.4-rc6`), `KERNEL_VERSION`, and `SOURCE_DATE_EPOCH`.
 Do not substitute floating branch tips to reproduce a release.
 
-Four standard Alpine recipes live under `aports/`: `linux-dc1`, `dc1-base`,
-`dc1-audio`, and `dc1-desktop`. Every recipe or effective input change needs a
+Five standard Alpine recipes live under `aports/`: `linux-dc1`, `dc1-base`,
+`dc1-audio`, `plasma-nm`, and `dc1-desktop`. `plasma-nm` is Alpine's recipe plus
+one patch, versioned `pkgrel` >= 100 so it wins over Alpine's build of the same
+`pkgver`; when Alpine bumps `pkgver`, rebase onto its recipe or the fix is lost. Every recipe or effective input change needs a
 `pkgrel` bump: caches deliberately reuse unchanged `pkgver-pkgrel` APKs, and
 releases refuse to replace an existing APK filename with different bytes.
 
@@ -60,7 +63,7 @@ sudo sh scripts/build-rootfs.sh work/alpine out
 
 The first command validates recipe syntax and checks for forbidden inputs
 offline. The second command bootstraps a verified Alpine `apk.static`, builds
-the four recipes inside a clean native aarch64 Alpine `abuild` chroot, assembles
+the five recipes inside a clean native aarch64 Alpine `abuild` chroot, assembles
 a pure Alpine edge + OpenRC + Plasma Mobile rootfs, and exports:
 
 - `jagar-rootfs.tar.gz` and `jagar-rootfs.ext4.zst` (ext4 label `jagar-root`);

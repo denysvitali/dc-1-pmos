@@ -65,7 +65,7 @@ floating branches. Kernel source is the public kernel repository's clean
 rebased linear series (`jagar-v7.4`) on mainline Linux at `KERNEL_COMMIT`,
 with `scripts/rebase-mainline.sh` for single-command mainline upgrades.
 
-Four standard Alpine recipes under `aports/` produce five runtime APKs (zero
+Five standard Alpine recipes under `aports/` produce six runtime APKs (zero
 `pmaports` / `pmbootstrap` / `postmarketos-*` / `systemd` dependencies):
 
 | Recipe under `aports/` | Output |
@@ -74,6 +74,7 @@ Four standard Alpine recipes under `aports/` produce five runtime APKs (zero
 | `dc1-base` | Core hardware bring-up, A/B boot sync, OpenRC init scripts, udev/hwdb, `dc1-migrate`, signing key & repo config |
 | `dc1-audio` | ALSA UCM2 profile, WirePlumber fragment, and speaker mixer bring-up |
 | `dc1-desktop` | Plasma Mobile 6.8 on OpenRC + elogind, SDDM Wayland autologin, frontlight/GPU/charging settings apps |
+| `plasma-nm` | Alpine's `plasma-nm` plus one patch: the mobile Wi-Fi KCM switch toggles the radio only on a user tap (otherwise it toggles forever). `pkgrel` >= 100 so it beats Alpine; rebase when Alpine bumps `pkgver`, drop once upstream ships the fix |
 
 - Bump a recipe's `pkgrel` whenever its recipe or effective inputs change.
   CI reuses unchanged versions; an existing published APK filename must
@@ -82,7 +83,7 @@ Four standard Alpine recipes under `aports/` produce five runtime APKs (zero
   a script requires another shell; retain `set -eu` and fail-closed validation.
 - `linux-dc1-modules` owns all of `/lib/modules`, including kmod indexes;
   `linux-dc1` depends on its exact version. Export, signing, installed-version
-  parity, and `dc1-update` cover all five runtime APKs.
+  parity, and `dc1-update` cover all six runtime APKs.
 - Kernel C and host tools use LLVM 20 + Rust/bindgen (for Linux 7.4+ Rust
   Binder): `LLVM=/usr/lib/llvm20/bin/`, `LD=/usr/bin/ld.lld`,
   `HOSTLD=/usr/bin/ld.lld`, `CC="ccache clang-20"`, `HOSTCC="clang-20"`
@@ -181,7 +182,7 @@ and the LocalSearch musl `LD_LIBRARY_PATH` drop-in for confined extractors.
   streamer. Normal system initramfs boots start neither; physical USB rescue
   is reserved for failed boots and installer mode. Charging mode excludes
   USB networking and DHCP as well as remote login daemons.
-- Automatic updates and parity checks cover all ten runtime APKs. Respect
+- Automatic updates and parity checks cover all six runtime APKs. Respect
   `/var/lib/dc1/no-auto-update`. Upstream versions must strictly lose to ours;
   bump `pkgrel` rather than bypassing the comparison gates.
 

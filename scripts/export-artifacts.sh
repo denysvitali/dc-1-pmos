@@ -83,7 +83,7 @@ zstd -q -12 -T0 --rm "$output_dir/jagar-rootfs.ext4"
 [ -s "$output_dir/jagar-rootfs.ext4.zst" ] ||
 	fail "ext4 image compression produced nothing"
 
-# Publish all five Vanilla Alpine packages by exact pkgver-pkgrel and assert
+# Publish all six Vanilla Alpine packages by exact pkgver-pkgrel and assert
 # parity with the installed database in the rootfs.
 aports="$script_dir/../aports"
 apkbuild_field() {
@@ -98,7 +98,7 @@ as_root [ -s "$installed_db" ] ||
 
 mkdir "$output_dir/packages"
 package_provenance=""
-for package in linux-dc1 linux-dc1-modules dc1-base dc1-audio dc1-desktop; do
+for package in linux-dc1 linux-dc1-modules dc1-base dc1-audio plasma-nm dc1-desktop; do
 	recipe=$package
 	case "$package" in
 		*-modules) recipe=${package%-modules} ;;

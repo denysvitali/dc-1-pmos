@@ -1,0 +1,26 @@
+Subject: [PATCH] kcm_wifi_mobile: change the Wi-Fi radio only on user toggle
+
+The Wi-Fi switch called handler.enableWireless() from onCheckedChanged and
+then re-bound checked to EnabledConnections.wirelessEnabled. Re-binding, and
+every later WirelessEnabled change from NetworkManager, emits checkedChanged
+again, so each property update is written back as a new radio request. When
+the D-Bus property lags a request by one update (rfkill round trip), the
+switch keeps replaying the previous state and toggles the radio off and on
+indefinitely after a single tap. Use onToggled, which fires only for user
+interaction.
+---
+--- a/kcms/kcm_wifi_mobile/ui/main.qml
++++ b/kcms/kcm_wifi_mobile/ui/main.qml
+@@ -86,7 +86,11 @@
+                 id: wifiSwitch
+                 text: i18n("Wi-Fi")
+                 checked: enabledConnections.wirelessEnabled
+-                onCheckedChanged: {
++                // Only a user tap may change the radio. onCheckedChanged also
++                // fired for the binding below whenever NetworkManager's
++                // WirelessEnabled lagged a request, so the switch replayed
++                // the stale state and toggled the radio off and on forever.
++                onToggled: {
+                     handler.enableWireless(checked);
+                     checked = Qt.binding(() => enabledConnections.wirelessEnabled);
+                 }

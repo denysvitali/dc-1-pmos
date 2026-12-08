@@ -184,8 +184,8 @@ reflashing is not needed for normal updates:
 - Kernel updates take effect on the next reboot, keeping the previous slot as
   fallback.
 - Summaries land in `/var/lib/dc1/update-state`, reporting version parity for
-  all five DC-1 APKs (`linux-dc1`, `linux-dc1-modules`, `dc1-base`, `dc1-audio`,
-  `dc1-desktop`) against the rolling release.
+  all six DC-1 APKs (`linux-dc1`, `linux-dc1-modules`, `dc1-base`, `dc1-audio`,
+  `plasma-nm`, `dc1-desktop`) against the rolling release.
 - Opt out of automatic updates with `touch /var/lib/dc1/no-auto-update`.
 
 ### Migrating from an older postmarketOS install (opt-in)

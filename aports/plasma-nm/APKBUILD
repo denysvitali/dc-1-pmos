@@ -1,0 +1,76 @@
+# Maintainer: Denys Vitali <denys@denv.it>
+# Alpine community/plasma-nm with one DC-1 fix: the Plasma Mobile Wi-Fi KCM
+# switch toggled the radio off and on forever after a single tap (see the
+# patch). pkgrel starts at 100 so this build strictly beats Alpine's
+# plasma-nm-$pkgver-r0..r99; rebase onto Alpine's recipe whenever Alpine bumps
+# pkgver, and drop the recipe once upstream ships the fix.
+pkgname=plasma-nm
+pkgver=6.8.4
+pkgrel=100
+pkgdesc="Plasma applet written in QML for managing network connections (DC-1 Wi-Fi switch fix)"
+arch="aarch64"
+url="https://kde.org/plasma-desktop/"
+license="(LGPL-2.1-only OR LGPL-3.0-only) AND LGPL-2.0-or-later"
+depends="
+	kirigami
+	kirigami-addons
+	networkmanager
+	"
+makedepends="
+	extra-cmake-modules
+	kcmutils-dev
+	kcompletion-dev
+	kconfigwidgets-dev
+	kcoreaddons-dev
+	kdbusaddons-dev
+	kdeclarative-dev
+	ki18n-dev
+	kiconthemes-dev
+	kio-dev
+	knotifications-dev
+	kservice-dev
+	ksvg-dev
+	kwallet-dev
+	kwidgetsaddons-dev
+	kwindowsystem-dev
+	libplasma-dev
+	mobile-broadband-provider-info
+	modemmanager-qt-dev
+	networkmanager-qt-dev
+	openconnect-dev
+	prison-dev
+	qca-qt6-dev
+	qcoro-dev
+	qt6-qtbase-dev
+	qt6-qtdeclarative-dev
+	qt6-qtdeclarative-private-dev
+	qt6-qtwebengine-dev
+	qtkeychain-dev
+	samurai
+	solid-dev
+	"
+# Alpine runs the ctest suite under xwayland-run; the build chroot has no
+# headless compositor, and the patch only changes QML.
+options="!check"
+subpackages="$pkgname-lang"
+source="
+	https://download.kde.org/stable/plasma/$pkgver/plasma-nm-$pkgver.tar.xz
+	0001-kcm-wifi-mobile-toggle-radio-only-on-user-action.patch
+	"
+
+build() {
+	cmake -B build -G Ninja \
+		-DCMAKE_BUILD_TYPE=RelWithDebInfo \
+		-DCMAKE_INSTALL_PREFIX=/usr \
+		-DCMAKE_INSTALL_LIBDIR=lib
+	cmake --build build
+}
+
+package() {
+	DESTDIR="$pkgdir" cmake --install build
+}
+
+sha512sums="
+b9432314b5ca33cfd5ffd28058d360776646cdf5a95f744a1940cd50d23e9503148353968280d04906914078c8b9ea3097a0ce5f2f2b62300f1b05a0ade97165  plasma-nm-6.8.4.tar.xz
+4166fd679a3efdb0e204883b331422e190d8b6fd84b453102f9c2e39ac880b3c0078d6d5db2cf44f66504938ac710cb5d5f461ac271d426eb8d0b83411bdedf4  0001-kcm-wifi-mobile-toggle-radio-only-on-user-action.patch
+"
