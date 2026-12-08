@@ -1,7 +1,7 @@
 # Maintainer: Denys Vitali <denys@denv.it>
 pkgname=dc1-desktop
 pkgver=2.0.0
-pkgrel=1
+pkgrel=2
 pkgdesc="Daylight DC-1 Vanilla Alpine Plasma Mobile tablet desktop integration"
 url="https://github.com/denysvitali/dc-1-pmos"
 arch="noarch"
@@ -11,6 +11,7 @@ depends="
 	bluez
 	bluez-openrc
 	breeze
+	chromium
 	dbus
 	dbus-openrc
 	dc1-audio
@@ -27,7 +28,9 @@ depends="
 	libadwaita
 	mesa-dri-gallium
 	networkmanager
+	networkmanager-cli
 	networkmanager-openrc
+	networkmanager-wifi
 	openrc-user-pam
 	papers
 	plasma-desktop
@@ -51,7 +54,9 @@ options="!check"
 source="
 	sddm-dc1.conf
 	kscreenlockerrc
+	dc1-kwinoutputconfig.json
 	dc1-networkmanager-usb0.conf
+	dc1-networkmanager-connectivity.conf
 	net.hadess.SensorProxy.service
 	10-dc1-pdf.json
 	dc1-webgpu.conf
@@ -70,8 +75,17 @@ source="
 package() {
 	install -Dm644 "$srcdir"/sddm-dc1.conf "$pkgdir"/etc/sddm.conf.d/10-dc1.conf
 	install -Dm644 "$srcdir"/kscreenlockerrc "$pkgdir"/etc/xdg/kscreenlockerrc
+	# KWin's own default is the highest refresh rate at the preferred size,
+	# i.e. the experimental 120 Hz mode. This system-wide fallback (read
+	# through XDG_CONFIG_DIRS only while the user has no
+	# ~/.config/kwinoutputconfig.json) pins the panel's preferred 60 Hz
+	# modeline and the 1.5x scale. The modeline must equal the kernel's.
+	install -Dm644 "$srcdir"/dc1-kwinoutputconfig.json \
+		"$pkgdir"/etc/xdg/kwinoutputconfig.json
 	install -Dm644 "$srcdir"/dc1-networkmanager-usb0.conf \
 		"$pkgdir"/etc/NetworkManager/conf.d/60-dc1-usb0.conf
+	install -Dm644 "$srcdir"/dc1-networkmanager-connectivity.conf \
+		"$pkgdir"/etc/NetworkManager/conf.d/20-dc1-connectivity.conf
 	install -Dm644 "$srcdir"/net.hadess.SensorProxy.service \
 		"$pkgdir"/usr/share/dbus-1/system-services/net.hadess.SensorProxy.service
 
@@ -98,11 +112,13 @@ package() {
 sha512sums="
 afe5b4ecfb5171a2cb73abd32b3ca6c7296cd8d55d7eb97a9a2df400b760dc8529e7b1823a7f89f7616b810bef5dce688c2b90dc7dc8d50bc7226b068b975873  sddm-dc1.conf
 b3017d44ce9e06086adf77aa0914dd6ad9f8f3003c373d25ee05a9ad1d45994c11b1362f8aa43fdac2a4efabd2a01b1c45b05029ed146c29aa7e5c85ad8e9881  kscreenlockerrc
+87adf30f2769916158fe7de02d8e18253b1c25427984f34fcd1efab323d955e4e1aeb1c5965f5391cd81a18c248756b2f98b097d218e28615cff94566d936509  dc1-kwinoutputconfig.json
 40cc32d4b8f241071f438bdf86c2a559b2145b004ec69aa3e17daec680385a35becfc70f4cec5d4bf1dbabd5efeca1d4163ce2ce6d69870ff4cd5996d1db527c  dc1-networkmanager-usb0.conf
+b40788bdc5a43daa161b6dbc42d9cbe95fb4464ceabce0cceba6a93ba05773ea62024aceca2593991147269074ba804507a2afe1b9dac2d742194ef7d21e6dd4  dc1-networkmanager-connectivity.conf
 9ba63fe59f355b45cfc5dbad15a9e4a94d571b28eaf6b09af040be110f080ba01fccc79f96f5ff40beabc9a76e1677fb1e0fd6359f1c03f4465543cad710026b  net.hadess.SensorProxy.service
 98ccb4d352f0c1ded1a33e159b0b2d3229835e124cb645eec062dabd55cccdf46d4ec3073be8a431d0d74ce71a7c20c9b17be1225a06c51290676429675ed3cf  10-dc1-pdf.json
 34b09c72df6b4ce6add7208917f4908d466ef6f77ced7168da3bf7d93f23ead9fc7778f48c8717dd76e138f063bfcf40977a2407434a8d9f2c706e17d4c993b8  dc1-webgpu.conf
-c52919a5cedd59e1be8037fd306b98b15a7176a8f6d287ef52f96f44fd5d6c76462b49d486981b069d06b0db41b7920461b1b2b59d2dbe302c2718a565218681  dc1-mimeapps.list
+1119f84d890d3d6b13eddada363c27517611a3512375507257dba994bcec1a6a6f77bda76939e851ce6cd960efdebb9c97ba78bb33fc0ccebe176f120269f0c7  dc1-mimeapps.list
 d8420d62c8033e338da2e73812924c598daa1f078521f71db5fcaf7488ab83873b28a28d7e20b2e2a9b830a4daa3a8466e1d415d8a95584590ca75c2d5efa437  dc1-sway.conf
 f75939a23b820eeb0cc0181eb2e66ad38e88308d0034e46ea98578f0faa45c4392743b3484d7afbb47359814fbf61d349b046b5b08b44f84835e996555edfd40  dc1-gpu-settings
 bd4eb77fda2be0f5423fff7e652442b772b236a9fb65be4a0f327d54f9bb46e0572c0898975ce49355276ef3910597d84ce53e66a8efb2b8b7ca868318fd005f  dc1-gpu-settings.desktop

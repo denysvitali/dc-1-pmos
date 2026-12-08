@@ -7,26 +7,137 @@
 # The s35390a RTC on this board comes up at the factory 2000-01-01 after a
 # power loss, so without a periodic write-back every such reboot starts with a
 # 2000 clock and TLS verification fails until chronyd re-syncs over the
-# network. Write the RTC hourly once the clock is being synced.
-#
-# The first write is delayed: chronyd may not have stepped the clock yet when
-# this service starts, and writing a still-factory clock would be harmless but
-# pointless. An hourly cadence keeps the RTC within an hour of real time, which
-# is far inside certificate validity and drift tolerance.
+# network. Write the RTC once chronyd has synchronised, then hourly; an hourly
+# cadence keeps the RTC well inside certificate validity and drift tolerance.
 
-description="Keep the hardware RTC in sync with the system clock"
+#
+# Neither write-back helps a boot that starts at 2000 anyway (first boot after
+# a flash, or a reboot before the first RTC write). A 2000 clock is not just
+# cosmetic: every TLS handshake fails "certificate not yet valid", so a captive
+# portal login, a VPN that supplies DNS, and anything else the network needs
+# before NTP can answer are all stuck, and chronyd never gets a usable path.
+# So this service also keeps a software clock floor, the same idea as OpenRC's
+# swclock but safe against unclean shutdowns:
+#
+#   start: if the system clock is behind the newest of the persisted stamp and
+#          the image build time, step it forward to that. Never steps backward.
+#   run:   advance the stamp every $stamp_interval seconds, and write the RTC
+#          as soon as chronyd reports a synchronised clock, then hourly.
+#   stop:  advance the stamp once more and end the loop.
+#
+# It must run before the network comes up and must not depend on chronyd: a
+# `need chronyd` here restarted this service with every chronyd restart and
+# leaked one loop each time, and it ordered the floor after the network.
+
+description="Restore a sane clock at boot and keep the RTC and clock stamp current"
+
+stamp="${DC1_CLOCK_STAMP:-/var/lib/dc1/clock-stamp}"
+# Any file written by the image build; its mtime is SOURCE_DATE_EPOCH.
+build_ref="${DC1_CLOCK_BUILD_REF:-/usr/lib/os-release}"
+pidfile="/run/dc1-rtcsync.pid"
+stamp_interval=600
+rtc_interval=3600
 
 depend() {
-	need chronyd localmount
+	need localmount
+	after clock
+	before net chronyd
+}
+
+mtime_of() {
+	[ -e "$1" ] || return 1
+	date -r "$1" +%s 2>/dev/null
+}
+
+# Newest trustworthy lower bound for "now", or nothing when there is none.
+clock_floor() {
+	floor=0
+	for ref in "$build_ref" "$stamp"; do
+		t=$(mtime_of "$ref") || continue
+		case "$t" in ''|*[!0-9]*) continue ;; esac
+		[ "$t" -gt "$floor" ] && floor=$t
+	done
+	[ "$floor" -gt 0 ] && echo "$floor"
+}
+
+# The stamp only ever moves forward, so a clock that is still wrong (behind)
+# can never drag the floor back. Only a chronyd-synchronised clock ("force")
+# may rewrite it unconditionally, which is what repairs a stamp left in the
+# future by a clock that was once wrong in the other direction.
+save_stamp() {
+	if [ "${1:-}" != force ]; then
+		now=$(date +%s)
+		old=$(mtime_of "$stamp" || echo 0)
+		case "$old" in ''|*[!0-9]*) old=0 ;; esac
+		[ "$now" -gt "$old" ] || return 0
+	fi
+	mkdir -p "${stamp%/*}" && : > "$stamp"
+}
+
+clock_synced() {
+	# Without chrony there is nothing to ask; keep the plain periodic write.
+	command -v chronyc >/dev/null 2>&1 || return 0
+	chronyc -n tracking 2>/dev/null | grep -q '^Leap status *: Normal'
+}
+
+sync_loop() {
+	sleeper=
+	trap '[ -n "$sleeper" ] && kill "$sleeper" 2>/dev/null; exit 0' TERM INT
+	last_rtc=0
+	last_stamp=0
+	while :; do
+		# Poll every minute until the first synced RTC write, so a boot
+		# that syncs quickly is persisted quickly; then settle down.
+		if [ "$last_rtc" -eq 0 ]; then
+			sleep 60 &
+		else
+			sleep "$stamp_interval" &
+		fi
+		sleeper=$!
+		wait "$sleeper"
+		now=$(date +%s)
+		if [ $((now - last_stamp)) -ge "$stamp_interval" ] ||
+			[ "$now" -lt "$last_stamp" ]; then
+			save_stamp
+			last_stamp=$now
+		fi
+		if clock_synced &&
+			{ [ "$last_rtc" -eq 0 ] ||
+			  [ $((now - last_rtc)) -ge "$rtc_interval" ] ||
+			  [ "$now" -lt "$last_rtc" ]; }; then
+			hwclock -u --systohc 2>/dev/null
+			save_stamp force
+			last_rtc=$now
+			last_stamp=$now
+		fi
+	done
 }
 
 start() {
-	ebegin "Starting periodic RTC sync"
-	(
-		while :; do
-			sleep 3600
-			hwclock --systohc 2>/dev/null
-		done
-	) &
+	ebegin "Restoring clock floor and starting RTC sync"
+	floor=$(clock_floor) || floor=
+	if [ -n "$floor" ] && [ "$(date +%s)" -lt "$floor" ]; then
+		if date -u -s "@$floor" >/dev/null 2>&1; then
+			einfo "System clock was behind; set to $(date -u '+%Y-%m-%d %H:%M:%S') UTC"
+		else
+			ewarn "Could not raise the system clock to the saved floor"
+		fi
+	fi
+	sync_loop </dev/null >/dev/null 2>&1 &
+	echo "$!" > "$pidfile"
+	eend 0
+}
+
+stop() {
+	ebegin "Saving clock stamp and stopping RTC sync"
+	save_stamp
+	if [ -f "$pidfile" ]; then
+		read -r pid < "$pidfile" || pid=
+		case "$pid" in
+			''|*[!0-9]*) ;;
+			*) kill "$pid" 2>/dev/null ;;
+		esac
+		rm -f "$pidfile"
+	fi
 	eend 0
 }

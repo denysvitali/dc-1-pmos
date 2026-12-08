@@ -1,0 +1,32 @@
+[
+    {
+        "data": [
+            {
+                "connectorName": "DSI-1",
+                "mode": {
+                    "cvt": {
+                        "clock": 261267,
+                        "flags": 0,
+                        "hdisplay": 1200,
+                        "hskew": 0,
+                        "hsyncEnd": 1250,
+                        "hsyncStart": 1230,
+                        "htotal": 1310,
+                        "vdisplay": 1600,
+                        "vscan": 0,
+                        "vsyncEnd": 3318,
+                        "vsyncStart": 3316,
+                        "vtotal": 3324
+                    },
+                    "flags": 1
+                },
+                "scale": 1.5
+            }
+        ],
+        "name": "outputs"
+    },
+    {
+        "data": [],
+        "name": "setups"
+    }
+]

@@ -1,7 +1,7 @@
 # Maintainer: Denys Vitali <denys@denv.it>
 pkgname=dc1-base
 pkgver=2.0.0
-pkgrel=0
+pkgrel=1
 pkgdesc="Daylight DC-1 core hardware bring-up, A/B boot sync, OpenRC services, and update tools"
 url="https://github.com/denysvitali/dc-1-pmos"
 arch="aarch64"
@@ -49,6 +49,7 @@ source="
 	dc1-bluetooth
 	dc1-bluetooth.initd
 	dc1-rtcsync.initd
+	dc1-chrony-onoffline
 	dc1-battery-state
 	dc1-battery-state.initd
 	dc1-boot-sync
@@ -122,10 +123,14 @@ package() {
 		install -Dm755 "$srcdir/$svc.initd" "$pkgdir/etc/init.d/$svc"
 	done
 
+	# NetworkManager dispatcher hook: re-resolve NTP sources on network changes.
+	install -Dm755 "$srcdir"/dc1-chrony-onoffline \
+		"$pkgdir"/usr/lib/NetworkManager/dispatcher.d/20-dc1-chrony-onoffline
+
 	# udev, hwdb, libwacom, polkit.
 	install -Dm644 "$srcdir"/90-dc1.rules "$pkgdir"/usr/lib/udev/rules.d/90-dc1.rules
 	install -Dm644 "$srcdir"/49-dc1-sensors.rules \
-		"$pkgdir"/usr/lib/udev/rules.d/49-dc1-sensors.rules
+		"$pkgdir"/usr/share/polkit-1/rules.d/49-dc1-sensors.rules
 	install -Dm644 "$srcdir"/61-dc1-keyboard.hwdb \
 		"$pkgdir"/usr/lib/udev/hwdb.d/61-dc1-keyboard.hwdb
 	install -Dm644 "$srcdir"/daylight-dc1.tablet \
@@ -166,7 +171,8 @@ e37d6df4ee7c70421db0a55ed063152810f45d507321e8adda29ae6d3683e25180358604edc52fcf
 42adc176dd13c1e852b87e7294188ba5275b9aba52801c38b3dac78d56ba6930df876b9a2bb58d80e967c5d7ac8b95dad33fbd5484a6d0fd7c182bc16372ea51  dc1-usb-host
 58c1756389eede49ee441c1bf7b38aa2edd74939a3e9a2f650d52a8ffcf0af66ab6a8ad45bef8a0400663d4f2dd402ca8890172dd853a922478fd0b07121a61a  dc1-bluetooth
 d21877cab43e70f3e990a887eaa25d5b951f7caec8035c306f62ca30238766c5b1db8fd2411aefad9fcb533e906746f707d5df71500739cb34be14afe5328f79  dc1-bluetooth.initd
-3b454548f91e949ebb428e7f1a256de879ed42a2be541ae3bbaf8b8dc8cd240c62cb2c89306c9332170d0747c6c99ff7a856aa34ef98633e15a517bfa39fafc1  dc1-rtcsync.initd
+e169c7752f1ae4a3eb9f1293174a7c408290f3d7730e6d1de67dd85e295e314932258c01cb5eaaf677112ac2e7b30a3fc31acf2b9dffa283a4f0f4a40bef8cea  dc1-rtcsync.initd
+91335fba22e83f5e7b3c2de3f6561cf2f5d12b4ca18a9b91c1d9f37a5c879a896bd98b6fc634e08345990a8cf69579cb79748248df0204e81a4aab55fc9eee4b  dc1-chrony-onoffline
 64c4ab1e6618c3d49019690c5ae58820ca1dd2ac9d4138e4d41497c5d6d01ab0b1cf8618c323338f3b705fcaaf5e1bc932fece5b8020a18516754cf7e09bb5a3  dc1-battery-state
 d232beba1c35ff7f89675cefed0be99ecf2d156d82e345bc46bfd457c0227ca48fe3de364f0582d1ba09087b8027c7de91df012ca7a7ea609f4f8c7224a8a502  dc1-battery-state.initd
 7c358b524e9cb82fe880bbdbc8f71d1574520d1ff14a811c7230f541c9f2024e6f27a9be847e30f11693e91300399a21006c537581dfc23827eb57ff1bf4f325  dc1-boot-sync

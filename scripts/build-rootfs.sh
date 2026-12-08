@@ -202,6 +202,12 @@ EOF
 	done
 	chown -R 1000:1000 "$rootfs_dir/home/dc1/.config"
 
+	# Never ship a resolver file from the build host or a package script.
+	# NetworkManager writes /etc/resolv.conf on the first connection; a
+	# leftover one (for example a systemd-resolved stub pointing at
+	# 127.0.0.53) leaves the device without DNS, and so without NTP.
+	rm -f "$rootfs_dir/etc/resolv.conf"
+
 	# Strip chroot apk cache from rootfs image.
 	rm -rf "$rootfs_dir/var/cache/apk/"*
 }

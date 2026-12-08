@@ -1,0 +1,22 @@
+#!/bin/sh
+# NetworkManager dispatcher hook: tell chronyd the network changed.
+#
+# chronyd starts before any Wi-Fi link exists, so its first attempts to resolve
+# the pool name fail and it backs off, retrying at growing intervals. Without a
+# prod it can sit for minutes after the network (or the DNS a VPN provides)
+# finally works. `onoffline` makes chronyd re-evaluate every source against the
+# current routes and retry unresolved names now, the same hook chrony ships
+# upstream as chrony.nm-dispatcher.onoffline.
+#
+# Never fails and never blocks: the dispatcher must not hold up a connection.
+set -eu
+
+case "${2:-}" in
+	up|down|vpn-up|vpn-down|connectivity-change|dhcp4-change|dhcp6-change) ;;
+	*) exit 0 ;;
+esac
+
+[ -S /run/chrony/chronyd.sock ] || exit 0
+command -v chronyc >/dev/null 2>&1 || exit 0
+chronyc onoffline >/dev/null 2>&1 || true
+exit 0
