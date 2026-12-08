@@ -1,0 +1,16 @@
+{
+    "KPackageStructure": "KPackage/GenericQML",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Denys Vitali"
+            }
+        ],
+        "Description": "Daylight DC-1 amber frontlight quick setting for Plasma Mobile",
+        "Icon": "brightness-high",
+        "Id": "it.denv.dc1.quicksetting.warmth",
+        "License": "MIT",
+        "Name": "Warm Light",
+        "Website": "https://github.com/denysvitali/dc-1-pmos"
+    }
+}

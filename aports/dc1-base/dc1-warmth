@@ -1,30 +1,89 @@
 #!/bin/sh
-# dc1-warmth -- read or set the paired RT4539 frontlight warmth (0..100).
-# Uses the kernel driver's paired warmth attribute on lcd-backlight.
+# dc1-warmth -- read, set or toggle the paired RT4539 frontlight warmth.
+#
+#   dc1-warmth           print the warmth in percent (0 = cool white,
+#                        100 = amber only)
+#   dc1-warmth N         set the warmth to N percent (0..100)
+#   dc1-warmth toggle    switch between 0 and the last nonzero warmth (50 if
+#                        none is remembered); print the new percentage
+#
+# The kernel's paired warmth attribute on lcd-backlight ranges 0..max_warmth;
+# this helper scales percentages onto that range.
 set -eu
 
 WARMTH_FILE=${DC1_WARMTH_FILE:-/sys/class/backlight/lcd-backlight/device/warmth}
-
-if [ ! -e "$WARMTH_FILE" ]; then
-	echo "dc1-warmth: $WARMTH_FILE not found" >&2
-	exit 1
+MAX_FILE=${DC1_WARMTH_MAX_FILE:-${WARMTH_FILE%/*}/max_warmth}
+if [ -n "${DC1_WARMTH_STATE:-}" ]; then
+	STATE_FILE=$DC1_WARMTH_STATE
+elif [ -n "${XDG_STATE_HOME:-}" ]; then
+	STATE_FILE=$XDG_STATE_HOME/dc1/warmth
+elif [ -n "${HOME:-}" ]; then
+	STATE_FILE=$HOME/.local/state/dc1/warmth
+else
+	STATE_FILE=
 fi
+DEFAULT_ON=50
+
+die() {
+	echo "dc1-warmth: $*" >&2
+	exit 1
+}
+
+is_uint() {
+	case "$1" in
+		''|*[!0-9]*) return 1 ;;
+	esac
+	return 0
+}
+
+[ -e "$WARMTH_FILE" ] || die "$WARMTH_FILE not found"
+
+max=$(cat "$MAX_FILE" 2>/dev/null) || die "cannot read $MAX_FILE"
+is_uint "$max" && [ "$max" -gt 0 ] || die "invalid max_warmth '$max'"
+
+get_pct() {
+	raw=$(cat "$WARMTH_FILE") || die "cannot read $WARMTH_FILE"
+	is_uint "$raw" || die "invalid warmth '$raw'"
+	echo $(( (raw * 100 + max / 2) / max ))
+}
+
+set_pct() {
+	printf '%s\n' $(( ($1 * max + 50) / 100 )) > "$WARMTH_FILE" ||
+		die "cannot write $WARMTH_FILE"
+}
 
 if [ "$#" -eq 0 ]; then
-	cat "$WARMTH_FILE"
+	get_pct
 	exit 0
 fi
 
-val=$1
-case "$val" in
-	''|*[!0-9]*)
-		echo "usage: dc1-warmth [0..100]" >&2
-		exit 2
+case "$1" in
+	toggle)
+		cur=$(get_pct)
+		if [ "$cur" -gt 0 ]; then
+			if [ -n "$STATE_FILE" ]; then
+				mkdir -p "${STATE_FILE%/*}" 2>/dev/null &&
+					printf '%s\n' "$cur" > "$STATE_FILE" 2>/dev/null || :
+			fi
+			set_pct 0
+			echo 0
+		else
+			last=
+			if [ -n "$STATE_FILE" ] && [ -r "$STATE_FILE" ]; then
+				last=$(cat "$STATE_FILE" 2>/dev/null) || last=
+			fi
+			if ! is_uint "$last" || [ "$last" -lt 1 ] || [ "$last" -gt 100 ]; then
+				last=$DEFAULT_ON
+			fi
+			set_pct "$last"
+			echo "$last"
+		fi
+		;;
+	*)
+		if ! is_uint "$1" || [ "$1" -gt 100 ]; then
+			echo "usage: dc1-warmth [0..100|toggle]" >&2
+			exit 2
+		fi
+		set_pct "$1"
 		;;
 esac
-if [ "$val" -gt 100 ]; then
-	echo "dc1-warmth: value must be between 0 and 100" >&2
-	exit 2
-fi
-
-printf '%s\n' "$val" > "$WARMTH_FILE"

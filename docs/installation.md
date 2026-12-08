@@ -101,8 +101,10 @@ It waits for NetworkManager to report full connectivity, makes up to four
 attempts with increasing back-off, and otherwise tries again on the next boot
 until it succeeds. Progress is logged to `/var/log/dc1-first-boot.log`.
 
-Adjust frontlight brightness and cool/amber warmth via **Frontlight & Warmth**
-in the app drawer or from the terminal with `dc1-warmth [0..100]`.
+Turn the amber frontlight on or off with the **Warm Light** tile in the
+quick-settings shade; long-press it, or open **Frontlight & Warmth** from the
+app drawer, for brightness and warmth sliders. From a terminal,
+`dc1-warmth [0..100|toggle]` reads or sets the warmth in percent.
 
 ---
 

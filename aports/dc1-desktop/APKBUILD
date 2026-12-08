@@ -1,7 +1,7 @@
 # Maintainer: Denys Vitali <denys@denv.it>
 pkgname=dc1-desktop
 pkgver=2.0.0
-pkgrel=8
+pkgrel=9
 pkgdesc="Daylight DC-1 Vanilla Alpine Plasma Mobile tablet desktop integration"
 url="https://github.com/denysvitali/dc-1-pmos"
 arch="noarch"
@@ -15,7 +15,7 @@ depends="
 	dbus
 	dbus-openrc
 	dc1-audio
-	dc1-base
+	dc1-base>=2.0.0-r4
 	dolphin
 	elogind
 	elogind-openrc
@@ -34,6 +34,7 @@ depends="
 	openrc-user-pam
 	openresolv
 	papers
+	plasma5support
 	plasma-desktop
 	plasma-mobile
 	polkit-elogind
@@ -76,6 +77,8 @@ source="
 	dc1-charging-settings.desktop
 	dc1-frontlight-settings
 	dc1-frontlight-settings.desktop
+	dc1-warmth-quicksetting.json
+	dc1-warmth-quicksetting.qml
 	dc1-first-boot
 	dc1-first-boot.initd
 "
@@ -124,6 +127,9 @@ package() {
 	install -Dm755 "$srcdir"/dc1-frontlight-settings "$pkgdir"/usr/bin/dc1-frontlight-settings
 	install -Dm644 "$srcdir"/dc1-frontlight-settings.desktop \
 		"$pkgdir"/usr/share/applications/it.denv.dc1.FrontlightSettings.desktop
+	local qs="$pkgdir"/usr/share/plasma/quicksettings/it.denv.dc1.quicksetting.warmth
+	install -Dm644 "$srcdir"/dc1-warmth-quicksetting.json "$qs"/metadata.json
+	install -Dm644 "$srcdir"/dc1-warmth-quicksetting.qml "$qs"/contents/ui/main.qml
 
 	install -Dm755 "$srcdir"/dc1-first-boot "$pkgdir"/usr/libexec/dc1-first-boot
 	install -Dm755 "$srcdir"/dc1-first-boot.initd "$pkgdir"/etc/init.d/dc1-first-boot
@@ -151,8 +157,10 @@ f75939a23b820eeb0cc0181eb2e66ad38e88308d0034e46ea98578f0faa45c4392743b3484d7afbb
 bd4eb77fda2be0f5423fff7e652442b772b236a9fb65be4a0f327d54f9bb46e0572c0898975ce49355276ef3910597d84ce53e66a8efb2b8b7ca868318fd005f  dc1-gpu-settings.desktop
 62a030be0861cb499b52c09f2f2ce0a8a0aa509b7f58491147056af69f6fe7f10fd12955b6a3c49ed81836119032ad5f304ccdd316144c07ec58798284498e1e  dc1-charging-settings
 4695a2905225f3499d0373b3dde270e8b2f26eb5cd6bf42b4153874a1f922ce2128da5a63f6344365a2886f6c2e73649516eb95b1e777f1166fc68ea902f8ca3  dc1-charging-settings.desktop
-50e507d2ae08bec9b2f1a63fbaaa85739fd0822e36f51e9404827473e110e7f0f5071e70d5ce373bd457b9c6d4c1af1fb47b80ae0e2385e728f66def4128b154  dc1-frontlight-settings
+a5441901d86971d80cb43047199ffc288f2fa779ac8836b4234ca035783356973cc4b1696eb79138eaf4e9ae89cc25cd4520ebe4d57d74db2898ebd70e053d5e  dc1-frontlight-settings
 1c61aefa70c2e1a742637a5f83acd977ffa8b5a284052b696019c9a1f04d4be937c2a6d63d334f4e167aa40259e026b9125089d8fd96986750fa3c929f942bb1  dc1-frontlight-settings.desktop
+028f174956533dc18285c437d3e27ddcad4f0163d9a8c162f97db828fc4f8cc415b0d8937374fbf97b8ec434b67a406d7e3204b0041a11560d5a98eccad36b07  dc1-warmth-quicksetting.json
+7c09da272436e6dd82f3d70f83b7721de8bd9528c8b50a0909a45b7bda839fe6e390fd2ee2e3f5dbf056caa1f552a383c6655a2f9c075c63bdf9efbcfbf6e50f  dc1-warmth-quicksetting.qml
 a9b934e5c248d29cf21d0b8d22dbd9fa1726d5b56b786fd1b6ec4b50f46c884926a16058a4d6223b998030fbe0a5be05522b83629b779e1c17a63b59f748960c  dc1-first-boot
 ab314e0a5beeb8ebe9db8019fca05f9bfdf62e5896e340acc80b0b27d39e8d55ec1a65d1b0c358551b2e6e7d86f3608b37d4179ee5ed221336f2079e46f1bd75  dc1-first-boot.initd
 "

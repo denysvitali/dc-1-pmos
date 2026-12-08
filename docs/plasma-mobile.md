@@ -58,8 +58,17 @@ Tap the keyboard icon to switch from the number pad to the full keyboard.
   it is tall. To change this per user, set it in `~/.config/plasmakeyboardrc`
   or in the keyboard KCM.
 
-The GNOME-only pieces — `dc1-safe-area`, `dc1-warmth`, the Mutter
-`kms-modifiers` setting and the gschema overrides —
+`dc1-desktop` ships the **Warm Light** quick setting
+(`/usr/share/plasma/quicksettings/it.denv.dc1.quicksetting.warmth`). A tap
+runs `dc1-warmth toggle`, switching between 0 and the last nonzero warmth
+(50% by default, remembered in `~/.local/state/dc1/warmth`); a long press
+opens the Frontlight & Warmth slider app. Plasma Mobile appends newly
+installed tiles to an existing `enabledQuickSettings` list. The tile reads the
+warmth when the shell starts and after each tap, so its status can lag a
+change made in the slider app until the next tap.
+
+The GNOME-only pieces — `dc1-safe-area`, the `dc1-warmth@denv.it`
+extension, the Mutter `kms-modifiers` setting and the gschema overrides —
 do not apply under KWin. Bezel insets, the GPU/charging settings panels
 (GTK apps; they still launch) and the OSK-on-greeter override have no Plasma
 counterpart yet.

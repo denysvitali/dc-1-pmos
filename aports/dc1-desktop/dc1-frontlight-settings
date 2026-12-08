@@ -17,6 +17,7 @@ BACKLIGHT_DIR = Path("/sys/class/backlight/lcd-backlight")
 BRIGHTNESS_FILE = BACKLIGHT_DIR / "brightness"
 MAX_BRIGHTNESS_FILE = BACKLIGHT_DIR / "max_brightness"
 WARMTH_FILE = BACKLIGHT_DIR / "device/warmth"
+MAX_WARMTH_FILE = BACKLIGHT_DIR / "device/max_warmth"
 
 
 def read_int(path: Path, default: int) -> int:
@@ -62,10 +63,12 @@ class FrontlightWindow(Adw.ApplicationWindow):
         br_row.add_suffix(self.br_scale)
         group.add(br_row)
 
-        cur_warmth = read_int(WARMTH_FILE, 0)
+        # The kernel's warmth range is 0..max_warmth; the slider shows percent.
+        self.max_warmth = max(1, read_int(MAX_WARMTH_FILE, 100))
+        cur_warmth = round(read_int(WARMTH_FILE, 0) * 100 / self.max_warmth)
         warmth_row = Adw.ActionRow(
             title="Warmth",
-            subtitle="0 = cool white, 100 = warm amber",
+            subtitle="0% = cool white, 100% = amber only",
         )
         self.warmth_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1)
         self.warmth_scale.set_value(cur_warmth)
@@ -89,7 +92,8 @@ class FrontlightWindow(Adw.ApplicationWindow):
         write_int(BRIGHTNESS_FILE, int(round(scale.get_value())))
 
     def _on_warmth(self, scale):
-        write_int(WARMTH_FILE, int(round(scale.get_value())))
+        pct = int(round(scale.get_value()))
+        write_int(WARMTH_FILE, (pct * self.max_warmth + 50) // 100)
 
 
 class FrontlightApp(Adw.Application):

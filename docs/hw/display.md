@@ -332,6 +332,11 @@ slider that writes only `warmth`. The device udev rule makes that attribute
 backlight devices, the extension falls back to its userspace two-channel
 mixer through logind's `Session.SetBrightness`.
 
+Under Plasma Mobile, the **Warm Light** quick setting and the Frontlight &
+Warmth app write only `warmth`, through the same udev permissions. They and
+`dc1-warmth` show percentages scaled onto `max_warmth` (255 on the current
+driver): white stays undimmed up to 50%, and 100% is amber only.
+
 The matched settings daemon consumes SensorProxy and retains its native
 normalization and smoothing. The DC-1 schema override enables
 `ambient-inverted`: it transforms a finite nonnegative raw reading to
