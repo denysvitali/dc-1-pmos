@@ -231,7 +231,6 @@ grep -q 'RUN+="/usr/libexec/dc1-gpu-freq apply"' 	"$device_dir/90-device-dayligh
 grep -E 'ATTR\{min_freq\}' "$device_dir/90-device-daylight-jagar.rules" &&
 	fail "udev hardcodes GPU min_freq again" || :
 
-sh -n "$device_dir/dc1-fix-wireplumber-alsa"
 sh -n "$device_dir/dc1-gpu-freq"
 sh -n "$device_dir/dc1-charging-generator"
 sh -n "$device_dir/dc1-charging-monitor"
@@ -258,12 +257,11 @@ gjs -m "$script_dir/tests/test_dc1_safe_area_locksheet.js"
 gjs -m "$script_dir/tests/test_dc1_frontlight_bridge.js"
 gjs -m "$script_dir/tests/test_mobile_runtime_fixes.js"
 python3 "$script_dir/tests/test_reflective_frontlight.py"
-gjs -m "$script_dir/tests/test_dc1_button_pressed.js"
 python3 "$script_dir/tests/test_chromium_pwrite.py"
 sh -n "$device_dir/device-daylight-jagar.trigger"
 sh -n "$device_dir/device-daylight-jagar.post-install"
 sh -n "$device_dir/device-daylight-jagar.post-upgrade"
-sh "$script_dir/tests/test_dc1_fix_wireplumber_alsa.sh"
+sh "$script_dir/tests/test_device_trigger.sh"
 sh "$script_dir/tests/test_repack_boot.sh"
 sh "$script_dir/tests/test_make_ext4_image.sh"
 sh "$script_dir/tests/test_export_artifacts.sh"

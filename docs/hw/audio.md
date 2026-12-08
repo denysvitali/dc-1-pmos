@@ -23,15 +23,10 @@ Deep-dive for the status-table row *Audio* in
   there is no server at `$XDG_RUNTIME_DIR/pulse/native` and
   gnome-shell/g-c-c get connection refused).
 - WirePlumber 0.5.15 `scripts/monitors/alsa.lua` concatenated a nil
-  `node.name` when adapter bind fails (transient EBUSY on `hw:0,0`),
-  which kills the ALSA monitor and leaves GNOME on Dummy Output. Do not
-  fork that versioned script. `dc1-fix-wireplumber-alsa` reapplies a
-  one-line `tostring()` guard from post-install/post-upgrade and from the
-  apk trigger on the file, so a wireplumber upgrade cannot restore the
-  crash. Alpine's current wireplumber 0.5.16 ships those call sites
-  already guarded and was verified guarded on-device 2026-08-29 — the
-  fix script no-ops on it by inspection; re-verify its pattern at every
-  WirePlumber bump instead of assuming the guard is obsolete.
+  `node.name` when adapter bind failed (transient EBUSY on `hw:0,0`),
+  killing the ALSA monitor and leaving GNOME on Dummy Output. Upstream
+  WirePlumber >= 0.5.16 guards those sites with `tostring()`, so the
+  temporary `dc1-fix-wireplumber-alsa` sed-patch helper has been removed.
 
 ## History
 

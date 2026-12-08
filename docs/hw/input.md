@@ -192,9 +192,9 @@ gates the two together). The rest of the chain is version-compatible
 (Shutdown/Reboot signatures unchanged; gnome-session 50 calls the shell's
 EndSessionDialog with the same `(uuu ao)` Open and `Confirmed*` signal
 names; logind availability reads back as 3 = available without
-authentication), so the `dc1-session-compat@denv.it` extension in the
-device package patches that one method with a signature-agnostic GDBus
-call. Drop the extension when gnome-shell-mobile rebases onto GNOME ≥ 50.
+authentication), which previously required the `dc1-session-compat@denv.it`
+extension on Shell 48. GNOME Shell 51 implements the current session and GDM
+interfaces natively, so that compatibility extension has been removed.
 
 **Logout trap found and fixed 2026-08-25 (device r68):** logging out to
 activate the r67 fix stranded the device on the GDM greeter. Two causes

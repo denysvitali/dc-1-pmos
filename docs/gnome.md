@@ -74,17 +74,13 @@ mounting and physical-pose acceptance.
 | Component | Purpose / constraint |
 | --- | --- |
 | `dc1-safe-area` | Insets UI from the bezel and rounded corners; lifts the unlock sheet above the OSK by padding the parent of `_stack`, not the background actor. Physical lock-screen acceptance remains pending. |
-| `dc1-session-compat` | Retained for rollback to Shell 48, but no longer enabled by default. Shell 51 implements the current session interfaces and fixes its native button getter. |
 | Greeter schema override | Enables the on-screen keyboard so logout does not require a physical keyboard. |
 | GPU settings | Uses the helper/polkit path for min/max changes; periodic current-frequency reads run in a background worker. See [display](hw/display.md). |
 | Charging Profile | Shows PD and charger state, selects charge current, and controls charging mode, automatic updates and opt-in automatic sleep. Contract selection remains in kernel TCPM. See [power](power.md). |
 | Mutter `kms-modifiers` | Allows tiled Panfrost intermediates. 60 Hz remains preferred; landscape requires a GPU blit. |
 | Native PDF viewer | Chromium downloads PDFs for Papers to avoid costly browser rendering. |
 
-Shell 51's `St.Button.get_pressed()` reads the actual click gesture. The
-48-only compatibility extension remains packaged for rollback and is rejected
-by Shell 51's version check. Its offline regression checks remain available
-with `gjs -m scripts/tests/test_dc1_button_pressed.js`.
+Shell 51 implements the current session/GDM interfaces and fixes `St.Button.get_pressed()`, so the older Shell 48 compatibility extension has been removed.
 
 Warmth and safe-area controls require GNOME's global Extensions switch to be
 on. A saved `org.gnome.shell disable-user-extensions=true` preference disables

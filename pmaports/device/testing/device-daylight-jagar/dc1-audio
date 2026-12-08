@@ -1,27 +1,14 @@
 #!/bin/sh
-# dc1-audio -- give the device an ALSA card. Systemd helper; the OpenRC path is
-# dc1-audio.initd, which carries the same sequence and its rationale.
+# dc1-audio -- apply the calibrated speaker mixer path for the MT6366 card.
+# Systemd helper; the OpenRC path is dc1-audio.initd, which carries the same
+# sequence.
+#
+# Both boot images deliver the mainline DT via dtbswap, which wires the AFE
+# power domain directly so the mt6789-mt6366 card probes without any runtime
+# overlay.
 
-# On a mainline-DT boot (dtbswap) the tree wires the AFE itself: the card is
-# up before this unit runs and the stock-tree overlay correctly refuses to
-# apply (-19). Only the stock tree needs the overlay + re-probe dance.
-if ! grep -q mt6789-mt6366 /proc/asound/cards 2>/dev/null; then
-	# The braces are load-bearing: `a || b; exit 1` parses as
-	# `(a || b); exit 1`, so the exit fires whether or not modprobe
-	# succeeded (see dc1-gpu.initd).
-	modprobe mt6789-live-audio-overlay 2>/dev/null \
-		|| { echo "could not load the audio overlay module" >&2; exit 1; }
-
-	# Re-probe the AFE. Its boot probe gave up (-110) waiting for an AUDIO
-	# power domain that had no provider; the overlay adds one, but the
-	# deferred probe is long over, so the device must be poked to retry.
-	printf '11210000.mt6789-afe-pcm\n' > /sys/bus/platform/drivers_probe 2>/dev/null \
-		|| { echo "drivers_probe write failed" >&2; exit 1; }
-fi
-
-# The machine card binds only once the AFE component registers, so wait for the
-# card itself rather than for the AFE device: that is what userspace needs. Match
-# it by name -- a card index says nothing about which card turned up.
+# Wait for the machine card by name (a card index says nothing about which
+# card turned up).
 n=0
 while ! grep -q mt6789-mt6366 /proc/asound/cards 2>/dev/null && [ "$n" -lt 10 ]; do
 	n=$((n + 1)); sleep 1
@@ -33,19 +20,12 @@ grep -q mt6789-mt6366 /proc/asound/cards 2>/dev/null \
 # selectors at their reset values ("Open" for HPL/HPR Mux) and the RT9101
 # amp switch off, so nothing reaches the speakers. Set them once at startup;
 # they persist until the card is removed.
-#   DL1 PCM → ADDA_DL CH1/CH2 → HPL/HPR (LoudSPK Playback)
-#           → Ext_Speaker_Amp → RT9101 → speakers
+#   DL1 PCM -> ADDA_DL CH1/CH2 -> HPL/HPR (LoudSPK Playback)
+#           -> Ext_Speaker_Amp -> RT9101 -> speakers
 # Headphone is the master gain (+8 dB = value 18) and drives both channels
-# equally. The speakers are asymmetric off the codec: one runs through an
-# extra line-out (LOL) buffer gain stage, the other through the headphone DAC
-# directly, so the two can drift apart. Lineout is that stage; +2 dB (value
-# 12) is the hardware-matched trim -- at 0 dB the buffer speaker reads
-# quieter, at +8 dB it reads louder (and clips). There is no factory value to
-# port: Android drove both speakers through one mono `speaker_pga` knob, so it
-# never expressed a per-channel trim. This unit must run AFTER alsa-restore,
-# which otherwise restores the saved mute state (the codec ramps to mute on
-# stop and alsactl stores that) and clobbers these gains -- see the .service
-# ordering.
+# equally. Lineout (+2 dB = value 12) trims the asymmetric LOL buffer stage
+# on one speaker. This unit must run AFTER alsa-restore, which otherwise
+# restores muted codec state and clobbers these gains.
 _set_speaker_path() {
 	local c="amixer -c mt6789mt6366 -q"
 	$c sset 'ADDA_DL_CH1 DL1_CH1' on \
@@ -58,11 +38,8 @@ _set_speaker_path() {
 	&& $c sset 'ADDA_DL_GAIN' 100%
 }
 if _set_speaker_path; then
-	# Persist the calibrated gains so every later mixer-state restore --
-	# boot-time alsa-restore, an alsactl daemon refresh, a udev card
-	# re-add -- converges on this working path instead of the stale
-	# mute zeros the codec ramps to on stop. The gains caught sitting at
-	# 0,0 on 2026-08-22 were a restore of exactly such stale zeros.
+	# Persist the calibrated gains so every later mixer-state restore
+	# converges on this working path instead of stale muted zeros.
 	alsactl store mt6789mt6366 2>/dev/null \
 		|| echo "dc1-audio: could not persist the calibrated mixer state" >&2
 else

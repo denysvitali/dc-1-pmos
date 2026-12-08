@@ -227,5 +227,4 @@ Units worth knowing (all from the device package unless noted):
 | `dc1-display-gate` | Panel power-on sequencing gate at boot |
 | `dc1-pwrkey` | Evdev power-key reader for charging mode (logind ignores the key) |
 | `dc1-rtcsync.timer` | Periodic RTC sync |
-| `dc1-fix-wireplumber-alsa` | Re-applies the WirePlumber 0.5.15 nil-concat guard (post-install/upgrade/trigger) |
 | `dc1-link-apk-keys` | Restores Alpine key links for the signed repository |

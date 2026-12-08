@@ -52,8 +52,8 @@ Tap the keyboard icon to switch from the number pad to the full keyboard.
   it with locking disabled at login, after idle time and on resume. This
   matches the current GNOME setup. Enable locking in **Settings → Screen Locking**.
 
-The GNOME-only pieces — `dc1-safe-area`, `dc1-session-compat`,
-`dc1-warmth`, the Mutter `kms-modifiers` setting and the gschema overrides —
+The GNOME-only pieces — `dc1-safe-area`, `dc1-warmth`, the Mutter
+`kms-modifiers` setting and the gschema overrides —
 do not apply under KWin. Bezel insets, the GPU/charging settings panels
 (GTK apps; they still launch) and the OSK-on-greeter override have no Plasma
 counterpart yet.

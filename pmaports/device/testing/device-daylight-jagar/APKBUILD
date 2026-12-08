@@ -2,7 +2,7 @@ maintainer="Denys Vitali <denys@denv.it>"
 pkgname=device-daylight-jagar
 pkgdesc="Daylight Computer DC-1"
 pkgver=1
-pkgrel=123
+pkgrel=124
 url="https://postmarketos.org"
 license="MIT"
 arch="aarch64"
@@ -48,10 +48,8 @@ makedepends="devicepkg-dev linux-headers libdrm-dev pkgconf"
 replaces="gdm"
 install="$pkgname.post-install $pkgname.post-upgrade"
 # Fire dc1-boot-sync --deploy when the kernel apk drops a new kernel, so
-# `apk upgrade` arms the inactive slot before the reboot. Also re-apply the
-# WirePlumber Dummy Output guard when alsa.lua is replaced by a wireplumber
-# upgrade (that script concatenates a nil node.name on bind failure).
-triggers="$pkgname.trigger=/boot/vmlinuz:/usr/share/kernel/*:/usr/share/wireplumber/scripts/monitors/alsa.lua"
+# `apk upgrade` arms the inactive slot before the reboot.
+triggers="$pkgname.trigger=/boot/vmlinuz:/usr/share/kernel/*"
 source="
 	deviceinfo
 	dc1-display-gate.initd
@@ -95,7 +93,6 @@ source="
 	it.denv.dc1.owner-settings.policy
 	dc1-audio
 	dc1-audio.service
-	dc1-fix-wireplumber-alsa
 	dc1-ucm-card.conf
 	dc1-ucm-hifi.conf
 	55-dc1-audio.conf
@@ -136,8 +133,6 @@ source="
 	dc1-frontlight-bridge.js
 	dc1-warmth-metadata.json
 	org.gnome.shell.extensions.dc1-warmth.gschema.xml
-	dc1-session-compat-extension.js
-	dc1-session-compat-metadata.json
 	dc1-safe-area-extension.js
 	dc1-safe-area-metadata.json
 	dc1-link-apk-keys.service
@@ -255,12 +250,6 @@ package() {
 	install -Dm644 "$srcdir"/it.denv.dc1.owner-settings.policy \
 		"$pkgdir"/usr/share/polkit-1/actions/it.denv.dc1.owner-settings.policy
 	install -Dm755 "$srcdir"/dc1-audio "$pkgdir"/usr/libexec/dc1-audio
-	# tostring() guard for WirePlumber 0.5.15 alsa.lua -- see the helper.
-	# Re-applied from post-install/post-upgrade and from the apk trigger
-	# that watches the upstream script, because a wireplumber upgrade
-	# restores the crash site.
-	install -Dm755 "$srcdir"/dc1-fix-wireplumber-alsa \
-		"$pkgdir"/usr/libexec/dc1-fix-wireplumber-alsa
 	install -Dm755 "$srcdir"/dc1-bluetooth "$pkgdir"/usr/libexec/dc1-bluetooth
 	install -Dm755 "$srcdir"/dc1-frontlight "$pkgdir"/usr/libexec/dc1-frontlight
 	install -Dm755 "$srcdir"/dc1-screen-backlight \
@@ -407,20 +396,6 @@ package() {
 	install -Dm644 "$srcdir"/org.gnome.shell.extensions.dc1-warmth.gschema.xml \
 		"$pkgdir"/usr/share/glib-2.0/schemas/org.gnome.shell.extensions.dc1-warmth.gschema.xml
 
-	# The 48-based mobile shell against the 50 stack breaks in two places:
-	# gnome-session 50 changed CanShutdown to return a uint32 availability
-	# enum where the shell expects a boolean (loses Power Off / Restart),
-	# and gdm 50's RegisterSession() takes no argument where the shell still
-	# sends an empty dict, so gdm rejects it with INVALID_ARGS and never
-	# marks the display session-registered (its login is not recorded and
-	# gdm skips finishing the display on logout). This extension patches
-	# both; the rest of each flow is version-compatible. Drop it when
-	# gnome-shell-mobile rebases onto GNOME >= 50.
-	install -Dm644 "$srcdir"/dc1-session-compat-extension.js \
-		"$pkgdir"/usr/share/gnome-shell/extensions/dc1-session-compat@denv.it/extension.js
-	install -Dm644 "$srcdir"/dc1-session-compat-metadata.json \
-		"$pkgdir"/usr/share/gnome-shell/extensions/dc1-session-compat@denv.it/metadata.json
-
 	# The bezel overlaps the outer ~10 device px of the panel on every edge
 	# (measured 2026-08-25 with on-glass calibration rulers), clipping the
 	# top bar and the OSK's outer key rows. The extension pads the layout
@@ -554,9 +529,9 @@ package() {
 		"$pkgdir"/usr/libexec/dc1-battery-state
 	install -Dm644 "$srcdir"/dc1-battery-state.service \
 		"$pkgdir"/usr/lib/systemd/system/dc1-battery-state.service
-	# apk trigger script: apk runs it when /boot/vmlinuz, /usr/share/kernel/*,
-	# or WirePlumber's alsa.lua changes. Installed explicitly so it does
-	# not depend on abuild auto-installing the $pkgname.trigger from $source.
+	# apk trigger script: apk runs it when /boot/vmlinuz or /usr/share/kernel/*
+	# changes. Installed explicitly so it does not depend on abuild
+	# auto-installing the $pkgname.trigger from $source.
 	install -Dm755 "$srcdir"/device-daylight-jagar.trigger \
 		"$pkgdir"/usr/share/apk/triggers/device-daylight-jagar.trigger
 }
@@ -566,8 +541,8 @@ sha512sums="
 fbf4d166a5da1d9e648696f725488d0d45f6ce1ad83ff65122187936c4275ad2b8ccfbe3cb184697298fd554a22fb2a04d4ba8ba8c50cf703089fbfb365acf4e  dc1-display-gate.initd
 a74965c50efc38879c4ce684ae1322b172d66be0b27ef2c74bff86eca12aaf8a948fc56edd37ef3249e57b1f993bda51672777137eb267bc3b26b753d1144ea2  dc1-frontlight.initd
 f951eaa77fbaf21ae277f6dd1e7ac2f708ea0b8ad710d44183e0e8d18444bc9445d8ca868a26ec863b470c84e1aa09a19c1cc66ff8bde900d3fcd66b9df87163  dc1-screen-backlight.initd
-80f078b01cf1dbde3d1c456f1a3784da8bd6595c60a71b2ec18accab0d35164fc2109024f3a4849ef111af943349e650abe9ce7dc5dcf20a9e80512922becc29  dc1-gpu.initd
-65d2e1e1aa73a1b8e1fc6b0232dc690332976e230eec701ddd3769a992afffc5dfedaf1aec87002552ddc71246666426da55a518f9d717f1be5b57d0bd9b165f  dc1-audio.initd
+87c4f25bbf57c07e2bc1abe687e539abe9f245e8ee5d28d5f6c181624a6c6fe30d807931cea5c891a80fac7da31fd895fdd6ae231176bdfbdb7d575dd3a70079  dc1-gpu.initd
+ab8b0e69fad647da14c00968ba4ced5fdcb148a32ab982a70bbd0c0fb373ba4e77eb0c73ead381691834cd11b9d242dfa5283cbdc23f81f2a9e31b54f21a4a7f  dc1-audio.initd
 3b454548f91e949ebb428e7f1a256de879ed42a2be541ae3bbaf8b8dc8cd240c62cb2c89306c9332170d0747c6c99ff7a856aa34ef98633e15a517bfa39fafc1  dc1-rtcsync.initd
 e37d6df4ee7c70421db0a55ed063152810f45d507321e8adda29ae6d3683e25180358604edc52fcf239564a42a4de496a791d20e62f1b0cfc0bb4ed7fe26e8e8  dc1-usb-gadget.initd
 d21877cab43e70f3e990a887eaa25d5b951f7caec8035c306f62ca30238766c5b1db8fd2411aefad9fcb533e906746f707d5df71500739cb34be14afe5328f79  dc1-bluetooth.initd
@@ -585,14 +560,14 @@ fef7de2bf3ca96f628a30bca8f9226d8a2be9b2bc1d3e19ae28e1eb0012bd142cafa2b00ed57debd
 3b73475184c4fcfcbd54e6e832a5c2d5b72814b2dcd923b972a026c8a55baa977278242f68a5fc3806fd9e39621ef082c201a4e8c64722b531d143edd5b1006b  dc1-mn29-probe.c
 d5b9a8b892361921322f222734ea8b2583a5527d15499eb40a9425d31636abdc487b8a5a10d6c7b864f8f4a84b072c050d7303eb020691cd0ec400f0a1bc6075  dc1-boot-sync
 efd2b7c4bce2380cc36706b0deefc6e2d901ee856165ea0e89f2faa2d38010125a9048ce73ee23a104d03e2d6e94054746de88486bac8e503174765d45cebb6f  dc1-boot-sync.service
-0f10a543fe3735d025243823e694da639dfbd06d2057ffb2110f7ebda8469d2392d4582009772990cb7a8c72edb1a6495c2cc03ba9e68ba7515fe0d614191bf8  device-daylight-jagar.trigger
+3fb4b823c39a5204a5b811b5955b078f3ff69174053947fcd2daa518cb7c7f2fba785e798d51e8839e8a687c5ce7e0c26fb0401b311c41cb338b0754c966baaf  device-daylight-jagar.trigger
 f6587b81d91c2947020f0ab8426d9dc3e191ecbc604cc299c9b1debcdb51aac9ac20efc8553a7696607fa767181480bf6ee46b7a8f3502e23035fe2fca8c8623  dc1-link-apk-keys
 fdf8d6f958474554e27d62c9a9b9330a2ea3fec9591e50fc863de5cbb27bfbb1ff440ab14f8631cfc72cc3b86a37bef2e509231d9cc6ae190cc92781564b5b8b  dc1-usb-gadget
 42adc176dd13c1e852b87e7294188ba5275b9aba52801c38b3dac78d56ba6930df876b9a2bb58d80e967c5d7ac8b95dad33fbd5484a6d0fd7c182bc16372ea51  dc1-usb-host
 ef0b3a6abeb2f201071f8cf136aa147e818e672d2c1ef313252269aca6670e55897912cb965c5f9cd1939f0def0571a116c4651598104d18ce4e4de2773c5ec7  dc1-usb-gadget.service
 473ba0f084e12b7ee13b0d8f3a938bc49000d70f385f79d4f58ec426eab4dca838094d125b5ec5a97d78a98c81fd1d18a628849981a94dbfa61544409750db7c  dc1-display-gate
 d435afb2025114983e8e0b545f859a0bc7fbcb86d7ddf07acdd89070e1ae7384841c8d42d3cab238445316782cb1bc5b655b07837eb372d60d526d8f4886c3d7  dc1-display-gate.service
-a05d8ce35916b8158b7bba804075b237bbb102787654828bbdc3709d061b832b420b8bfb91dd30370e18e832345cc6a043c3121feed589ebcb8e9c8d2f9b47e9  dc1-gpu
+951a6aeb9e28a7aea3755a48001e5ba449cab0c97e3f47282df0856add098390a9f44838cc05bf30f22bfc2fdeb3baa1407df6d98c7c5bef70e211c9b4ca9b04  dc1-gpu
 e9f0a80372e63be8a04a027326af59e565760c8f97640e2a6627cdf6386fedae2be4e25f4c8888908cbf3ad246ccf5f0748d2f42038ee5ba5735f8ae344963ef  dc1-gpu.service
 cabf678f400ed149742de871e19d86807b06a032b9b18fd7d31b05891df2e686e4e74d4881c155f9e48752ac995eda2b463954a57e8088db1a6c7420d3f73290  dc1-gpu-freq
 f75939a23b820eeb0cc0181eb2e66ad38e88308d0034e46ea98578f0faa45c4392743b3484d7afbb47359814fbf61d349b046b5b08b44f84835e996555edfd40  dc1-gpu-settings
@@ -602,9 +577,8 @@ bd4eb77fda2be0f5423fff7e652442b772b236a9fb65be4a0f327d54f9bb46e0572c0898975ce493
 bd11da80534ff885bd050ffd532c06191283ed77ae7f77044cc536d2511e13dc5897766fe0073dc3359ea56a2a4f141d396c46fa7ce9f010e5bcc53280b53f1f  dc1-owner-settings
 67276f4b763925066e2266b9d0de298bbaa8f57e1bacce751a821f09731e62adb38d64e7e2f391ea0148bcea9952aca276af3deab59e948218a9da44b4779083  it.denv.dc1.gpufreq.policy
 d8fafb8fe2db5f21c978724f99ff7760d969a0a175c46234cf0d8fbda3bfb213f8eb5de0495d1ea28dc2d473914d014fc475bb91fff2c0f3d96222f92ccb3ecd  it.denv.dc1.owner-settings.policy
-422604b3942e0a7de22f59505be09287402a16f7b41c615be7f7f44a5ee87e8f097740c6694b0a72e225754bfd6720f6a81423a89e8f90a0ebd843da833b66bf  dc1-audio
+a1702c4a8f27629d66e0f1dbf96c763e643cc8a569d6e1a308b7d92dc19056f48781d567713936d703c1551407cae79323f084b5664e7c77f8cdbeba78e10e00  dc1-audio
 79832ac33bac32c05edad52fdba749a0471456cadced93b6645109e68be3d8c3f8249e01d33840aac709d23695dcfcd1e6b40950cf7ead769dc74888a60671ff  dc1-audio.service
-9ae8b49ceb72f45f63d59a3816dc6c1fced35fce221fda7cf6f3e1335f1fd40f665ff5fbd1d6d6fa112a1d9730b5bb3b974b3b538ba3fc9c08a1599d8fba552a  dc1-fix-wireplumber-alsa
 72c1f6c699d7858beffbe57ebfe0c62741915c4b703adf273eee9e604e34e0c6bc16b1178a4886eff171b01edee66ca6ea3710c6fa987cfd6491b9f11091da78  dc1-ucm-card.conf
 be91d966c1ba2b8621c668eb1617c0f94e7646fe6d058bb6352defd1cca24216c00f235403233fead474be5d1bd17058be869eb66402390b20af24b85467fe8b  dc1-ucm-hifi.conf
 1592a43b238a0b41e5e15dee56a0c81b111caf95f12762c0de559f6d59c889031a3410a24b2a6eaedbacd2cfcf7dc94db78ddc9722765b05a2595ff1a44786bd  55-dc1-audio.conf
@@ -645,8 +619,6 @@ b4c4c47fc7d3a7aaa81ba1efd34f92bd60c9331ed0704eae78964c0e9128d0dd69dba06de1cc40c3
 4f799899d2e8acab710fce3340ce7229f55ed5b87b96e9cbd717ee20e848b048d51c9a5c998ac2f5b005b6851d37823c6d748034400257ba9e98551f81ae2322  dc1-frontlight-bridge.js
 900ef3c3a8bb0b5dd0d3ff344249edd31c346b55f6d88b8ccaa8c4477f8d4968e804570b04ab1327f01ffb9e33c4b86f56dcfbb92442d3ebd239168b6f43b6d5  dc1-warmth-metadata.json
 894cdf71ff016576a4ae7483899214ef86ff7bf1fb7f40734acb5b908c0887260b2bf24d1a10c8a64e8f4f6ccaa3074f9445a4970581143829bb385ffd36a26a  org.gnome.shell.extensions.dc1-warmth.gschema.xml
-8c458d7a8084d579bdbcf307a00bffe55f62d15ab5983b9c856e59ba5935c1edcd3ae3f5cdf63d73939f6be7810117094e085bcd9fc72adc77f2202e90fc26c5  dc1-session-compat-extension.js
-0d14b2d1688c57b05950a6d1380a4f94b9655371255d103afe55360eb858a5f1b0ba3a1bc66b43cf8343efe0bca1eb3480d928fdb366141be6b2e398c6b37ad2  dc1-session-compat-metadata.json
 b6656f9ec2263d04ba1e81c981d5e9dc04e5a877e67b09d2ee975656f7c7f87abd243a7bc64c925c38e3e329d848c11dcc7bee57dd9766f7926a95bdc2409ac8  dc1-safe-area-extension.js
 1aea2202160fa3014457d1b19255b7c787229e95b4bdcf70b6d893190bfc215682831ef46993e69486f93e745ad4f1a8234c9b224e86616ddb54145a19c2d044  dc1-safe-area-metadata.json
 a5f6eac3097cd87c93b44334716c27b1110e9ebdd548abaa66c4afd63ba3c62ad4375859819a85254b69da0432d5279e81cb0f07453e00054efa9d7499b44aa0  dc1-link-apk-keys.service
