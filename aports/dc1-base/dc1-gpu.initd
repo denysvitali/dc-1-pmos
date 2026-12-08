@@ -29,5 +29,18 @@ start() {
 		/usr/libexec/dc1-gpu-freq apply || true
 	fi
 
+	# The kernel boots PREEMPT_DYNAMIC in "lazy" mode, where a woken
+	# SCHED_OTHER task (drm_sched job submission, KWin, the mediatek atomic
+	# commit worker) can wait for the next 4 ms tick on a busy CPU. With all
+	# eight cores loaded, "full" cut the worst timer-wake latency of an
+	# equal-priority task from 3.7 ms to 1.6 ms (tools/performance/
+	# timer-wake.py). LK builds the command line, so preempt=full cannot be
+	# passed there.
+	_preempt=/sys/kernel/debug/sched/preempt
+	if [ -w "$_preempt" ]; then
+		echo full > "$_preempt" 2>/dev/null \
+			|| ewarn "could not select full kernel preemption"
+	fi
+
 	eend 0
 }

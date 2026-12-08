@@ -1,0 +1,16 @@
+# Default PowerDevil profiles for Daylight DC-1.
+# Owner preferences in ~/.config/powerdevilrc override this file.
+#
+# Sleep stays opt-in until display resume and a wake path are proven on the
+# installed kernel (the "Automatic sleep" switch in dc1-charging-settings).
+# PowerDevil's mobile defaults otherwise suspend after 15 minutes idle on AC
+# and 5 minutes on battery, bypassing that switch. Dimming and screen-off
+# timeouts keep their Plasma defaults.
+[AC][SuspendAndShutdown]
+AutoSuspendAction=0
+
+[Battery][SuspendAndShutdown]
+AutoSuspendAction=0
+
+[LowBattery][SuspendAndShutdown]
+AutoSuspendAction=0

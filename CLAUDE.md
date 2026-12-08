@@ -158,7 +158,7 @@ before changing drivers, DTS, power policy or desktop integration.
 | Sensors | AP and SCP must not own the same pins. MC3416 uses AP i2c6. MN29005 raw ALS uses AP i2c1 at `0x49`, revision `0x1288`, with DT coldplug and SCP disabled; do not create a duplicate client. If DTS gains panel `rotation = <180>`, remove the matching accelerometer mount-matrix compensation. |
 | Audio | Keep `dc1-audio` and UCM mixer sequences in sync. Speakers use LoudSPK headphone routes and `Ext_Speaker_Amp`; DMIC capture uses UL1/device 9, `Mic Type Mux=DMIC`, `MTKAIF_DMIC=Off`. No headset/analog-mic paths. |
 | Audio services | Keep `55-dc1-audio.conf` and `pipewire-pulse`. WirePlumber >= 0.5.16 fixes the nil-name crash in `alsa.lua` upstream. |
-| Suspend | Keep sleep opt-in until current-build display resume and a wake path are proven. GNOME idle-blanks after five minutes; the owner sleep switch applies the marker and service immediately. Suspend requires 60 seconds of DRM/frontlights off on battery, with one attempt per screen-off cycle. A watchdog is not a timed sleep recovery path. |
+| Suspend | Keep sleep opt-in until current-build display resume and a wake path are proven. `/etc/xdg/powerdevilrc` sets PowerDevil `AutoSuspendAction=0` in every profile (its mobile defaults would suspend after 15 min on AC and 5 min on battery); GNOME idle-blanks after five minutes; the owner sleep switch applies the marker and service immediately. Suspend requires 60 seconds of DRM/frontlights off on battery, with one attempt per screen-off cycle. A watchdog is not a timed sleep recovery path. |
 
 Preserve script/event support (`BINFMT_SCRIPT`, `EPOLL`, `SIGNALFD`, `TIMERFD`,
 `EVENTFD`), built-in FUSE, Landlock/BPF LSM dependencies, securityfs, kernel
