@@ -1,7 +1,7 @@
 # Maintainer: Denys Vitali <denys@denv.it>
 pkgname=dc1-desktop
 pkgver=2.0.0
-pkgrel=2
+pkgrel=3
 pkgdesc="Daylight DC-1 Vanilla Alpine Plasma Mobile tablet desktop integration"
 url="https://github.com/denysvitali/dc-1-pmos"
 arch="noarch"
@@ -57,6 +57,7 @@ source="
 	dc1-kwinoutputconfig.json
 	dc1-networkmanager-usb0.conf
 	dc1-networkmanager-connectivity.conf
+	dc1-kwin-gpu.sh
 	net.hadess.SensorProxy.service
 	10-dc1-pdf.json
 	dc1-webgpu.conf
@@ -91,6 +92,8 @@ package() {
 
 	install -Dm644 "$srcdir"/10-dc1-pdf.json \
 		"$pkgdir"/etc/chromium/policies/recommended/10-dc1-pdf.json
+	# KWin must pick the Mali render node, or clients fall back to llvmpipe.
+	install -Dm644 "$srcdir"/dc1-kwin-gpu.sh "$pkgdir"/etc/profile.d/dc1-kwin-gpu.sh
 	install -Dm644 "$srcdir"/dc1-webgpu.conf "$pkgdir"/etc/chromium/dc1-webgpu.conf
 	install -Dm644 "$srcdir"/dc1-mimeapps.list "$pkgdir"/etc/xdg/mimeapps.list
 	install -Dm644 "$srcdir"/dc1-sway.conf "$pkgdir"/etc/sway/config.d/00-dc1-output.conf
@@ -115,6 +118,7 @@ b3017d44ce9e06086adf77aa0914dd6ad9f8f3003c373d25ee05a9ad1d45994c11b1362f8aa43fda
 87adf30f2769916158fe7de02d8e18253b1c25427984f34fcd1efab323d955e4e1aeb1c5965f5391cd81a18c248756b2f98b097d218e28615cff94566d936509  dc1-kwinoutputconfig.json
 40cc32d4b8f241071f438bdf86c2a559b2145b004ec69aa3e17daec680385a35becfc70f4cec5d4bf1dbabd5efeca1d4163ce2ce6d69870ff4cd5996d1db527c  dc1-networkmanager-usb0.conf
 b40788bdc5a43daa161b6dbc42d9cbe95fb4464ceabce0cceba6a93ba05773ea62024aceca2593991147269074ba804507a2afe1b9dac2d742194ef7d21e6dd4  dc1-networkmanager-connectivity.conf
+a7f4436519446c9daedf2c4b167ee15be9f1707b2740b9537d3cf0a4454a1bb7191a2e14426cc5feafb73245876e644d8b76568f664e99e1cc0ae55a59758721  dc1-kwin-gpu.sh
 9ba63fe59f355b45cfc5dbad15a9e4a94d571b28eaf6b09af040be110f080ba01fccc79f96f5ff40beabc9a76e1677fb1e0fd6359f1c03f4465543cad710026b  net.hadess.SensorProxy.service
 98ccb4d352f0c1ded1a33e159b0b2d3229835e124cb645eec062dabd55cccdf46d4ec3073be8a431d0d74ce71a7c20c9b17be1225a06c51290676429675ed3cf  10-dc1-pdf.json
 34b09c72df6b4ce6add7208917f4908d466ef6f77ced7168da3bf7d93f23ead9fc7778f48c8717dd76e138f063bfcf40977a2407434a8d9f2c706e17d4c993b8  dc1-webgpu.conf
