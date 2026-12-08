@@ -119,6 +119,8 @@ mkdir -p \
 mount -t proc proc "$chroot_dir/proc"
 mount -t sysfs sysfs "$chroot_dir/sys"
 mount --bind /dev "$chroot_dir/dev"
+mkdir -p "$chroot_dir/dev/pts"
+mount -t devpts devpts "$chroot_dir/dev/pts"
 mount --bind "$apk_cache" "$chroot_dir/var/cache/apk"
 mount --bind "$dist_dir" "$chroot_dir/var/cache/distfiles"
 mount --bind "$ccache_dir" "$chroot_dir/var/cache/ccache"
@@ -139,7 +141,13 @@ echo "builder ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/builder
 chmod 0440 /etc/sudoers.d/builder
 chown -R 1000:1000 /home/builder /var/cache/ccache /var/cache/distfiles
 if [ ! -f /home/builder/.abuild/abuild.conf ]; then
-	su -s /bin/sh - builder -c 'abuild-keygen -n'
+	existing_key=$(ls /home/builder/.abuild/*.rsa 2>/dev/null | head -n 1 || true)
+	if [ -n "$existing_key" ]; then
+		printf 'PACKAGER_PRIVKEY="%s"\n' "$existing_key" > /home/builder/.abuild/abuild.conf
+		chown 1000:1000 /home/builder/.abuild/abuild.conf
+	else
+		su -s /bin/sh - builder -c 'abuild-keygen -a -n'
+	fi
 fi
 cp -f /home/builder/.abuild/*.rsa.pub /etc/apk/keys/
 if ! grep -qxF '/home/builder/packages/aports' /etc/apk/repositories; then

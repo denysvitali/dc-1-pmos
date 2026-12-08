@@ -166,7 +166,7 @@ EOF
 		"$rootfs_dir/etc/runlevels/default" \
 		"$rootfs_dir/etc/runlevels/shutdown"
 
-	for svc in devfs dmesg mdev hwdrivers; do
+	for svc in devfs dmesg hwdrivers udev udev-trigger udev-settle; do
 		[ -f "$rootfs_dir/etc/init.d/$svc" ] &&
 			ln -sf "/etc/init.d/$svc" "$rootfs_dir/etc/runlevels/sysinit/$svc"
 	done
@@ -175,7 +175,7 @@ EOF
 		[ -f "$rootfs_dir/etc/init.d/$svc" ] &&
 			ln -sf "/etc/init.d/$svc" "$rootfs_dir/etc/runlevels/boot/$svc"
 	done
-	for svc in dbus elogind polkit networkmanager bluetooth iio-sensor-proxy \
+	for svc in udev-postmount dbus elogind polkit networkmanager bluetooth iio-sensor-proxy \
 		chronyd dc1-audio dc1-bluetooth dc1-frontlight dc1-screen-backlight \
 		dc1-rtcsync dc1-battery-state dc1-boot-sync dc1-first-boot sddm; do
 		[ -f "$rootfs_dir/etc/init.d/$svc" ] &&

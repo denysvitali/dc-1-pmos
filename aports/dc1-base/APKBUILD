@@ -9,9 +9,13 @@ license="MIT"
 depends="
 	curl
 	e2fsprogs-extra
+	eudev
+	eudev-openrc
 	linux-dc1
 	linux-firmware-mediatek
 	openssh-server
+	openssh-server-common-openrc
+	udev-init-scripts-openrc
 	wireless-regdb
 "
 makedepends="
@@ -63,7 +67,6 @@ source="
 	daylight-dc1.tablet
 	dc1-apk.rsa.pub
 	dc1.list
-	dc1-base.trigger
 "
 
 build() {
@@ -139,10 +142,6 @@ package() {
 	# Repository trust key and rolling repo list (no pmbootstrap bind-mount hack).
 	install -Dm644 "$srcdir"/dc1-apk.rsa.pub "$pkgdir"/etc/apk/keys/dc1-apk.rsa.pub
 	install -Dm644 "$srcdir"/dc1.list "$pkgdir"/etc/apk/repositories.d/dc1.list
-
-	# Kernel upgrade A/B boot-sync trigger.
-	install -Dm755 "$srcdir"/dc1-base.trigger \
-		"$pkgdir"/usr/share/apk/triggers/dc1-base.trigger
 }
 
 sha512sums="
@@ -186,5 +185,4 @@ cf20d4fda85e43def7836d850a9f1b5e0e7007a4874034b13076e9c34f3223a945fc1b1315e89cec
 d6aec155af0def9a5b480a60e713aeee0738271bfe85c397ec1f23fda73359e9280b6f3332f02e4801d940005610b4c71a82820afb3e7865ca4345cb32ff6105  daylight-dc1.tablet
 db4d369e81942ec05a3843b02f2c029a6ce585c5b5e6e5d2036e5f99344b31c2b056729fcf3cd84acd679e2556bac7513aa80e7bc36c2c012b9c1e09631ea655  dc1-apk.rsa.pub
 f334a51eb752c38a6c62477a4cfea97122d97e8b1b0e628034a7422e9cb0dc577693d5e0de8cbed557d6148478ddc8d525380344e011908833ce468e421381bf  dc1.list
-1e07528d6c70b7fffe304e80ee6ddbca5ecbb0070eb5b147a5593547615d8f4fb3ef624e81e3c8bf5bac2ecb94607518309a66d509056f8f03ce76e8f2c128a0  dc1-base.trigger
 "
