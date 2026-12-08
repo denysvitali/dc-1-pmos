@@ -1,0 +1,96 @@
+Subject: [PATCH] breeze: a compact floating keyboard panel
+
+The Breeze keyboard style makes the panel 30% of the screen height. On a
+4:3 tablet that is a 240-340 logical px keyboard, and in portrait 40% of
+the screen width. Make it 25% of the height, capped at the screen width
+divided by 4.2 (about 205 px on a 1200x1600 panel at 1.4x).
+
+A non-full-width ("floating") panel was still flush with the bottom edge
+and could span the whole screen. Make it a card instead: at most 3.4 times
+as wide as it is tall and always narrower than the screen, lifted one grid
+unit off the bottom edge, rounded on every corner and outlined with a 1 px
+line instead of a drop shadow (which reads as a smudge on greyscale
+panels). The full-width panel is unchanged.
+
+Qt Virtual Keyboard loads the style from style.qml on disk, so the
+installed file carries the change; the copy compiled into the plugin is
+not what runs.
+---
+diff --git a/src/qml/main.qml b/src/qml/main.qml
+index 703f675..8027bee 100644
+--- a/src/qml/main.qml
++++ b/src/qml/main.qml
+@@ -76,25 +76,31 @@ InputPanelWindow {
+ 
+         color: PlasmaKeyboard.BreezeConstants.keyboardBackgroundColor
+ 
+-        // Provide shadow and radius when the keyboard is detached from edges
++        // A floating panel is a card lifted off the bottom edge: rounded on
++        // every corner and outlined, without a shadow (greyscale panels show
++        // a soft shadow as a smudge). A full-width panel stays flush.
++        readonly property real cardRadius: Kirigami.Units.gridUnit * 0.75
+         corners {
+-            // The window isn't floating, so only curve the top
+-            bottomLeftRadius: Kirigami.Units.cornerRadius
+-            bottomRightRadius: Kirigami.Units.cornerRadius
+-            topLeftRadius: isFullScreenWidth ? 0 : Kirigami.Units.cornerRadius
+-            topRightRadius: isFullScreenWidth ? 0 : Kirigami.Units.cornerRadius
++            bottomLeftRadius: isFullScreenWidth ? 0 : cardRadius
++            bottomRightRadius: isFullScreenWidth ? 0 : cardRadius
++            topLeftRadius: isFullScreenWidth ? 0 : cardRadius
++            topRightRadius: isFullScreenWidth ? 0 : cardRadius
+         }
+-        shadow {
+-            size: isFullScreenWidth ? 0 : 16
+-            color: Qt.rgba(0, 0, 0, 0.3)
++        border {
++            width: isFullScreenWidth ? 0 : 1
++            color: Kirigami.ColorUtils.linearInterpolation(panelWrapper.color, Kirigami.Theme.textColor, 0.3)
+         }
++        shadow.size: 0
++
++        // Gap between a floating panel and the bottom screen edge
++        readonly property real bottomGap: isFullScreenWidth ? 0 : Kirigami.Units.gridUnit
+ 
+         // Starting x and y centers the panel on the bottom
+         x: (root.width / 2) - (width / 2)
+-        y: root.height - height
++        y: root.height - height - bottomGap
+ 
+         // Padding for background corners and panel drag area
+-        readonly property real padding: isFullScreenWidth ? 0 : Kirigami.Units.largeSpacing
++        readonly property real padding: isFullScreenWidth ? 0 : Kirigami.Units.smallSpacing * 2
+ 
+         // Never let width & height to be 0, otherwise it can cause problems for setting interactiveRegion
+         width: inputPanel.width > 0 ? (inputPanel.width + padding * 2) : 100
+diff --git a/src/styles/breeze/style.qml b/src/styles/breeze/style.qml
+index 3c31aef..c872bd5 100644
+--- a/src/styles/breeze/style.qml
++++ b/src/styles/breeze/style.qml
+@@ -50,8 +50,11 @@ KeyboardStyle {
+         }
+     }
+ 
+-    // Always have the keyboard panel be 30% of the screen height, or 150px (whichever is larger)
+-    readonly property real targetKeyboardHeight: Math.max(Screen.height * 0.3, 150)
++    // The keyboard panel is 25% of the screen height, but never taller than
++    // the screen width divided by 4.2, and at least 150px. The width cap keeps
++    // portrait tablets from getting a keyboard far taller than in landscape
++    // (25% of a 4:3 portrait screen is a third of its width).
++    readonly property real targetKeyboardHeight: Math.max(Math.min(Screen.height * 0.25, Screen.width / 4.2), 150)
+ 
+     // The value to multiply the height by to get the width
+     readonly property real aspectRatio: {
+@@ -61,8 +64,10 @@ KeyboardStyle {
+             return fillScreenWidth;
+         }
+ 
+-        const targetAspectRatio = 3.0; // Target width = 3 * height
+-        return Math.min(fillScreenWidth, targetAspectRatio);
++        // A floating panel is at most 3.4 times as wide as it is tall, and
++        // always leaves a visible margin at the screen sides.
++        const targetAspectRatio = 3.4;
++        return Math.min(fillScreenWidth * 0.92, targetAspectRatio);
+     }
+ 
+     // Calculate width based on the height so that the keyboard height is always targetKeyboardHeight

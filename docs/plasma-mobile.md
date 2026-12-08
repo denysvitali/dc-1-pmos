@@ -52,11 +52,10 @@ Tap the keyboard icon to switch from the number pad to the full keyboard.
   it with locking disabled at login, after idle time and on resume. This
   matches the current GNOME setup. Enable locking in **Settings → Screen Locking**.
 - `dc1-desktop` ships `/etc/xdg/plasmakeyboardrc` with
-  `panelFillScreenWidth=false`. plasma-keyboard keeps its panel 30% of the
-  screen tall, so a full-width panel gives landscape keys larger than a
-  physical keyboard's. The floating panel is at most three times as wide as
-  it is tall. To change this per user, set it in `~/.config/plasmakeyboardrc`
-  or in the keyboard KCM.
+  `panelFillScreenWidth=false`, which selects the floating keyboard: a card
+  lifted off the bottom edge, at most 3.4 times as wide as it is tall and
+  always narrower than the screen. To get the full-width panel back, set it
+  in `~/.config/plasmakeyboardrc` or in the keyboard KCM.
 
 `dc1-desktop` ships the **Warm Light** quick setting
 (`/usr/share/plasma/quicksettings/it.denv.dc1.quicksetting.warmth`). A tap
@@ -114,9 +113,11 @@ are solid ink when on and a faint well when off, each icon on a round paper
 seal, without shadows, translucency or scrolling labels; it also removes the
 soft shadows under status-bar, navigation and homescreen text, and makes
 Folio's labels and fills follow the colour scheme instead of assuming a dark
-wallpaper. `plasma-keyboard` caps the keyboard height at the screen width / 3.4, so the
-portrait keyboard is about as tall as the landscape one instead of 30% of a
-1600 px screen.
+wallpaper. `plasma-keyboard` makes the keyboard 25% of the screen height, capped at the
+screen width / 4.2 (about 205 logical px instead of 343 in portrait), and
+draws the floating panel as an outlined, rounded card with a gap below it.
+Qt Virtual Keyboard loads the style from the installed `style.qml`, so a live
+test must replace that file, not just `libbreezestyle.so`.
 
 Regenerate the wallpaper sources with `python3 tools/vellum/make-wallpaper.py`;
 the output is deterministic.

@@ -3,8 +3,8 @@
 This repository builds eight modular Vanilla Alpine APKs from seven recipes
 under `aports/`: `linux-dc1` (kernel + `linux-dc1-modules`), `dc1-base`,
 `dc1-audio`, `dc1-desktop` (Plasma Mobile 6.8 on OpenRC + elogind), and patched
-`plasma-nm` (Wi-Fi settings switch fix), `plasma-keyboard` (portrait height
-cap) and `plasma-mobile` (greyscale quick settings). These produce a pure
+`plasma-nm` (Wi-Fi settings switch fix), `plasma-keyboard` (compact floating
+panel) and `plasma-mobile` (greyscale quick settings). These produce a pure
 Alpine edge rootfs (zero postmarketOS / pmbootstrap dependencies) and both
 installer and system `dtbswap` boot images. The
 [build workflow](../.github/workflows/build.yml) is the complete release recipe.
