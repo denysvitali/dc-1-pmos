@@ -86,6 +86,73 @@ fi
 
 mkdir -p /mnt/root
 mount -t ext4 "$dev" /mnt/root || fail "mount of $dev failed"
+
+# ---------------------------------------------------------------------------
+# Optional pre-pivot in-place rootfs migration (preserves /home & lost+found).
+# Triggered ONLY when an operator explicitly staged /.dc1-migrate/new-root and
+# created /.dc1-migrate/ARMED. Because both moves are same-filesystem ext4
+# renames, the swap completes in milliseconds without copying /home.
+if [ -f /mnt/root/.dc1-migrate/ARMED ]; then
+	stage=/mnt/root/.dc1-migrate/new-root
+	if [ -x "$stage/sbin/init" ] && [ -f "$stage/etc/os-release" ]; then
+		backup=/mnt/root/.dc1-old-os
+		if [ -e "$backup" ]; then
+			i=1
+			while [ -e "${backup}.${i}" ]; do i=$((i + 1)); done
+			backup="${backup}.${i}"
+		fi
+		log "executing pre-pivot in-place rootfs swap (backup: $backup)"
+		mkdir -p "$backup" || fail "cannot create migration backup dir $backup"
+		swap_ok=yes
+		for p in /mnt/root/*; do
+			[ -e "$p" ] || [ -L "$p" ] || continue
+			base=${p##*/}
+			case "$base" in
+				home|lost+found) continue ;;
+			esac
+			if ! mv "$p" "$backup/$base"; then
+				log "ERROR: failed moving $base to $backup"
+				swap_ok=no
+				break
+			fi
+		done
+		if [ "$swap_ok" = yes ]; then
+			for p in "$stage"/*; do
+				[ -e "$p" ] || [ -L "$p" ] || continue
+				base=${p##*/}
+				case "$base" in
+					home|lost+found) continue ;;
+				esac
+				if ! mv "$p" "/mnt/root/$base"; then
+					log "ERROR: failed moving staged $base into root"
+					swap_ok=no
+					break
+				fi
+			done
+		fi
+		if [ "$swap_ok" != yes ]; then
+			log "rolling back failed rootfs swap from $backup"
+			for p in "$backup"/*; do
+				[ -e "$p" ] || [ -L "$p" ] || continue
+				base=${p##*/}
+				[ -e "/mnt/root/$base" ] || [ -L "/mnt/root/$base" ] || mv "$p" "/mnt/root/$base" || true
+			done
+			rm -f /mnt/root/.dc1-migrate/ARMED
+			sync
+			fail "in-place rootfs swap aborted and rolled back"
+		fi
+		mkdir -p /mnt/root/proc /mnt/root/sys /mnt/root/dev /mnt/root/run /mnt/root/tmp /mnt/root/home
+		chmod 1777 /mnt/root/tmp
+		rm -f /mnt/root/.dc1-migrate/ARMED
+		echo "completed" > /mnt/root/.dc1-migrate/COMPLETED
+		sync
+		log "in-place rootfs swap complete (old OS preserved in ${backup#/mnt/root})"
+	else
+		log "WARNING: /.dc1-migrate/ARMED set but staged new-root is incomplete; ignoring"
+		rm -f /mnt/root/.dc1-migrate/ARMED
+	fi
+fi
+
 if [ ! -x /mnt/root/sbin/init ]; then
 	umount /mnt/root 2>/dev/null
 	fail "no executable /sbin/init in $dev"

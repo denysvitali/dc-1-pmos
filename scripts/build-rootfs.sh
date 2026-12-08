@@ -166,11 +166,11 @@ EOF
 		"$rootfs_dir/etc/runlevels/default" \
 		"$rootfs_dir/etc/runlevels/shutdown"
 
-	for svc in devfs dmesg hwdrivers udev udev-trigger udev-settle; do
+	for svc in devfs dmesg hwdrivers udev udev-trigger udev-settle cgroups; do
 		[ -f "$rootfs_dir/etc/init.d/$svc" ] &&
 			ln -sf "/etc/init.d/$svc" "$rootfs_dir/etc/runlevels/sysinit/$svc"
 	done
-	for svc in modules sysctl hostname bootmisc syslog \
+	for svc in root localmount loopback modules sysctl hostname bootmisc seedrng syslog \
 		dc1-display-gate dc1-gpu dc1-usb-gadget; do
 		[ -f "$rootfs_dir/etc/init.d/$svc" ] &&
 			ln -sf "/etc/init.d/$svc" "$rootfs_dir/etc/runlevels/boot/$svc"
