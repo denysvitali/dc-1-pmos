@@ -1,7 +1,7 @@
 # Maintainer: Denys Vitali <denys@denv.it>
 pkgname=dc1-desktop
 pkgver=2.0.0
-pkgrel=4
+pkgrel=5
 pkgdesc="Daylight DC-1 Vanilla Alpine Plasma Mobile tablet desktop integration"
 url="https://github.com/denysvitali/dc-1-pmos"
 arch="noarch"
@@ -49,6 +49,7 @@ depends="
 	udisks2
 	upower
 	xdg-desktop-portal-kde
+	xwayland
 "
 install="$pkgname.post-install $pkgname.post-upgrade"
 options="!check"
