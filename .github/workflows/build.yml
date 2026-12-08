@@ -186,7 +186,7 @@ jobs:
               printf '::error title=%s::%s\n' "$1" \
                 "$(sed -e 's/%/%25/g' -e 's/\r/%0D/g' | sed -e ':a;N;$!ba;s/\n/%0A/g')"
             }
-            grep -Ev '^\([0-9]+/[0-9]+\) (Installing|Purging) ' build-rootfs.log \
+            grep -Ev '^\([ 0-9]+/[ 0-9]+\) (Installing|Purging) ' build-rootfs.log \
               | tail -n 80 | annotate "build-rootfs.log tail"
             exit 1
           fi

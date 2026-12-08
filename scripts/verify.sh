@@ -130,8 +130,8 @@ sig="$script_dir/../boot/boot-signature.bin"
 # Kernel build ccache and DTB invariants.
 grep -qF 'CC="ccache clang-20"' "$kernel_dir/APKBUILD" ||
 	fail "kernel build no longer routes the compiler through ccache"
-grep -qF 'HOSTCC="ccache clang-20"' "$kernel_dir/APKBUILD" ||
-	fail "kernel build no longer routes the host compiler through ccache"
+grep -qF 'HOSTCC="clang-20"' "$kernel_dir/APKBUILD" ||
+	fail "kernel build does not pass single-token HOSTCC=clang-20 (required by rustc -Clinker)"
 grep -qF 'HOSTLD=/usr/bin/ld.lld' "$kernel_dir/APKBUILD" ||
 	fail "kernel host linker boundary drift"
 grep -qF 'HOSTCC="gcc"' "$kernel_dir/APKBUILD" ||

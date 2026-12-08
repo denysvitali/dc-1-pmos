@@ -85,7 +85,9 @@ Four standard Alpine recipes under `aports/` produce five runtime APKs (zero
   parity, and `dc1-update` cover all five runtime APKs.
 - Kernel C and host tools use LLVM 20 + Rust/bindgen (for Linux 7.4+ Rust
   Binder): `LLVM=/usr/lib/llvm20/bin/`, `LD=/usr/bin/ld.lld`,
-  `HOSTLD=/usr/bin/ld.lld`, `CC="ccache clang-20"`, `HOSTCC="ccache clang-20"`.
+  `HOSTLD=/usr/bin/ld.lld`, `CC="ccache clang-20"`, `HOSTCC="clang-20"`
+  (single-token `HOSTCC` is required by `rustc -Clinker=$(HOSTCC)` for Rust
+  proc-macros).
   Only `mediatek/mt8781-daylight-jagar.dtb` is built in the `HOSTCC=gcc` pass.
   Keep ccache positive-control verification and `aports/linux-dc1/required.config`
   checking after `olddefconfig` (preserving `CONFIG_HIGH_RES_TIMERS=y`,

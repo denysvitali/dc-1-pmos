@@ -104,7 +104,7 @@ build() {
 		LD=/usr/bin/ld.lld \
 		HOSTLD=/usr/bin/ld.lld \
 		CC="ccache clang-20" \
-		HOSTCC="ccache clang-20" \
+		HOSTCC="clang-20" \
 		KBUILD_BUILD_TIMESTAMP="2026-08-17 08:27:49 UTC" \
 		KBUILD_BUILD_USER="alpine" \
 		KBUILD_BUILD_HOST="builder" \
@@ -145,7 +145,7 @@ package() {
 		LD=/usr/bin/ld.lld \
 		HOSTLD=/usr/bin/ld.lld \
 		CC="ccache clang-20" \
-		HOSTCC="ccache clang-20" \
+		HOSTCC="clang-20" \
 		INSTALL_MOD_PATH="$pkgdir" \
 		INSTALL_MOD_STRIP=1
 	rm -f "$pkgdir"/lib/modules/*/build "$pkgdir"/lib/modules/*/source
