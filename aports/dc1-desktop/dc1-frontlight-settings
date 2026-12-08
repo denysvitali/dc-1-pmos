@@ -1,8 +1,11 @@
 #!/usr/bin/python3
 """Frontlight brightness and warmth control for Daylight DC-1.
 
-Works on any Wayland desktop (Plasma Mobile, Sway, Phosh, GNOME) by reading
-and writing the paired RT4539 backlight sysfs attributes directly.
+Brightness goes through PowerDevil's org.kde.ScreenBrightness when Plasma
+runs (so the shell's own slider stays in sync), else through logind's
+Session.SetBrightness, else a direct sysfs write; the sysfs brightness file is
+root-only. Warmth is written to the paired RT4539 attribute, which udev opens
+to the wheel group.
 """
 
 from pathlib import Path
@@ -11,7 +14,7 @@ import sys
 import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw, Gtk  # noqa: E402
+from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
 
 BACKLIGHT_DIR = Path("/sys/class/backlight/lcd-backlight")
 BRIGHTNESS_FILE = BACKLIGHT_DIR / "brightness"
@@ -37,6 +40,75 @@ def write_int(path: Path, value: int) -> bool:
         return False
 
 
+BACKLIGHT_NAME = BACKLIGHT_DIR.name
+# PowerDevil's SetBrightness flag that suppresses the on-screen indicator.
+SUPPRESS_INDICATOR = 1
+
+
+class Brightness:
+    """Read and set frontlight brightness through the best available path."""
+
+    def __init__(self):
+        self._kde = None
+        self._logind = None
+        self.maximum = max(1, read_int(MAX_BRIGHTNESS_FILE, 255))
+        try:
+            self._kde = self._kde_display()
+        except GLib.Error:
+            self._kde = None
+        if self._kde is not None:
+            self.maximum = max(1, self._kde.get_cached_property("MaxBrightness").unpack())
+            return
+        try:
+            self._logind = Gio.DBusProxy.new_for_bus_sync(
+                Gio.BusType.SYSTEM, Gio.DBusProxyFlags.DO_NOT_LOAD_PROPERTIES, None,
+                "org.freedesktop.login1", "/org/freedesktop/login1/session/auto",
+                "org.freedesktop.login1.Session", None)
+        except GLib.Error:
+            self._logind = None
+
+    @staticmethod
+    def _kde_display():
+        root = Gio.DBusProxy.new_for_bus_sync(
+            Gio.BusType.SESSION, Gio.DBusProxyFlags.DO_NOT_AUTO_START, None,
+            "org.kde.ScreenBrightness", "/org/kde/ScreenBrightness",
+            "org.kde.ScreenBrightness", None)
+        names = root.get_cached_property("DisplaysDBusNames")
+        for name in names.unpack() if names is not None else []:
+            display = Gio.DBusProxy.new_for_bus_sync(
+                Gio.BusType.SESSION, Gio.DBusProxyFlags.DO_NOT_AUTO_START, None,
+                "org.kde.ScreenBrightness", f"/org/kde/ScreenBrightness/{name}",
+                "org.kde.ScreenBrightness.Display", None)
+            internal = display.get_cached_property("IsInternal")
+            if internal is not None and internal.unpack():
+                return display
+        return None
+
+    def get(self) -> int:
+        if self._kde is not None:
+            value = self._kde.get_cached_property("Brightness")
+            if value is not None:
+                return value.unpack()
+        return read_int(BRIGHTNESS_FILE, 0)
+
+    def set(self, value: int) -> None:
+        if self._kde is not None:
+            self._kde.call("SetBrightness",
+                           GLib.Variant("(iu)", (value, SUPPRESS_INDICATOR)),
+                           Gio.DBusCallFlags.NONE, -1, None, None)
+            return
+        if self._logind is not None:
+            try:
+                self._logind.call_sync(
+                    "SetBrightness",
+                    GLib.Variant("(ssu)", ("backlight", BACKLIGHT_NAME, value)),
+                    Gio.DBusCallFlags.NONE, -1, None)
+                return
+            except GLib.Error:
+                pass
+        write_int(BRIGHTNESS_FILE, value)
+
+
 class FrontlightWindow(Adw.ApplicationWindow):
     def __init__(self, app):
         super().__init__(application=app, title="DC-1 Frontlight")
@@ -50,8 +122,9 @@ class FrontlightWindow(Adw.ApplicationWindow):
             description="Adjust total luminance and cool-to-amber warmth mix.",
         )
 
-        max_br = max(1, read_int(MAX_BRIGHTNESS_FILE, 255))
-        cur_br = read_int(BRIGHTNESS_FILE, 0)
+        self.brightness = Brightness()
+        max_br = self.brightness.maximum
+        cur_br = self.brightness.get()
         br_row = Adw.ActionRow(title="Brightness")
         self.br_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, max_br, 1)
         self.br_scale.set_value(cur_br)
@@ -89,7 +162,7 @@ class FrontlightWindow(Adw.ApplicationWindow):
         self.set_content(box)
 
     def _on_brightness(self, scale):
-        write_int(BRIGHTNESS_FILE, int(round(scale.get_value())))
+        self.brightness.set(int(round(scale.get_value())))
 
     def _on_warmth(self, scale):
         pct = int(round(scale.get_value()))

@@ -333,8 +333,11 @@ backlight devices, the extension falls back to its userspace two-channel
 mixer through logind's `Session.SetBrightness`.
 
 Under Plasma Mobile, the **Warm Light** quick setting and the Frontlight &
-Warmth app write only `warmth`, through the same udev permissions. They and
-`dc1-warmth` show percentages scaled onto `max_warmth` (255 on the current
+Warmth app write `warmth` through the same udev permissions. The app's
+brightness slider calls PowerDevil's `org.kde.ScreenBrightness` (falling back
+to logind's `Session.SetBrightness`), because `brightness` stays root-only and
+PowerDevil must see the change. The tile, the app and `dc1-warmth` show
+percentages scaled onto `max_warmth` (255 on the current
 driver): white stays undimmed up to 50%, and 100% is amber only.
 
 The matched settings daemon consumes SensorProxy and retains its native
