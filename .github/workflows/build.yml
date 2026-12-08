@@ -186,10 +186,19 @@ jobs:
               printf '::error title=%s::%s\n' "$1" \
                 "$(sed -e 's/%/%25/g' -e 's/\r/%0D/g' | sed -e ':a;N;$!ba;s/\n/%0A/g')"
             }
-            tail -n 40 build-rootfs.log | annotate "build-rootfs.log tail"
+            grep -Ev '^\([0-9]+/[0-9]+\) (Installing|Purging) ' build-rootfs.log \
+              | tail -n 80 | annotate "build-rootfs.log tail"
             exit 1
           fi
           sudo chown -R "$(id -u):$(id -g)" out
+
+      - name: Upload build-rootfs log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-rootfs-log
+          path: build-rootfs.log
+          if-no-files-found: ignore
 
       - name: Prepare cache ownership for explicit save
         run: |

@@ -80,6 +80,8 @@ prepare() {
 	command -v ld.lld >/dev/null
 	test -x /usr/lib/llvm20/bin/llvm-ar
 	export LIBCLANG_PATH=/usr/lib/llvm20/lib
+	make ARCH="$_carch" LLVM=/usr/lib/llvm20/bin/ \
+		LD=/usr/bin/ld.lld HOSTLD=/usr/bin/ld.lld rustavailable
 	cp "$builddir/arch/arm64/configs/jagar_defconfig" .config
 	make ARCH="$_carch" LLVM=/usr/lib/llvm20/bin/ \
 		LD=/usr/bin/ld.lld HOSTLD=/usr/bin/ld.lld olddefconfig
