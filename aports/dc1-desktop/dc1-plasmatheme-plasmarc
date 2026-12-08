@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MIT
+# Vellum Plasma theme settings. The theme ships no SVGs and no colors file:
+# libplasma falls back to the "default" theme's artwork and paints it with
+# the active colour scheme (Vellum / Vellum Ink).
+
+[Settings]
+FallbackTheme=default
+
+# No background contrast, blur or adaptive transparency: the Panfrost GPU
+# pays for every full-screen pass, and translucency turns into muddy grey
+# on the reflective greyscale panel.
+[ContrastEffect]
+enabled=false
+
+[BlurBehindEffect]
+enabled=false
+
+[AdaptiveTransparency]
+enabled=false

@@ -1,7 +1,7 @@
 # Maintainer: Denys Vitali <denys@denv.it>
 pkgname=dc1-desktop
 pkgver=2.0.0
-pkgrel=10
+pkgrel=11
 pkgdesc="Daylight DC-1 Vanilla Alpine Plasma Mobile tablet desktop integration"
 url="https://github.com/denysvitali/dc-1-pmos"
 arch="noarch"
@@ -11,6 +11,7 @@ depends="
 	bluez
 	bluez-openrc
 	breeze
+	breeze-gtk
 	chromium
 	dbus
 	dbus-openrc
@@ -20,9 +21,12 @@ depends="
 	elogind
 	elogind-openrc
 	font-dejavu
+	font-inter
+	font-jetbrains-mono-vf
 	gtk4.0
 	iio-sensor-proxy
 	iio-sensor-proxy-openrc
+	kde-gtk-config
 	kscreen
 	kwin
 	libadwaita
@@ -79,6 +83,32 @@ source="
 	dc1-frontlight-settings.desktop
 	dc1-warmth-quicksetting.json
 	dc1-warmth-quicksetting.qml
+	dc1-darkmode-quicksetting.json
+	dc1-darkmode-quicksetting.qml
+	dc1-vellum.sh
+	dc1-lnf-metadata.json
+	dc1-lnf-defaults
+	dc1-lnf-layout.js
+	dc1-splash.qml
+	dc1-vellum.colors
+	dc1-vellum-ink.colors
+	dc1-plasmatheme-metadata.json
+	dc1-plasmatheme-plasmarc
+	dc1-kdeglobals
+	dc1-kwinrc
+	dc1-breezerc
+	dc1-fontconfig.conf
+	dc1-gtk3-settings.ini
+	dc1-gtk4-settings.ini
+	dc1-wallpaper-metadata.json
+	dc1-wallpaper-vellum.svg
+	dc1-wallpaper-vellum-dark.svg
+	dc1-wallpaper-vellum-portrait.svg
+	dc1-wallpaper-vellum-portrait-dark.svg
+	dc1-sddm-theme.conf.user
+	dc1-mobileshell-update.js
+	dc1-device-preset.conf
+	dc1-plasmamobilerc
 	dc1-first-boot
 	dc1-first-boot.initd
 "
@@ -130,6 +160,49 @@ package() {
 	local qs="$pkgdir"/usr/share/plasma/quicksettings/it.denv.dc1.quicksetting.warmth
 	install -Dm644 "$srcdir"/dc1-warmth-quicksetting.json "$qs"/metadata.json
 	install -Dm644 "$srcdir"/dc1-warmth-quicksetting.qml "$qs"/contents/ui/main.qml
+	# The stock dark-mode tile hard-codes BreezeLight/BreezeDark.
+	qs="$pkgdir"/usr/share/plasma/quicksettings/it.denv.dc1.quicksetting.darkmode
+	install -Dm644 "$srcdir"/dc1-darkmode-quicksetting.json "$qs"/metadata.json
+	install -Dm644 "$srcdir"/dc1-darkmode-quicksetting.qml "$qs"/contents/ui/main.qml
+
+	# Vellum look. plasma-mobile-envmanager pins LookAndFeelPackage to
+	# org.kde.breeze.mobile, so ship a package with that id in a data dir that
+	# /etc/profile.d/dc1-vellum.sh puts ahead of /usr/share.
+	install -Dm644 "$srcdir"/dc1-vellum.sh "$pkgdir"/etc/profile.d/dc1-vellum.sh
+	local lnf="$pkgdir"/usr/share/dc1/xdg-data/plasma/look-and-feel/org.kde.breeze.mobile
+	install -Dm644 "$srcdir"/dc1-lnf-metadata.json "$lnf"/metadata.json
+	install -Dm644 "$srcdir"/dc1-lnf-defaults "$lnf"/contents/defaults
+	install -Dm644 "$srcdir"/dc1-lnf-layout.js "$lnf"/contents/layouts/layout.js
+	install -Dm644 "$srcdir"/dc1-splash.qml "$lnf"/contents/splash/Splash.qml
+	install -Dm644 "$srcdir"/dc1-vellum.colors "$pkgdir"/usr/share/color-schemes/Vellum.colors
+	install -Dm644 "$srcdir"/dc1-vellum-ink.colors \
+		"$pkgdir"/usr/share/color-schemes/VellumInk.colors
+	local theme="$pkgdir"/usr/share/plasma/desktoptheme/vellum
+	install -Dm644 "$srcdir"/dc1-plasmatheme-metadata.json "$theme"/metadata.json
+	install -Dm644 "$srcdir"/dc1-plasmatheme-plasmarc "$theme"/plasmarc
+	install -Dm644 "$srcdir"/dc1-kdeglobals "$pkgdir"/etc/xdg/kdeglobals
+	install -Dm644 "$srcdir"/dc1-kwinrc "$pkgdir"/etc/xdg/kwinrc
+	install -Dm644 "$srcdir"/dc1-breezerc "$pkgdir"/etc/xdg/breezerc
+	install -Dm644 "$srcdir"/dc1-fontconfig.conf "$pkgdir"/etc/fonts/conf.d/56-dc1-vellum.conf
+	install -Dm644 "$srcdir"/dc1-gtk3-settings.ini "$pkgdir"/etc/gtk-3.0/settings.ini
+	install -Dm644 "$srcdir"/dc1-gtk4-settings.ini "$pkgdir"/etc/gtk-4.0/settings.ini
+	local wp="$pkgdir"/usr/share/wallpapers/Vellum
+	install -Dm644 "$srcdir"/dc1-wallpaper-metadata.json "$wp"/metadata.json
+	install -Dm644 "$srcdir"/dc1-wallpaper-vellum.svg "$wp"/contents/images/1600x1200.svg
+	install -Dm644 "$srcdir"/dc1-wallpaper-vellum-portrait.svg \
+		"$wp"/contents/images/1200x1600.svg
+	install -Dm644 "$srcdir"/dc1-wallpaper-vellum-dark.svg \
+		"$wp"/contents/images_dark/1600x1200.svg
+	install -Dm644 "$srcdir"/dc1-wallpaper-vellum-portrait-dark.svg \
+		"$wp"/contents/images_dark/1200x1600.svg
+	install -Dm644 "$srcdir"/dc1-sddm-theme.conf.user \
+		"$pkgdir"/usr/share/sddm/themes/breeze/theme.conf.user
+	# Runs once per user: Vellum wallpaper and Folio grid; seeds an empty dock.
+	install -Dm644 "$srcdir"/dc1-mobileshell-update.js \
+		"$pkgdir"/usr/share/plasma/shells/org.kde.plasma.mobileshell/contents/updates/dc1-vellum.js
+	install -Dm644 "$srcdir"/dc1-device-preset.conf \
+		"$pkgdir"/usr/share/plasma-mobile-device-presets/daylight,jagar.conf
+	install -Dm644 "$srcdir"/dc1-plasmamobilerc "$pkgdir"/etc/xdg/plasmamobilerc
 
 	install -Dm755 "$srcdir"/dc1-first-boot "$pkgdir"/usr/libexec/dc1-first-boot
 	install -Dm755 "$srcdir"/dc1-first-boot.initd "$pkgdir"/etc/init.d/dc1-first-boot
@@ -138,7 +211,7 @@ package() {
 sha512sums="
 afe5b4ecfb5171a2cb73abd32b3ca6c7296cd8d55d7eb97a9a2df400b760dc8529e7b1823a7f89f7616b810bef5dce688c2b90dc7dc8d50bc7226b068b975873  sddm-dc1.conf
 8b11f51caad16f39d5a5686531a926aa294ebba57392d9f2a36adc5d73cbdbfb054f96b57f65f6aa11ff2fd7aeb82a2257fabcd3c7e5742834915635415db656  sddm.confd-default
-b3017d44ce9e06086adf77aa0914dd6ad9f8f3003c373d25ee05a9ad1d45994c11b1362f8aa43fdac2a4efabd2a01b1c45b05029ed146c29aa7e5c85ad8e9881  kscreenlockerrc
+1c18046f567bfe8c2b764c0bd29e8bb88283cd3bcea00467e1a64d65cfbaa1569a8478d5e3e473f6ec3a3a1ebc85aa6e731ec7ea11db3c01670ee1bc64de2012  kscreenlockerrc
 5f2771b32026701da9922cdcd31843d7b586f400159ab012c1e8fa52a40335b0a4da8e393b37660ec45f9181c8a35a53dc51e1e90732bb873ac3ab7181e76916  powerdevilrc
 49ec08119e32b4ee8f7c1d3df611994866225dfb914b16dde88030d126827c8532a76643460b0b81e16439d18f80c1d5da30898712a63b0cc60ffa28ab5d3250  plasmakeyboardrc
 87adf30f2769916158fe7de02d8e18253b1c25427984f34fcd1efab323d955e4e1aeb1c5965f5391cd81a18c248756b2f98b097d218e28615cff94566d936509  dc1-kwinoutputconfig.json
@@ -153,14 +226,40 @@ a7f4436519446c9daedf2c4b167ee15be9f1707b2740b9537d3cf0a4454a1bb7191a2e14426cc5fe
 34b09c72df6b4ce6add7208917f4908d466ef6f77ced7168da3bf7d93f23ead9fc7778f48c8717dd76e138f063bfcf40977a2407434a8d9f2c706e17d4c993b8  dc1-webgpu.conf
 1119f84d890d3d6b13eddada363c27517611a3512375507257dba994bcec1a6a6f77bda76939e851ce6cd960efdebb9c97ba78bb33fc0ccebe176f120269f0c7  dc1-mimeapps.list
 d8420d62c8033e338da2e73812924c598daa1f078521f71db5fcaf7488ab83873b28a28d7e20b2e2a9b830a4daa3a8466e1d415d8a95584590ca75c2d5efa437  dc1-sway.conf
-f75939a23b820eeb0cc0181eb2e66ad38e88308d0034e46ea98578f0faa45c4392743b3484d7afbb47359814fbf61d349b046b5b08b44f84835e996555edfd40  dc1-gpu-settings
-bd4eb77fda2be0f5423fff7e652442b772b236a9fb65be4a0f327d54f9bb46e0572c0898975ce49355276ef3910597d84ce53e66a8efb2b8b7ca868318fd005f  dc1-gpu-settings.desktop
-62a030be0861cb499b52c09f2f2ce0a8a0aa509b7f58491147056af69f6fe7f10fd12955b6a3c49ed81836119032ad5f304ccdd316144c07ec58798284498e1e  dc1-charging-settings
-4695a2905225f3499d0373b3dde270e8b2f26eb5cd6bf42b4153874a1f922ce2128da5a63f6344365a2886f6c2e73649516eb95b1e777f1166fc68ea902f8ca3  dc1-charging-settings.desktop
-7e012015e668ecf38fcc696f4d5a76d3d7989ea106fe3471ecebb0352c025e249f4f64fc240488e1c052402c9d455fca00814944fd40ea0c8f7227e3281f4e3d  dc1-frontlight-settings
-1c61aefa70c2e1a742637a5f83acd977ffa8b5a284052b696019c9a1f04d4be937c2a6d63d334f4e167aa40259e026b9125089d8fd96986750fa3c929f942bb1  dc1-frontlight-settings.desktop
-028f174956533dc18285c437d3e27ddcad4f0163d9a8c162f97db828fc4f8cc415b0d8937374fbf97b8ec434b67a406d7e3204b0041a11560d5a98eccad36b07  dc1-warmth-quicksetting.json
-7c09da272436e6dd82f3d70f83b7721de8bd9528c8b50a0909a45b7bda839fe6e390fd2ee2e3f5dbf056caa1f552a383c6655a2f9c075c63bdf9efbcfbf6e50f  dc1-warmth-quicksetting.qml
+6c8ec58ddf17a9d4e5016b0023e15adc289155c507fe696a836e15c8b048345d522bc10cd13924d53387143c9158efd396c059575e1890981801ec87492dbeed  dc1-gpu-settings
+4a8bdb6bf5478252ff16ea65f1b8b13d7f25d83cd3ad45098a5fc54fccab688795f9c9add323fce43b6af4aeef40ee3a7e3e39e8a12cdc346a2399c08b0a37bc  dc1-gpu-settings.desktop
+fa36eac0f0979ee46fbfdaf0b06dff341f794bdb82e57a9af46befc70e59c7c0de7d4af32de0676aae42b0ba3731f0e6def41e43273fb5660782ee979b0771b3  dc1-charging-settings
+4e45e7e2ff83cf9d8e21fdf67078c2d3058f92c4439dc7bccaac2a34d5f2c195f0d8da181377d0158d24202e61346ee6d3550ee6c467f64e7a852b8b6cda0de3  dc1-charging-settings.desktop
+889d1bf886481a49e666c6fc380f539689ee425003891c394dc588f8b03fbc8c2b7424ac45e21c393c6b387c3cd8e85f698d8d79fbffde31e5bcbf09a0d6153c  dc1-frontlight-settings
+0ec4a9130ac84e9e617a3b072967ba63878d6d4987c41a57744964a0bd4671647e1494b4c547c3854a47b91d607b204814d79391ebf5b150572e9ffa9f5ba51c  dc1-frontlight-settings.desktop
+288b5143f93c99d0db8f732f8f8d4b0d21848e8ba24e602834fe4cb5c4b072ce96662a7ef0535682fd24f9048539edb07a52d87fc8461e42f325affb5f3117f0  dc1-warmth-quicksetting.json
+71a334411ab688ee660ce89db5535956b6f31db5459e97a588a82d86f58eae7a2b5919e0e4ed90b5034272e09392df09f24b081980390ce2057da2e97f746375  dc1-warmth-quicksetting.qml
+67001af859c43e5c994685f99c1f6e490d963281832047f9cc9d1be28a28d5b84acb8d0857b2309e1bc8175b1c14e97c096377d789c9f3c6bffff1f3ddeab7d2  dc1-darkmode-quicksetting.json
+a825d68e127a2cfdc96665589b6188d1b7587ec4e15e6b9e6fcfd5026b1ab1d49e1e787584e2d0a0b5c006f2ab218453843092ad151a34f0a6beffed56accdbd  dc1-darkmode-quicksetting.qml
+14f3cae712b3e78866d71fe6338789d7d3c1699dfe292bd0c2058adfda1bc29570b7ea8b62db2406cdeb66538254981073b59db171411babb9fff74d346739fc  dc1-vellum.sh
+fc926a4966f4a3338cf649401e5c77d1058de14324509d634ed5ea7357d002afba8e185a10227261da7c0b667fe5e43a9d2fdc849bd74101669425138115fc18  dc1-lnf-metadata.json
+61d264843e7b58317258ab0bcc7f4231fdb7c75cdf206f4e9484b9f01e92f638db10d29e19e7f9516513cbf56a4ffa831745602b0e50155fdf727fd2c13429f1  dc1-lnf-defaults
+803eace18b65581b04c0fea191d8a7b5fddafd1559b81176bd84f932057dfa9c296f7b32bb96f3c5a3871b69c9f06f24f5838fdac54be5739c8e46b6076718ad  dc1-lnf-layout.js
+406789b91fe7f6b093b865cc10f6affcb5ecc153f39a84d409c8d4597f1e1b2c027f3c92fd7f78069a52d20197299b66c0cbc7cefcaf3007637b7dae075f2a79  dc1-splash.qml
+71f514055aad285dadaea5408a7718fcd18167431959e152f182c8601eb47d81a530fd91a5ddd21c5302854afd07e4cb6cc0f603044514d429c470644dee3d0d  dc1-vellum.colors
+46f60ee28fd2717cd6d6f1f30187b81f823f5999ac5ba6fb99315a1e623a90a310311837e0ae6c34ae9d954347e7a8d6c821646d17e3b0d4ee7d20d923248b26  dc1-vellum-ink.colors
+abb1d40b653e0b9fb74a4cb75ff72ceddc0246aab67bdef7b8e791583d471e137c6dc5c254e0b7ea621c7166ed9c0f1811a62a75c89d59cd4eeabe7193ce1a31  dc1-plasmatheme-metadata.json
+480ff530b70acc3197a0c38d3398116e6537d6c9fd0feb20e3b4b920b2799a45ae444587a9f06ccffebcf2e92f512c9b0b3e22d39cb5ae21cfd1d5ed480c3fd0  dc1-plasmatheme-plasmarc
+da82556b51d6c52dc9d8ea6addf1d987d353f00b6c0a6e8a41abbcdc2087f073421f39c66b34add0755605471d77da6763757a710a709f5067c4aabf98578b8e  dc1-kdeglobals
+72278262c78d64844efe1b726f154d86c79c5b3d4f48be7e6c8d7a7c168a7054f063e658e92b7a235d3e6d1c6cb11795b5594fae5b1a1c985a490ab1e49100dc  dc1-kwinrc
+8fd9da907e697526d7308960631f8dce79e899b96c284fcf41c5c7b7edba22a71ee6ceed083098a5971440b2832ce7967cf7bc4f08a1b9befe4b3acaef8a7dcd  dc1-breezerc
+8d73aa4e6265b45b45129be7a0ca0f4600dd90f683efd2c93937c8d5262fd0f8461b001e95b44f63ee324a7f2a86b636a5c97da4e72e7386bff92199f402cce6  dc1-fontconfig.conf
+068680ee0a10956024b1fdc9f8b2051395aada3a58c915d8f9cbaae148a511ee340586de83d93acf726e68586f48a954bd33623f69f6df5a0ee8d5a52b9d8dbf  dc1-gtk3-settings.ini
+a94afed6a4b8887669a5ba246d0a7ed5fdba85e38df019f4b50beefb4aef5f278e8adf3697c511a6f5da96755b72c6a3e148ce817f2c2490dacb33c7c4ba16fb  dc1-gtk4-settings.ini
+7735c01885e90cdfead32c3be751a0bcbdec25aa64e763b7e927feb8a7666e15b3c3e63c9543af0bc586ef81b98a00a59bf81a24a3546c0c84fed73209ba7f91  dc1-wallpaper-metadata.json
+412a7a7a553f720bbe80b1275850418d2ac32762a28701650fe09be5f8f2dff9f662b0437b44e9722e8bce4c22cd0d0d2eb8c149cf36852e7341dcd141cb3ff2  dc1-wallpaper-vellum.svg
+9cbb90e4da607745a51ec25852412b9d488383c4fcdff5b4cd3dbd54ba0703d758cb2bb41f8f21e96bb49a889a47b0e254dcca42a9d949f02f616faeb66ffa99  dc1-wallpaper-vellum-dark.svg
+3419402446c06e672671bcd2a673da84dbf4c031e81ba9dc5308f167aa2130b249f91ba5c8d28cab79c6d46bc1c80eaf3998348cd610684d97be2f95e7bfd19c  dc1-wallpaper-vellum-portrait.svg
+d5fb248448a1d1617ed1a86cfb5b11cd808a1709032983a691eb211163eca30347e75975ff893c27f286d26b3b3987333a22a58f207a805ffb2d94e857fd4111  dc1-wallpaper-vellum-portrait-dark.svg
+588a48cc463d14065ef7b70447d4959c22d41115ef6c8e76eb426d82118764167148ec0f89974cc650cf25d9e9c14ca8185566c4523f7e05d5563924f2693cef  dc1-sddm-theme.conf.user
+27f0939992b685ba956d461aa5d6e3df62c924dc9b8a0e8b080a694f7bbd8bbd8e17fd454c2a2b09e129d83ef9ec5f5c7311cd55509d5713902fee58463c06d8  dc1-mobileshell-update.js
+b8c6f2912a7eff75ebead5da5f2f763c6e3c1026e0f2e8f858052586e2c0b9a5f2abbefd9de1d72f58b4caf116101082efc19166e05d8d2e075abcc2f676caff  dc1-device-preset.conf
+7f9cf3e0773e97bd244b7d7ba5f9e12b30cf26f6565fc8060d8bce70efbdddc7faa29c1dba54d1b85d4a1f4fc1406debabb6232516eaae510decab7e9058ca5f  dc1-plasmamobilerc
 a9b934e5c248d29cf21d0b8d22dbd9fa1726d5b56b786fd1b6ec4b50f46c884926a16058a4d6223b998030fbe0a5be05522b83629b779e1c17a63b59f748960c  dc1-first-boot
 ab314e0a5beeb8ebe9db8019fca05f9bfdf62e5896e340acc80b0b27d39e8d55ec1a65d1b0c358551b2e6e7d86f3608b37d4179ee5ed221336f2079e46f1bd75  dc1-first-boot.initd
 "

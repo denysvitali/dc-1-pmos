@@ -109,57 +109,115 @@ class Brightness:
         write_int(BRIGHTNESS_FILE, value)
 
 
+# Vellum: one ink accent on a greyscale panel; follows the system light/dark.
+VELLUM_CSS = """
+@define-color accent_bg_color #181715;
+@define-color accent_fg_color #faf9f6;
+@define-color accent_color #181715;
+:root { --accent-bg-color: #181715; --accent-fg-color: #faf9f6; --accent-color: #181715; }
+@media (prefers-color-scheme: dark) {
+  @define-color accent_bg_color #eceae5;
+  @define-color accent_fg_color #100f0e;
+  @define-color accent_color #eceae5;
+  :root { --accent-bg-color: #eceae5; --accent-fg-color: #100f0e; --accent-color: #eceae5; }
+}
+.numeric { font-feature-settings: "tnum"; }
+.dc1-value { font-weight: 600; }
+"""
+
+
+def install_style(display):
+    provider = Gtk.CssProvider()
+    provider.load_from_string(VELLUM_CSS)
+    # An app provider's @media defaults to light; follow libadwaita instead.
+    style = Adw.StyleManager.get_for_display(display)
+
+    def sync(*_args):
+        provider.props.prefers_color_scheme = (
+            Gtk.InterfaceColorScheme.DARK if style.get_dark()
+            else Gtk.InterfaceColorScheme.LIGHT)
+
+    style.connect("notify::dark", sync)
+    sync()
+    Gtk.StyleContext.add_provider_for_display(
+        display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+
+class SliderRow(Adw.PreferencesRow):
+    """Title and value on one line, then a full-width slider underneath."""
+
+    def __init__(self, title, subtitle, upper, value, fmt):
+        super().__init__(title=title, activatable=False, focusable=False)
+        self._fmt = fmt
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6,
+                      margin_top=12, margin_bottom=8, margin_start=12, margin_end=12)
+        head = Gtk.Box(spacing=12)
+        titles = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True)
+        titles.append(Gtk.Label(label=title, xalign=0))
+        self.subtitle = Gtk.Label(label=subtitle, xalign=0, wrap=True)
+        self.subtitle.add_css_class("caption")
+        self.subtitle.add_css_class("dimmed")
+        titles.append(self.subtitle)
+        head.append(titles)
+        self.value = Gtk.Label(xalign=1, valign=Gtk.Align.CENTER)
+        self.value.add_css_class("numeric")
+        self.value.add_css_class("dc1-value")
+        head.append(self.value)
+        box.append(head)
+        self.scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, upper, 1)
+        self.scale.set_draw_value(False)
+        self.scale.set_digits(0)
+        self.scale.set_hexpand(True)
+        self.scale.set_value(value)
+        self.scale.update_property([Gtk.AccessibleProperty.LABEL], [title])
+        box.append(self.scale)
+        self.set_child(box)
+        self._show(self.scale)
+        self.scale.connect("value-changed", self._show)
+
+    def _show(self, scale):
+        self.value.set_label(self._fmt(int(round(scale.get_value()))))
+
+
 class FrontlightWindow(Adw.ApplicationWindow):
     def __init__(self, app):
-        super().__init__(application=app, title="DC-1 Frontlight")
-        self.set_default_size(420, 260)
+        super().__init__(application=app, title="Frontlight & Warmth")
+        self.set_default_size(560, 420)
+        install_style(self.get_display())
 
-        header = Adw.HeaderBar()
         page = Adw.PreferencesPage()
-
         group = Adw.PreferencesGroup(
-            title="Frontlight",
-            description="Adjust total luminance and cool-to-amber warmth mix.",
+            description="Total luminance, and the mix between the cool white "
+            "and amber LED strings.",
         )
 
         self.brightness = Brightness()
         max_br = self.brightness.maximum
         cur_br = self.brightness.get()
-        br_row = Adw.ActionRow(title="Brightness")
-        self.br_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, max_br, 1)
-        self.br_scale.set_value(cur_br)
-        self.br_scale.set_hexpand(True)
-        self.br_scale.set_size_request(200, -1)
-        self.br_scale.set_draw_value(True)
-        self.br_scale.set_digits(0)
+        br_row = SliderRow("Brightness", "Total frontlight luminance", max_br, cur_br,
+                           lambda v: f"{round(v * 100 / max_br)}%")
+        self.br_scale = br_row.scale
         self.br_scale.connect("value-changed", self._on_brightness)
-        br_row.add_suffix(self.br_scale)
         group.add(br_row)
 
         # The kernel's warmth range is 0..max_warmth; the slider shows percent.
         self.max_warmth = max(1, read_int(MAX_WARMTH_FILE, 100))
         cur_warmth = round(read_int(WARMTH_FILE, 0) * 100 / self.max_warmth)
-        warmth_row = Adw.ActionRow(
-            title="Warmth",
-            subtitle="0% = cool white, 100% = amber only",
-        )
-        self.warmth_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1)
-        self.warmth_scale.set_value(cur_warmth)
-        self.warmth_scale.set_hexpand(True)
-        self.warmth_scale.set_size_request(200, -1)
-        self.warmth_scale.set_draw_value(True)
-        self.warmth_scale.set_digits(0)
+        warmth_row = SliderRow("Warmth", "0% cool white – 100% amber only", 100,
+                               cur_warmth, lambda v: f"{v}%")
+        self.warmth_scale = warmth_row.scale
+        if not WARMTH_FILE.exists():
+            warmth_row.subtitle.set_label("Unavailable: the paired amber driver is missing")
         self.warmth_scale.set_sensitive(WARMTH_FILE.exists())
         self.warmth_scale.connect("value-changed", self._on_warmth)
-        warmth_row.add_suffix(self.warmth_scale)
         group.add(warmth_row)
 
         page.add(group)
 
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        box.append(header)
-        box.append(page)
-        self.set_content(box)
+        view = Adw.ToolbarView()
+        view.add_top_bar(Adw.HeaderBar())
+        view.set_content(page)
+        self.set_content(view)
 
     def _on_brightness(self, scale):
         self.brightness.set(int(round(scale.get_value())))

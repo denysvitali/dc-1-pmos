@@ -1,0 +1,12 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "DC-1 Alpine"
+            }
+        ],
+        "Id": "Vellum",
+        "License": "MIT",
+        "Name": "Vellum"
+    }
+}

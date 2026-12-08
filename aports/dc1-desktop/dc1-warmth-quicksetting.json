@@ -7,7 +7,7 @@
             }
         ],
         "Description": "Daylight DC-1 amber frontlight quick setting for Plasma Mobile",
-        "Icon": "brightness-high",
+        "Icon": "temperature-warm",
         "Id": "it.denv.dc1.quicksetting.warmth",
         "License": "MIT",
         "Name": "Warm Light",

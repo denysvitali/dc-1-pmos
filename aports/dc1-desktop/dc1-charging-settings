@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""GNOME panel for DC-1 charging telemetry and owner policy controls.
+"""Settings panel for DC-1 charging telemetry and owner policy controls.
 
 The TCPM power_supply reports the negotiated contract, not instantaneous
 wall draw.  Keep those values visibly separate from the fuel gauge's real
@@ -242,30 +242,82 @@ def read_status():
     }
 
 
-class ChargingSettingsWindow(Adw.PreferencesWindow):
-    def __init__(self):
-        super().__init__(title="Charging")
-        self.set_search_enabled(False)
-        self.set_default_size(460, 720)
+# Vellum: one ink accent on a greyscale panel; follows the system light/dark.
+VELLUM_CSS = """
+@define-color accent_bg_color #181715;
+@define-color accent_fg_color #faf9f6;
+@define-color accent_color #181715;
+:root { --accent-bg-color: #181715; --accent-fg-color: #faf9f6; --accent-color: #181715; }
+@media (prefers-color-scheme: dark) {
+  @define-color accent_bg_color #eceae5;
+  @define-color accent_fg_color #100f0e;
+  @define-color accent_color #eceae5;
+  :root { --accent-bg-color: #eceae5; --accent-fg-color: #100f0e; --accent-color: #eceae5; }
+}
+.numeric { font-feature-settings: "tnum"; }
+.dc1-value { font-weight: 600; }
+"""
+
+
+def install_style(display):
+    provider = Gtk.CssProvider()
+    provider.load_from_string(VELLUM_CSS)
+    # An app provider's @media defaults to light; follow libadwaita instead.
+    style = Adw.StyleManager.get_for_display(display)
+
+    def sync(*_args):
+        provider.props.prefers_color_scheme = (
+            Gtk.InterfaceColorScheme.DARK if style.get_dark()
+            else Gtk.InterfaceColorScheme.LIGHT)
+
+    style.connect("notify::dark", sync)
+    sync()
+    Gtk.StyleContext.add_provider_for_display(
+        display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+
+def value_row(title):
+    """A read-out row: small title, prominent tabular value in the subtitle."""
+    row = Adw.ActionRow(title=title, subtitle_selectable=True)
+    row.add_css_class("property")
+    row.add_css_class("numeric")
+    return row
+
+
+def error_row():
+    row = Adw.ActionRow(title="", title_lines=0)
+    row.add_prefix(Gtk.Image.new_from_icon_name("dialog-warning-symbolic"))
+    row.set_visible(False)
+    return row
+
+
+class ChargingSettingsWindow(Adw.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title="Charging Profile")
+        self.set_default_size(600, 720)
+        install_style(self.get_display())
         self._building = True
         self._busy = False
         self._control_ticks = 0
 
-        page = Adw.PreferencesPage(title="Charging", icon_name="battery-symbolic")
-        self.add(page)
+        page = Adw.PreferencesPage()
+        view = Adw.ToolbarView()
+        view.add_top_bar(Adw.HeaderBar())
+        view.set_content(page)
+        self.set_content(view)
 
         now = Adw.PreferencesGroup(
-            title="Now",
+            title="Status",
             description="The negotiated profile is available capacity. Actual wall "
             "draw varies with the battery and system load.",
         )
         page.add(now)
-        self._connection = Adw.ActionRow(title="Connection")
-        self._contract = Adw.ActionRow(title="Negotiated profile")
-        self._battery = Adw.ActionRow(title="Battery")
-        self._rate = Adw.ActionRow(title="Into the battery")
+        self._connection = value_row("Connection")
+        self._contract = value_row("Negotiated profile")
+        self._battery = value_row("Battery")
+        self._rate = value_row("Into the battery")
         self._rate_reason = Adw.ActionRow(title="Charge rate")
-        self._pack_temperature = Adw.ActionRow(title="Pack temperature")
+        self._pack_temperature = value_row("Pack temperature")
         for row in (self._connection, self._contract, self._battery, self._rate,
                     self._rate_reason, self._pack_temperature):
             now.add(row)
@@ -278,9 +330,9 @@ class ChargingSettingsWindow(Adw.PreferencesWindow):
         )
         page.add(policy)
         self._selection = Adw.ActionRow(title="Selection")
-        self._source = Adw.ActionRow(title="Charger offers")
-        self._target = Adw.ActionRow(title="Pack-current target")
-        self._input = Adw.ActionRow(title="Input regulation")
+        self._source = value_row("Charger offers")
+        self._target = value_row("Pack-current target")
+        self._input = value_row("Input regulation")
         for row in (self._selection, self._source, self._target, self._input):
             policy.add(row)
 
@@ -327,8 +379,7 @@ class ChargingSettingsWindow(Adw.PreferencesWindow):
 
         errors = Adw.PreferencesGroup()
         page.add(errors)
-        self._error = Adw.ActionRow(title="")
-        self._error.set_visible(False)
+        self._error = error_row()
         errors.add(self._error)
 
         safety = Adw.PreferencesGroup(
@@ -477,8 +528,7 @@ class ChargingSettings(Adw.Application):
     def _on_activate(self, _app):
         window = self.get_active_window()
         if window is None:
-            window = ChargingSettingsWindow()
-            window.set_application(self)
+            window = ChargingSettingsWindow(self)
         window.present()
 
 

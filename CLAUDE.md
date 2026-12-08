@@ -73,7 +73,7 @@ Five standard Alpine recipes under `aports/` produce six runtime APKs (zero
 | `linux-dc1` | Kernel (`linux-dc1`) and modules (`linux-dc1-modules`) APKs |
 | `dc1-base` | Core hardware bring-up, A/B boot sync, OpenRC init scripts, udev/hwdb, `dc1-migrate`, signing key & repo config |
 | `dc1-audio` | ALSA UCM2 profile, WirePlumber fragment, and speaker mixer bring-up |
-| `dc1-desktop` | Plasma Mobile 6.8 on OpenRC + elogind, SDDM Wayland autologin, frontlight/GPU/charging settings apps |
+| `dc1-desktop` | Plasma Mobile 6.8 on OpenRC + elogind, SDDM Wayland autologin, the Vellum greyscale look, frontlight/GPU/charging settings apps |
 | `plasma-nm` | Alpine's `plasma-nm` plus one patch: the mobile Wi-Fi KCM switch toggles the radio only on a user tap (otherwise it toggles forever). `pkgrel` >= 100 so it beats Alpine; rebase when Alpine bumps `pkgver`, drop once upstream ships the fix |
 
 - Bump a recipe's `pkgrel` whenever its recipe or effective inputs change.
@@ -101,6 +101,14 @@ Five standard Alpine recipes under `aports/` produce six runtime APKs (zero
   Plasma Mobile 6.8 with autologin to the build-time `dc1` account; provisioning
   renames that account and updates `/etc/sddm.conf.d/10-dc1.conf`. Keep
   `/etc/tcb` mode `0711` so non-root `unix_chkpwd` works for screen lockers.
+- The Vellum look (see [Plasma Mobile](docs/plasma-mobile.md#vellum-look))
+  is designed for a greyscale panel: hierarchy by luminance, never hue; no
+  blur or translucency. `plasma-mobile-envmanager` pins
+  `LookAndFeelPackage=org.kde.breeze.mobile`, so `dc1-desktop` shadows that
+  id under `/usr/share/dc1/xdg-data` (prepended by `/etc/profile.d/dc1-vellum.sh`).
+  Bump `_dc1_look_rev` there when the look-and-feel defaults change. Never
+  ship keys the envmanager locks (`kwinrc` blur/convergence/task-switcher/
+  screen-edge plugins, `[Windows]`, `[Input]`, `[Wayland]`, decorations).
 - Use `dc1-migrate` (`scripts/dc1-migrate.sh`) for upgrading between releases
   or backing up/restoring user data across a clean reflash.
 

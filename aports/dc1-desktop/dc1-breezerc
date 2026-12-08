@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: MIT
+# Breeze widget style defaults for the DC-1 "Vellum" look: opaque surfaces,
+# small tight shadows and explicit focus indicators. Owner preferences in
+# ~/.config/breezerc override this file.
+
+[Common]
+# Small, light shadows: soft halos band and smear on the reflective panel.
+ShadowSize=ShadowSmall
+ShadowStrength=160
+ShadowColor=0,0,0
+
+[Style]
+# Fully opaque menus (no translucency to composite).
+MenuOpacity=100
+# Draw keyboard focus rectangles in item views and a strong menu-item focus.
+ViewDrawFocusIndicator=true
+MenuItemDrawStrongFocus=true
+# Hairline frames separate side panels and dock widgets instead of shading.
+SidePanelDrawFrame=true
+DockWidgetDrawFrame=true
+ToolBarDrawItemSeparator=true
+# No cross-fade when stacked widgets change page.
+StackedWidgetTransitionsEnabled=false

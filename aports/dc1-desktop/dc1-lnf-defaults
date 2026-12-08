@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: MIT
+# Defaults of the dc1-desktop org.kde.breeze.mobile look-and-feel package.
+# startplasma copies these into ~/.config/kdedefaults; the user's own
+# ~/.config files still win. Fonts, motion and effects live in /etc/xdg
+# (kdeglobals, kwinrc, breezerc) because this file does not carry them.
+
+[kdeglobals][KDE]
+widgetStyle=Breeze
+
+[kdeglobals][General]
+ColorScheme=Vellum
+Name=Vellum
+
+[kdeglobals][Icons]
+Theme=breeze
+
+[plasmarc][Theme]
+name=vellum
+
+[Wallpaper]
+Image=Vellum
+
+[kcminputrc][Mouse]
+cursorTheme=breeze_cursors
+
+[kwinrc][org.kde.kdecoration2]
+library=org.kde.breeze
+
+[ksplashrc][KSplash]
+Theme=org.kde.breeze.mobile

@@ -191,7 +191,8 @@ for helper in \
 	"$desktop_dir/dc1-desktop.post-upgrade" \
 	"$desktop_dir/sddm.confd-default" \
 	"$desktop_dir/dc1-kwin-wayland-only" \
-	"$desktop_dir/dc1-wayland-only.sh"; do
+	"$desktop_dir/dc1-wayland-only.sh" \
+	"$desktop_dir/dc1-vellum.sh"; do
 	sh -n "$helper"
 done
 

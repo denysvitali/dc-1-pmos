@@ -1,0 +1,16 @@
+{
+    "KPackageStructure": "KPackage/GenericQML",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "DC-1 Alpine"
+            }
+        ],
+        "Description": "Switch between the Vellum and Vellum Ink colour schemes",
+        "Icon": "lighttable",
+        "Id": "it.denv.dc1.quicksetting.darkmode",
+        "License": "MIT",
+        "Name": "Dark Mode",
+        "Website": "https://github.com/denysvitali/dc-1-pmos"
+    }
+}

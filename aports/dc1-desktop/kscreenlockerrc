@@ -4,3 +4,11 @@
 Autolock=true
 LockOnResume=true
 Timeout=5
+
+# Lock screen (greeter) wallpaper: the "Vellum" contour map. The Plasma
+# Mobile lock screen draws the greeter's wallpaper item behind its keypad.
+[Greeter]
+WallpaperPlugin=org.kde.image
+
+[Greeter][Wallpaper][org.kde.image][General]
+Image=file:///usr/share/wallpapers/Vellum/

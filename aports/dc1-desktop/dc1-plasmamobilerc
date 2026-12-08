@@ -1,0 +1,11 @@
+# Default Plasma Mobile shell settings for Daylight DC-1.
+# Owner preferences in ~/.config/plasmamobilerc override this file; users
+# who already have a [QuickSettings] list keep it.
+
+[General]
+showBatteryPercentage=true
+dateInStatusBar=true
+
+[QuickSettings]
+enabledQuickSettings=org.kde.plasma.quicksetting.wifi,org.kde.plasma.quicksetting.bluetooth,it.denv.dc1.quicksetting.warmth,org.kde.plasma.quicksetting.screenrotation,org.kde.plasma.quicksetting.donotdisturb,org.kde.plasma.quicksetting.caffeine,it.denv.dc1.quicksetting.darkmode,org.kde.plasma.quicksetting.keyboardtoggle,org.kde.plasma.quicksetting.audio,org.kde.plasma.quicksetting.battery,org.kde.plasma.quicksetting.airplanemode,org.kde.plasma.quicksetting.screenshot,org.kde.plasma.quicksetting.settingsapp,org.kde.plasma.quicksetting.docked,org.kde.plasma.quicksetting.powermenu
+disabledQuickSettings=org.kde.plasma.quicksetting.mobiledata,org.kde.plasma.quicksetting.flashlight,org.kde.plasma.quicksetting.hotspot,org.kde.plasma.quicksetting.record,org.kde.plasma.quicksetting.nightcolor,org.kde.plasma.quicksetting.kscreenosd,org.kde.plasma.quicksetting.autohidepanels,org.kde.plasma.quicksetting.darkmode

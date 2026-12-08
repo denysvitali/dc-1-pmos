@@ -1,8 +1,11 @@
 [Desktop Entry]
 Type=Application
 Name=Frontlight & Warmth
+GenericName=Frontlight Settings
 Comment=Adjust DC-1 frontlight brightness and cool/amber warmth
 Exec=/usr/bin/dc1-frontlight-settings
-Icon=display-brightness-symbolic
-Categories=Settings;HardwareSettings;
+Icon=video-display-brightness
 Terminal=false
+StartupNotify=true
+Categories=Settings;HardwareSettings;
+Keywords=Frontlight;Backlight;Brightness;Warmth;Amber;Warm;Light;Screen;Display;

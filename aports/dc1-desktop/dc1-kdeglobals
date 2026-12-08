@@ -1,0 +1,35 @@
+# DC-1 "Vellum" system defaults, installed as /etc/xdg/kdeglobals.
+#
+# Colours, icons, widget style and cursor come from the shadow
+# org.kde.breeze.mobile look-and-feel package (its defaults are copied into
+# ~/.config/kdedefaults). That package does not set fonts or motion, so
+# those keys live here. Do not add colour groups, ColorScheme or
+# LookAndFeelPackage: the LNF and plasma-mobile-envmanager own them.
+#
+# Font values use Qt 6 QFont::toString(): family, point size, pixel size
+# (-1), style hint (5 = AnyStyle), weight (OpenType 400 regular, 600
+# semibold), italic, underline, strike-out, fixed pitch, raw mode,
+# capitalization, letter-spacing type, letter spacing, word spacing,
+# stretch, style strategy (1 = PreferDefault).
+
+[General]
+# Inter for UI text; JetBrains Mono for fixed-width text.
+font=Inter,10.5,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+menuFont=Inter,10.5,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+toolBarFont=Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+smallestReadableFont=Inter,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+fixed=JetBrains Mono,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+# Greyscale panel: greyscale antialiasing, slight hinting, no subpixel
+# order (matches /etc/fonts/conf.d/56-dc1-vellum.conf).
+XftAntialias=true
+XftHintStyle=hintslight
+XftSubPixel=none
+
+[WM]
+# Window titles in semibold Inter.
+activeFont=Inter,10.5,-1,5,600,0,0,0,0,0,0,0,0,0,0,1
+
+[KDE]
+# Halve animation durations: the 60 Hz panel and Panfrost GPU make long
+# animations look sluggish rather than smooth.
+AnimationDurationFactor=0.5

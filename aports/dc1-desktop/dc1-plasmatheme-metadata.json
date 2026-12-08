@@ -1,0 +1,19 @@
+{
+    "KPackageStructure": "Plasma/Theme",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "dc-1-pmos contributors"
+            }
+        ],
+        "Category": "",
+        "Description": "Vellum: opaque paper-and-ink Plasma theme for the Daylight DC-1 greyscale display. Uses the default theme's artwork, coloured by the active colour scheme, without blur, contrast or adaptive transparency.",
+        "EnabledByDefault": true,
+        "Id": "vellum",
+        "License": "MIT",
+        "Name": "Vellum",
+        "Version": "1.0",
+        "Website": "https://github.com/denysvitali/dc-1-pmos"
+    },
+    "X-Plasma-API": "5.0"
+}

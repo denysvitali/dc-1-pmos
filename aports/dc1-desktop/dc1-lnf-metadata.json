@@ -1,0 +1,17 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "DC-1 Alpine"
+            }
+        ],
+        "Description": "Plasma Mobile for Daylight DC-1: the Vellum paper-and-ink look",
+        "Id": "org.kde.breeze.mobile",
+        "License": "MIT",
+        "Name": "Vellum (Plasma Mobile)",
+        "Website": "https://github.com/denysvitali/dc-1-pmos"
+    },
+    "Keywords": "Phone;Mobile;Desktop;Workspace;Appearance;Look and Feel;",
+    "X-Plasma-APIVersion": "2"
+}

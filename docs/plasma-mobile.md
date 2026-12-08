@@ -63,15 +63,53 @@ Tap the keyboard icon to switch from the number pad to the full keyboard.
 runs `dc1-warmth toggle`, switching between 0 and the last nonzero warmth
 (50% by default, remembered in `~/.local/state/dc1/warmth`); a long press
 opens the Frontlight & Warmth slider app. Plasma Mobile appends newly
-installed tiles to an existing `enabledQuickSettings` list. The tile reads the
-warmth when the shell starts and after each tap, so its status can lag a
-change made in the slider app until the next tap.
+installed tiles to an existing `enabledQuickSettings` list. The tile rereads
+the warmth whenever the action drawer opens.
 
 The GNOME-only pieces — `dc1-safe-area`, the `dc1-warmth@denv.it`
 extension, the Mutter `kms-modifiers` setting and the gschema overrides —
-do not apply under KWin. Bezel insets, the GPU/charging settings panels
-(GTK apps; they still launch) and the OSK-on-greeter override have no Plasma
-counterpart yet.
+do not apply under KWin. Bezel insets and the OSK-on-greeter override have
+no Plasma counterpart yet. The frontlight, GPU and charging settings apps are
+libadwaita apps listed in the Plasma app drawer.
+
+## Vellum look
+
+`dc1-desktop` styles Plasma Mobile for the greyscale reflective panel: hue
+is invisible on it, Breeze's blue accent collapses to the same mid-grey as
+inactive text, and translucent layers turn to mud. Vellum ("paper and ink")
+builds hierarchy from luminance steps instead: opaque paper surfaces, ink
+(near-black) selection and focus, Inter for UI text and JetBrains Mono for
+code, greyscale font antialiasing, half-length animations and a contour-line
+wallpaper.
+
+| Piece | Installed as |
+| --- | --- |
+| Colour schemes Vellum (light) and Vellum Ink (dark) | `/usr/share/color-schemes/Vellum{,Ink}.colors` |
+| Plasma theme `vellum`: Breeze SVGs (fallback to `default`), following the colour scheme; blur, contrast and adaptive transparency off | `/usr/share/plasma/desktoptheme/vellum/` |
+| Look-and-feel defaults: colour scheme, Plasma theme, icons, cursor, splash | `/usr/share/dc1/xdg-data/plasma/look-and-feel/org.kde.breeze.mobile/` |
+| Fonts, `AnimationDurationFactor=0.5`, KWin effects, Breeze style | `/etc/xdg/{kdeglobals,kwinrc,breezerc}` |
+| Font aliases and greyscale rendering for every toolkit | `/etc/fonts/conf.d/56-dc1-vellum.conf`, `/etc/gtk-{3,4}.0/settings.ini` |
+| Wallpaper (light/dark, landscape/portrait), lock screen and SDDM background | `/usr/share/wallpapers/Vellum/`, `/etc/xdg/kscreenlockerrc`, SDDM Breeze `theme.conf.user` |
+| Folio grid (6×4 landscape, 64 px icons, labels), Vellum wallpaper, dock seeded only when empty | shell update script `contents/updates/dc1-vellum.js` |
+| Status-bar height and edge padding | `/usr/share/plasma-mobile-device-presets/daylight,jagar.conf` |
+| Curated quick settings for new users; Vellum-aware **Dark Mode** tile | `/etc/xdg/plasmamobilerc`, `it.denv.dc1.quicksetting.darkmode` |
+
+`plasma-mobile-envmanager` pins `LookAndFeelPackage=org.kde.breeze.mobile`
+on every login, and startplasma copies that package's defaults into
+`~/.config/kdedefaults`, which outranks `/etc/xdg`. `dc1-desktop` therefore
+ships a package with the same id, and `/etc/profile.d/dc1-vellum.sh` puts its
+data directory first in `XDG_DATA_DIRS`. The script also removes
+`~/.config/kdedefaults/package` once per look revision (stamp in
+`~/.local/state/dc1/look-revision`), so the next Plasma start rewrites the
+defaults for existing users; restart the session once after upgrading.
+Choices saved in `~/.config` (colour scheme, fonts, wallpaper, quick
+settings, a Folio dock) still win. The stock Dark Mode tile switches only
+between BreezeLight and BreezeDark, so it is disabled for new users in
+favour of the Vellum tile.
+
+Regenerate the wallpaper sources with `python3 tools/vellum/make-wallpaper.py`;
+the output is deterministic.
+
 
 ## Acceptance checks
 
@@ -85,6 +123,7 @@ Record results in this section as they are taken on hardware.
 | Clients render on the GPU, not llvmpipe | 2026-12-08: **failed** on KWin 6.8.4 + Mesa 26.3.1: KWin's dmabuf v6 default feedback listed the display-only `mediatek-drm` card (226:1) first, Mesa found no render node on it and every client (plasmashell, Settings, apps) used llvmpipe, which made the whole shell lag. Fixed by `dc1-desktop` `/etc/profile.d/dc1-kwin-gpu.sh` setting `KWIN_DRM_DEVICES=/dev/dri/renderD128:/dev/dri/card1`; after a session restart the feedback lists 226:128 first and `eglinfo -B -p wayland` reports Mali-G57 (Panfrost). `CONFIG_UDMABUF` would also avoid KWin's KMS fallback device |
 | Plasma Keyboard appears for text fields; lock screen unlock by touch | 2026-10-25: keyboard works. Unlock **failed** with the correct password until `/etc/tcb` was made traversable (device package shipped it 0700; musl `getspnam()` then fails with EACCES for non-root callers and `unix_chkpwd` logs `check pass; user unknown`). Fixed in 1-r117; after the fix `unix_chkpwd` returns 0/7 for correct/wrong. The same bug would hit swaylock under the Sway session |
 | Wi-Fi, Bluetooth, audio from quick settings | pending |
+| Vellum applied after one session restart on an upgraded install (scheme, theme, Inter, wallpaper, Folio grid); readable with the frontlight off | pending |
 | Waydroid container toggle and app cards in the task switcher | 2026-10-25: cards work (Play Store, launcher). Waydroid sizes its display once at container start and does not follow later KWin rotation or scale/mode changes; the owner saw a portrait Android inside a landscape session until the container was stopped and started again. Try `waydroid prop set persist.waydroid.multi_windows true` before treating this as a port bug |
 | `dc1-orientation` stopped (exit 3), no restart loop in `journalctl --user` | 2026-10-25: yes via the `org.kde.KWin` bus check; `ActiveState=inactive`, `NRestarts=0` |
 | Return with `dc1-session --now gnome`; GNOME extensions and rotation recover | pending |

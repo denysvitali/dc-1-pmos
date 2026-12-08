@@ -1,13 +1,12 @@
 [Desktop Entry]
+Type=Application
 Name=GPU Frequency
+GenericName=Graphics Performance Settings
 Comment=Change how fast the Mali-G57 starts compositing
 Exec=dc1-gpu-settings
-Icon=org.gnome.Settings-display-symbolic
+Icon=preferences-system-performance
 Terminal=false
-Type=Application
 StartupNotify=true
-NoDisplay=false
-OnlyShowIn=GNOME;
-Categories=GNOME;GTK;Settings;HardwareSettings;X-GNOME-Settings-Panel;X-GNOME-DevicesSettings;
-Keywords=GPU;Frequency;Mali;Panfrost;Performance;Smooth;Clock;Control;Center;Settings;
+Categories=Settings;HardwareSettings;
+Keywords=GPU;Graphics;Frequency;Mali;Panfrost;Performance;Smooth;Clock;
 X-Purism-FormFactor=Workstation;Mobile;

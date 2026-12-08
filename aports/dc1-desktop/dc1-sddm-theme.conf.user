@@ -1,0 +1,8 @@
+# Daylight DC-1 "Vellum" overrides for the Breeze SDDM theme. SDDM reads
+# theme.conf.user after the package-owned theme.conf. The greeter is only
+# seen after logout or a session crash (autologin skips it).
+[General]
+type=image
+background=/usr/share/wallpapers/Vellum/contents/images/1600x1200.svg
+color=#EAE8E3
+showlogo=hidden

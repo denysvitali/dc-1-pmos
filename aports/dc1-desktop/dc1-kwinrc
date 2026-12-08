@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: MIT
+# KWin effect defaults for the DC-1 "Vellum" look. Only [Plugins] effects that
+# plasma-mobile-envmanager does not manage; never add blurEnabled,
+# convergentwindowsEnabled, mobiletaskswitcherEnabled, screenedgeEnabled, or
+# [Windows]/[Input]/[Wayland]/[org.kde.kdecoration2] keys here.
+# Owner preferences in ~/.config/kwinrc override this file.
+
+[Plugins]
+# Full-screen cross-fade when the colour scheme or theme changes.
+blendchangesEnabled=false
+# Minimize squash animation.
+squashEnabled=false
+# Alternative minimize animation.
+magiclampEnabled=false
+# Deforms windows while they move.
+wobblywindowsEnabled=false
+# Bouncing launch-feedback icon; touch launches give their own feedback.
+startupfeedbackEnabled=false
+# Enlarges the pointer when shaken; no pointer on a touch-only tablet.
+shakecursorEnabled=false

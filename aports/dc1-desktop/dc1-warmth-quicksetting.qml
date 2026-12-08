@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: MIT
 // Plasma Mobile quick setting for the DC-1 amber frontlight.
 // Tap toggles between cool white and the last warmth (dc1-warmth toggle);
-// long-press opens the Frontlight & Warmth slider app.
+// long-press opens the Frontlight & Warmth slider app. The status is read
+// once at load and again each time the action drawer opens, so changes made
+// elsewhere show up without polling while the drawer is closed.
 
 import QtQuick
 import org.kde.plasma.private.mobileshell.quicksettingsplugin as QS
+import org.kde.plasma.private.mobileshell.state as MobileShellState
 import org.kde.plasma.plasma5support as P5Support
 
 QS.QuickSetting {
@@ -14,7 +17,7 @@ QS.QuickSetting {
     property int warmth: -1
 
     text: i18n("Warm Light")
-    icon: "brightness-high"
+    icon: "temperature-warm"
     status: warmth < 0 ? i18n("Unavailable")
           : warmth > 0 ? i18n("%1% amber", warmth)
           : i18n("Off")
@@ -23,6 +26,10 @@ QS.QuickSetting {
 
     function toggle() {
         runner.run("dc1-warmth toggle");
+    }
+
+    function refresh() {
+        runner.run("dc1-warmth");
     }
 
     P5Support.DataSource {
@@ -41,5 +48,15 @@ QS.QuickSetting {
         }
     }
 
-    Component.onCompleted: runner.run("dc1-warmth")
+    Connections {
+        target: MobileShellState.ShellDBusClient
+
+        function onIsActionDrawerOpenChanged() {
+            if (MobileShellState.ShellDBusClient.isActionDrawerOpen) {
+                root.refresh();
+            }
+        }
+    }
+
+    Component.onCompleted: refresh()
 }
