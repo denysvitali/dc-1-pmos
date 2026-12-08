@@ -1,41 +1,50 @@
 # Maintainer: Denys Vitali <denys@denv.it>
 pkgname=dc1-desktop
 pkgver=2.0.0
-pkgrel=0
+pkgrel=1
 pkgdesc="Daylight DC-1 Vanilla Alpine Plasma Mobile tablet desktop integration"
 url="https://github.com/denysvitali/dc-1-pmos"
 arch="noarch"
 license="MIT"
 depends="
+	bluedevil
 	bluez
 	bluez-openrc
+	breeze
 	dbus
 	dbus-openrc
 	dc1-audio
 	dc1-base
+	dolphin
 	elogind
 	elogind-openrc
 	font-dejavu
 	gtk4.0
 	iio-sensor-proxy
 	iio-sensor-proxy-openrc
+	kscreen
 	kwin
 	libadwaita
 	mesa-dri-gallium
 	networkmanager
 	networkmanager-openrc
+	openrc-user-pam
 	papers
 	plasma-desktop
 	plasma-mobile
-	polkit
+	polkit-elogind
+	polkit-kde-agent-1
 	polkit-openrc
+	powerdevil
 	py3-dbus
 	py3-gobject3
 	python3
+	qmlkonsole
 	sddm
 	sddm-openrc
 	udisks2
 	upower
+	xdg-desktop-portal-kde
 "
 install="$pkgname.post-install"
 options="!check"

@@ -187,6 +187,21 @@ EOF
 	done
 	rm -f "$rootfs_dir/etc/runlevels/default/sshd"
 
+	# Enable OpenRC user services (PipeWire, WirePlumber, D-Bus, XDG portals)
+	# started on login via openrc-user-pam (pam_openrc.so in base-session).
+	mkdir -p \
+		"$rootfs_dir/etc/skel/.config/rc/runlevels/default" \
+		"$rootfs_dir/home/dc1/.config/rc/runlevels/default"
+	for usvc in dbus pipewire pipewire-pulse wireplumber xdg-desktop-portal; do
+		if [ -f "$rootfs_dir/etc/user/init.d/$usvc" ]; then
+			ln -sf "/etc/user/init.d/$usvc" \
+				"$rootfs_dir/etc/skel/.config/rc/runlevels/default/$usvc"
+			ln -sf "/etc/user/init.d/$usvc" \
+				"$rootfs_dir/home/dc1/.config/rc/runlevels/default/$usvc"
+		fi
+	done
+	chown -R 1000:1000 "$rootfs_dir/home/dc1/.config"
+
 	# Strip chroot apk cache from rootfs image.
 	rm -rf "$rootfs_dir/var/cache/apk/"*
 }

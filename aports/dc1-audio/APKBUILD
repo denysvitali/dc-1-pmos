@@ -1,7 +1,7 @@
 # Maintainer: Denys Vitali <denys@denv.it>
 pkgname=dc1-audio
 pkgver=2.0.0
-pkgrel=0
+pkgrel=1
 pkgdesc="Daylight DC-1 ALSA UCM2 profile, WirePlumber fragment, and speaker mixer bring-up"
 url="https://github.com/denysvitali/dc-1-pmos"
 arch="noarch"
@@ -9,8 +9,12 @@ license="MIT"
 depends="
 	alsa-utils
 	pipewire
+	pipewire-alsa
+	pipewire-openrc
 	pipewire-pulse
+	pipewire-pulse-openrc
 	wireplumber
+	wireplumber-openrc
 "
 install="$pkgname.post-install"
 options="!check"
