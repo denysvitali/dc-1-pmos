@@ -189,7 +189,9 @@ for helper in \
 	"$desktop_dir/dc1-first-boot" \
 	"$desktop_dir/dc1-desktop.post-install" \
 	"$desktop_dir/dc1-desktop.post-upgrade" \
-	"$desktop_dir/sddm.confd-default"; do
+	"$desktop_dir/sddm.confd-default" \
+	"$desktop_dir/dc1-kwin-wayland-only" \
+	"$desktop_dir/dc1-wayland-only.sh"; do
 	sh -n "$helper"
 done
 

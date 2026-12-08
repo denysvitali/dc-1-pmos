@@ -1,7 +1,7 @@
 # Maintainer: Denys Vitali <denys@denv.it>
 pkgname=dc1-desktop
 pkgver=2.0.0
-pkgrel=5
+pkgrel=6
 pkgdesc="Daylight DC-1 Vanilla Alpine Plasma Mobile tablet desktop integration"
 url="https://github.com/denysvitali/dc-1-pmos"
 arch="noarch"
@@ -49,7 +49,6 @@ depends="
 	udisks2
 	upower
 	xdg-desktop-portal-kde
-	xwayland
 "
 install="$pkgname.post-install $pkgname.post-upgrade"
 options="!check"
@@ -62,6 +61,8 @@ source="
 	dc1-networkmanager-connectivity.conf
 	dc1-networkmanager-dns.conf
 	dc1-kwin-gpu.sh
+	dc1-kwin-wayland-only
+	dc1-wayland-only.sh
 	net.hadess.SensorProxy.service
 	10-dc1-pdf.json
 	dc1-webgpu.conf
@@ -102,6 +103,10 @@ package() {
 		"$pkgdir"/etc/chromium/policies/recommended/10-dc1-pdf.json
 	# KWin must pick the Mali render node, or clients fall back to llvmpipe.
 	install -Dm644 "$srcdir"/dc1-kwin-gpu.sh "$pkgdir"/etc/profile.d/dc1-kwin-gpu.sh
+	# Wayland-only session: start KWin without Xwayland (no X11 at all).
+	install -Dm755 "$srcdir"/dc1-kwin-wayland-only \
+		"$pkgdir"/usr/libexec/dc1/wayland-only/kwin_wayland_wrapper
+	install -Dm644 "$srcdir"/dc1-wayland-only.sh "$pkgdir"/etc/profile.d/dc1-wayland-only.sh
 	install -Dm644 "$srcdir"/dc1-webgpu.conf "$pkgdir"/etc/chromium/dc1-webgpu.conf
 	install -Dm644 "$srcdir"/dc1-mimeapps.list "$pkgdir"/etc/xdg/mimeapps.list
 	install -Dm644 "$srcdir"/dc1-sway.conf "$pkgdir"/etc/sway/config.d/00-dc1-output.conf
@@ -129,6 +134,8 @@ b3017d44ce9e06086adf77aa0914dd6ad9f8f3003c373d25ee05a9ad1d45994c11b1362f8aa43fda
 b40788bdc5a43daa161b6dbc42d9cbe95fb4464ceabce0cceba6a93ba05773ea62024aceca2593991147269074ba804507a2afe1b9dac2d742194ef7d21e6dd4  dc1-networkmanager-connectivity.conf
 55e22e6487e32c30fe322b639a223f5ada64edb04afb92943b044de0904c883b9bd297c717c088a149c1d812cba9a43b02f25a9ea025423751b71b65de72f3fc  dc1-networkmanager-dns.conf
 a7f4436519446c9daedf2c4b167ee15be9f1707b2740b9537d3cf0a4454a1bb7191a2e14426cc5feafb73245876e644d8b76568f664e99e1cc0ae55a59758721  dc1-kwin-gpu.sh
+1a96b65c5dbf899ed2321bb5de844a43a46560b670d922cbd9d760ada2b730520d2cbbee65f81380499e7c5b85fcaf1a68f8155d0baa27ee2f4bcab9e06f1d3f  dc1-kwin-wayland-only
+6effbff82fc0f1828325b34ce8dc89bce4297907bfa07637eba9f73b9ac5515c544a78164a410720db172ebed97bab73790bf717d5a7a667dbc648b9ad0ea8a3  dc1-wayland-only.sh
 9ba63fe59f355b45cfc5dbad15a9e4a94d571b28eaf6b09af040be110f080ba01fccc79f96f5ff40beabc9a76e1677fb1e0fd6359f1c03f4465543cad710026b  net.hadess.SensorProxy.service
 98ccb4d352f0c1ded1a33e159b0b2d3229835e124cb645eec062dabd55cccdf46d4ec3073be8a431d0d74ce71a7c20c9b17be1225a06c51290676429675ed3cf  10-dc1-pdf.json
 34b09c72df6b4ce6add7208917f4908d466ef6f77ced7168da3bf7d93f23ead9fc7778f48c8717dd76e138f063bfcf40977a2407434a8d9f2c706e17d4c993b8  dc1-webgpu.conf

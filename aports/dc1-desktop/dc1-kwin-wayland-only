@@ -1,0 +1,17 @@
+#!/bin/sh
+# Wayland-only Plasma session: drop --xwayland from KWin's launch.
+#
+# plasma_session hardcodes `kwin_wayland_wrapper --xwayland` and offers no
+# setting to turn Xwayland off. dc1-wayland-only.sh puts this script's
+# directory first in PATH for the session, so plasma_session starts this
+# shim, which execs the real wrapper with every other argument unchanged.
+# Without --xwayland KWin creates no X11 sockets and exports no DISPLAY, so
+# clients use Wayland and nothing blocks on a lazy X server.
+set -eu
+
+for arg do
+	shift
+	[ "$arg" = --xwayland ] && continue
+	set -- "$@" "$arg"
+done
+exec /usr/bin/kwin_wayland_wrapper "$@"
