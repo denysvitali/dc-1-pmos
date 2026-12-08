@@ -1,0 +1,11 @@
+# Default plasma-keyboard settings for Daylight DC-1.
+# Owner preferences in ~/.config/plasmakeyboardrc override this file.
+#
+# plasma-keyboard fixes the panel height at 30% of the screen height and, by
+# default, stretches the keys across the full screen width. On the 1067x800
+# logical (1.5x) landscape panel, that is a 213 mm wide keyboard with keys
+# larger than a physical keyboard's. A floating panel keeps the same height
+# but caps the width at three times the height (720 logical px in landscape).
+# Portrait is still full width.
+[General]
+panelFillScreenWidth=false

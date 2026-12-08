@@ -51,6 +51,12 @@ Tap the keyboard icon to switch from the number pad to the full keyboard.
 - Unless a user already has `~/.config/kscreenlockerrc`, the installer creates
   it with locking disabled at login, after idle time and on resume. This
   matches the current GNOME setup. Enable locking in **Settings → Screen Locking**.
+- `dc1-desktop` ships `/etc/xdg/plasmakeyboardrc` with
+  `panelFillScreenWidth=false`. plasma-keyboard keeps its panel 30% of the
+  screen tall, so a full-width panel gives landscape keys larger than a
+  physical keyboard's. The floating panel is at most three times as wide as
+  it is tall. To change this per user, set it in `~/.config/plasmakeyboardrc`
+  or in the keyboard KCM.
 
 The GNOME-only pieces — `dc1-safe-area`, `dc1-warmth`, the Mutter
 `kms-modifiers` setting and the gschema overrides —
