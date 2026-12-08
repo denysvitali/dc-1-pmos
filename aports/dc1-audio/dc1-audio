@@ -35,7 +35,11 @@ _set_speaker_path() {
 	&& $c sset 'Ext_Speaker_Amp' on \
 	&& $c sset 'Headphone' 18 \
 	&& $c sset 'Lineout' 12 \
-	&& $c sset 'ADDA_DL_GAIN' 100%
+	&& $c sset 'ADDA_DL_GAIN' 100% \
+	&& $c cset name='MTKAIF_DMIC' 0 \
+	&& $c cset name='Mic Type Mux' DMIC \
+	&& $c cset name='UL1_CH1 ADDA_UL_CH1' on \
+	&& $c cset name='UL1_CH2 ADDA_UL_CH2' on
 }
 if _set_speaker_path; then
 	# Persist the calibrated gains so every later mixer-state restore

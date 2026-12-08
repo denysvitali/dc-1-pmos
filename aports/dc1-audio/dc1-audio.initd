@@ -30,7 +30,11 @@ start() {
 	&& $c sset 'Ext_Speaker_Amp' on \
 	&& $c sset 'Headphone' 18 \
 	&& $c sset 'Lineout' 12 \
-	&& $c sset 'ADDA_DL_GAIN' 100%; then
+	&& $c sset 'ADDA_DL_GAIN' 100% \
+	&& $c cset name='MTKAIF_DMIC' 0 \
+	&& $c cset name='Mic Type Mux' DMIC \
+	&& $c cset name='UL1_CH1 ADDA_UL_CH1' on \
+	&& $c cset name='UL1_CH2 ADDA_UL_CH2' on; then
 		alsactl store mt6789mt6366 2>/dev/null \
 			|| ewarn "could not persist the calibrated mixer state"
 	else
