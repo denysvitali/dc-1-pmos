@@ -23,14 +23,14 @@
 var FOLIO = "org.kde.plasma.mobile.homescreen.folio";
 var VELLUM = "file:///usr/share/wallpapers/Vellum/";
 
-// Dock: browser, files, documents, settings, terminal. Entries whose
+// Dock: browser, files, documents, settings. Four entries fit the four
+// portrait columns; a fifth overflows the screen edges. Entries whose
 // desktop file is missing are dropped by Folio itself (serviceByStorageId).
 var DOCK = [
     "chromium.desktop",
     "org.kde.dolphin.desktop",
     "org.gnome.Papers.desktop",
-    "org.kde.mobile.plasmasettings.desktop",
-    "org.kde.qmlkonsole.desktop"
+    "org.kde.mobile.plasmasettings.desktop"
 ];
 
 function isBlank(value) {

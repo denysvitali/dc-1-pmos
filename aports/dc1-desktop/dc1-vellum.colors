@@ -37,19 +37,21 @@ ForegroundNormal=20,19,18
 ForegroundPositive=54,96,70
 ForegroundVisited=94,92,88
 
+# Plasma Mobile draws the status bar, homescreen labels and action drawer
+# with this set over the wallpaper, so it matches the light paper wallpaper.
 [Colors:Complementary]
-BackgroundAlternate=32,31,29
-BackgroundNormal=24,23,21
-DecorationFocus=255,255,255
-DecorationHover=160,157,151
-ForegroundActive=255,255,255
-ForegroundInactive=160,157,151
-ForegroundLink=236,234,229
-ForegroundNegative=255,196,186
-ForegroundNeutral=226,210,166
-ForegroundNormal=236,234,229
-ForegroundPositive=176,210,186
-ForegroundVisited=190,187,181
+BackgroundAlternate=226,224,219
+BackgroundNormal=234,232,227
+DecorationFocus=0,0,0
+DecorationHover=140,137,132
+ForegroundActive=0,0,0
+ForegroundInactive=94,92,88
+ForegroundLink=20,19,18
+ForegroundNegative=120,22,18
+ForegroundNeutral=88,74,30
+ForegroundNormal=20,19,18
+ForegroundPositive=54,96,70
+ForegroundVisited=94,92,88
 
 [Colors:Header]
 BackgroundAlternate=234,232,227

@@ -90,7 +90,7 @@ wallpaper.
 | Fonts, `AnimationDurationFactor=0.5`, KWin effects, Breeze style | `/etc/xdg/{kdeglobals,kwinrc,breezerc}` |
 | Font aliases and greyscale rendering for every toolkit | `/etc/fonts/conf.d/56-dc1-vellum.conf`, `/etc/gtk-{3,4}.0/settings.ini` |
 | Wallpaper (light/dark, landscape/portrait), lock screen and SDDM background | `/usr/share/wallpapers/Vellum/`, `/etc/xdg/kscreenlockerrc`, SDDM Breeze `theme.conf.user` |
-| Folio grid (6×4 landscape, 64 px icons, labels), Vellum wallpaper, dock seeded only when empty | shell update script `contents/updates/dc1-vellum.js` |
+| Folio grid (6×4 landscape, 64 px icons, labels), Vellum wallpaper, four-app dock seeded only when empty | shell update script `contents/updates/dc1-vellum.js` |
 | Status-bar height and edge padding | `/usr/share/plasma-mobile-device-presets/daylight,jagar.conf` |
 | Curated quick settings for new users; Vellum-aware **Dark Mode** tile | `/etc/xdg/plasmamobilerc`, `it.denv.dc1.quicksetting.darkmode` |
 
