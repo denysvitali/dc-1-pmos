@@ -76,7 +76,7 @@ Seven standard Alpine recipes under `aports/` produce eight runtime APKs (zero
 | `dc1-desktop` | Plasma Mobile 6.8 on OpenRC + elogind, SDDM Wayland autologin, the Vellum greyscale look, frontlight/GPU/charging settings apps |
 | `plasma-nm` | Alpine's `plasma-nm` plus one patch: the mobile Wi-Fi KCM switch toggles the radio only on a user tap (otherwise it toggles forever). `pkgrel` >= 100 so it beats Alpine; rebase when Alpine bumps `pkgver`, drop once upstream ships the fix |
 | `plasma-keyboard` | Alpine's `plasma-keyboard` plus one patch: a compact floating Breeze keyboard (25% of screen height capped at width / 4.2, an outlined card the user can drag and resize) instead of a 30%-of-height panel. `pkgrel` >= 100; rebase when Alpine bumps `pkgver` |
-| `plasma-mobile` | Alpine's `plasma-mobile` (its `0001` patch and flashlight rule unchanged) plus `0002`: Vellum quick settings, no shell text shadows, an ink-on-paper lock screen, and Folio colours that follow the scheme. Shell QML is compiled into the plugins, so it cannot be themed from outside. `pkgrel` >= 100; rebase when Alpine bumps `pkgver` |
+| `plasma-mobile` | Alpine's `plasma-mobile` (its `0001` patch and flashlight rule unchanged) plus `0002`: Vellum quick settings, no shell text shadows, an ink-on-paper lock screen and task switcher, and Folio colours that follow the scheme. Shell QML is compiled into the plugins, so it cannot be themed from outside; KWin keeps a loaded effect's QML until it restarts. `pkgrel` >= 100; rebase when Alpine bumps `pkgver` |
 
 - Bump a recipe's `pkgrel` whenever its recipe or effective inputs change.
   CI reuses unchanged versions; an existing published APK filename must

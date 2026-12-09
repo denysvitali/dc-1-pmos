@@ -1,4 +1,4 @@
-From d054f41fbecb25a17256a4fd864072e3fb22e09f Mon Sep 17 00:00:00 2001
+From 8a8554a5572ddad5ba8400bc742a6511cafbf597 Mon Sep 17 00:00:00 2001
 From: Denys Vitali <denys@denv.it>
 Date: Tue, 8 Dec 2026 21:10:51 +0100
 Subject: [PATCH] shell: paper-and-ink action drawer and homescreen for
@@ -51,6 +51,10 @@ so light and dark colour schemes both work:
   black veil over a blurred wallpaper. PIN digits are opaque wells that
   stamp to solid ink while pressed, Enter is a solid ink key, Backspace a
   bare glyph, and the password field a pill-shaped well.
+- The task switcher lays paper over the wallpaper instead of a black
+  veil, with ink captions, close buttons and Close All (previously white
+  text, or ink on the dark veil). Previews sit in a well with a hairline
+  ink edge, and side tasks recede towards paper rather than into shadow.
 
 Behaviour, gestures, pagination and the C++ side are unchanged.
 ---
@@ -77,12 +81,14 @@ Behaviour, gestures, pagination and the C++ side are unchanged.
  containments/homescreens/folio/qml/main.qml   |  18 ++-
  .../qml/private/AbstractAppDrawerGrid.qml     |   4 +-
  .../folio/qml/private/PillTabBar.qml          |  15 ++-
+ .../package/contents/ui/Task.qml              |  19 ++-
+ .../package/contents/ui/TaskSwitcher.qml      |  22 +++-
  shell/contents/lockscreen/Clock.qml           |  25 ++--
  shell/contents/lockscreen/Keypad.qml          |  32 ++++--
  shell/contents/lockscreen/LockScreen.qml      |   5 +-
  shell/contents/lockscreen/PasswordBar.qml     |  16 ++-
  .../contents/lockscreen/QuickActionButton.qml |   8 +-
- 28 files changed, 279 insertions(+), 174 deletions(-)
+ 30 files changed, 311 insertions(+), 183 deletions(-)
 
 diff --git a/components/mobileshell/qml/actiondrawer/private/BrightnessItem.qml b/components/mobileshell/qml/actiondrawer/private/BrightnessItem.qml
 index 243348c..0da6be5 100644
@@ -748,6 +754,121 @@ index 4ad024c..7ed4f5c 100644
 +    property color activeTextColor: __fg
      property font font
      property real padding: Kirigami.Units.smallSpacing * 0.5 // internal padding around the active pill
+diff --git a/kwin/mobiletaskswitcher/package/contents/ui/Task.qml b/kwin/mobiletaskswitcher/package/contents/ui/Task.qml
+index c2c3399..8567cf1 100644
+--- a/kwin/mobiletaskswitcher/package/contents/ui/Task.qml
++++ b/kwin/mobiletaskswitcher/package/contents/ui/Task.qml
+@@ -188,5 +188,5 @@ Item {
+                     elide: Text.ElideRight
+                     text: delegate.window.caption
+-                    color: "white"
++                    color: Kirigami.Theme.textColor
+                 }
+ 
+@@ -212,6 +212,9 @@ Item {
+                 Layout.maximumHeight: delegate.taskSwitcherHelpers.previewHeight
+ 
++                Kirigami.Theme.inherit: false
++                Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
++
+                 radius: Kirigami.Units.largeSpacing
+-                color: Qt.rgba(0, 0, 0, 0.2)
++                color: Kirigami.ColorUtils.linearInterpolation(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, 0.07)
+                 clip: true
+ 
+@@ -242,9 +245,19 @@ Item {
+                     }
+ 
++                    // side tasks recede towards paper, not into shadow
+                     Rectangle {
+                         anchors.fill: item
+-                        color: Qt.rgba(0, 0, 0, delegate.darken)
++                        color: Qt.rgba(Kirigami.Theme.backgroundColor.r, Kirigami.Theme.backgroundColor.g, Kirigami.Theme.backgroundColor.b, delegate.darken)
+                     }
+                 }
++
++                // a hairline ink edge keeps a light window distinct from the paper
++                Rectangle {
++                    anchors.fill: appView
++                    radius: appView.radius
++                    color: "transparent"
++                    border.width: 1
++                    border.color: Kirigami.ColorUtils.linearInterpolation(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, 0.3)
++                }
+             }
+         }
+diff --git a/kwin/mobiletaskswitcher/package/contents/ui/TaskSwitcher.qml b/kwin/mobiletaskswitcher/package/contents/ui/TaskSwitcher.qml
+index ca3908e..702bf56 100644
+--- a/kwin/mobiletaskswitcher/package/contents/ui/TaskSwitcher.qml
++++ b/kwin/mobiletaskswitcher/package/contents/ui/TaskSwitcher.qml
+@@ -458,11 +458,16 @@ FocusScope {
+ 
+     // background colour
++    // Vellum: the switcher lays paper over the wallpaper rather than darkening it
+     Rectangle {
+         id: backgroundRect
+         anchors.fill: root
+ 
++        Kirigami.Theme.inherit: false
++        Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
++
+         opacity: container.opacity
+         color: {
+-            return Qt.rgba(0, 0, 0, 0.6 * root.taskSwitcherHelpers.closingFactor * root.backgroundColorOpacity);
++            const paper = Kirigami.Theme.backgroundColor;
++            return Qt.rgba(paper.r, paper.g, paper.b, root.taskSwitcherHelpers.closingFactor * root.backgroundColorOpacity);
+         }
+     }
+@@ -669,4 +674,7 @@ FocusScope {
+             spacing: Kirigami.Units.gridUnit
+ 
++            Kirigami.Theme.inherit: false
++            Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
++
+             opacity: {
+                 let baseOpacity = ((root.tasksCount === 0 && !root.taskSwitcherHelpers.currentlyBeingClosed) ? 0.9 : 0);
+@@ -683,5 +691,5 @@ FocusScope {
+                 implicitHeight: Kirigami.Units.iconSizes.large
+                 source: "edit-none-symbolic"
+-                color: "white"
++                color: Kirigami.Theme.textColor
+             }
+ 
+@@ -690,5 +698,5 @@ FocusScope {
+                 Layout.maximumWidth: root.width * 0.75
+                 Layout.alignment: Qt.AlignHCenter
+-                color: "white"
++                color: Kirigami.Theme.textColor
+                 level: 3
+                 wrapMode: Text.Wrap
+@@ -743,4 +751,7 @@ FocusScope {
+         RowLayout {
+             id: scrubIndicator
++
++            Kirigami.Theme.inherit: false
++            Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
+             opacity: root.taskSwitcherHelpers.isInTaskScrubMode ? 1 : 0
+             Behavior on opacity { NumberAnimation { duration: 200 } }
+@@ -758,5 +769,5 @@ FocusScope {
+                 implicitHeight: Kirigami.Units.iconSizes.medium
+                 source: "draw-arrow-back"
+-                color: "white"
++                color: Kirigami.Theme.textColor
+             }
+ 
+@@ -773,5 +784,5 @@ FocusScope {
+                 implicitHeight: Kirigami.Units.iconSizes.medium
+                 source: "draw-arrow-forward"
+-                color: "white"
++                color: Kirigami.Theme.textColor
+             }
+         }
+@@ -821,5 +832,4 @@ FocusScope {
+ 
+                 icon.name: "edit-clear-history"
+-                font.bold: true
+ 
+                 text: closeRequested ? i18n("Confirm Close All") : i18n("Close All")
 diff --git a/shell/contents/lockscreen/Clock.qml b/shell/contents/lockscreen/Clock.qml
 index b5b1902..170642a 100644
 --- a/shell/contents/lockscreen/Clock.qml
