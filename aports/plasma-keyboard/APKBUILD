@@ -2,12 +2,12 @@
 # Alpine community/plasma-keyboard with one DC-1 change: the Breeze keyboard
 # is a compact floating card (25% of the screen height capped at width / 4.2,
 # at most 3.4:1) that can be dragged anywhere and resized, instead of a
-# 30%-of-height panel (see the patch). pkgrel starts at 100 so this build strictly beats Alpine's
-# plasma-keyboard-$pkgver-r0..r99; rebase onto Alpine's recipe whenever
-# Alpine bumps pkgver.
+# 30%-of-height panel (see the patch). pkgrel starts at 100 so this build
+# strictly beats Alpine's plasma-keyboard-$pkgver-r0..r99; rebase onto
+# Alpine's recipe whenever Alpine bumps pkgver.
 pkgname=plasma-keyboard
 pkgver=6.8.4
-pkgrel=102
+pkgrel=103
 pkgdesc="Virtual keyboard for Qt-based desktops (DC-1 movable compact floating panel)"
 arch="aarch64"
 url="https://invent.kde.org/plasma/plasma-keyboard"
