@@ -1,7 +1,8 @@
 # Maintainer: Denys Vitali <denys@denv.it>
 # Alpine community/plasma-mobile with one DC-1 change (0002): the action
-# drawer, status bar and Folio homescreen are redrawn as paper and ink for the
-# greyscale reflective panel (ink and paper quick-settings pebbles, no soft
+# drawer, status bar, lock screen and Folio homescreen are redrawn as paper
+# and ink for the greyscale reflective panel (ink and paper quick-settings
+# pebbles, no soft
 # shadows, labels that follow the colour scheme instead of assuming a dark
 # wallpaper). 0001 and 99-flashlight.rules are Alpine's (0001 minus a
 # trailing blank line). pkgrel starts at 100 so this build strictly beats
@@ -9,7 +10,7 @@
 # Alpine bumps pkgver.
 pkgname=plasma-mobile
 pkgver=6.8.4
-pkgrel=100
+pkgrel=101
 pkgdesc="Modules providing phone functionality for Plasma (DC-1 quick settings)"
 arch="aarch64"
 url="https://www.plasma-mobile.org/"
@@ -116,5 +117,5 @@ sha512sums="
 c533492e57e12b087e5f295cd079d0163a36580335ab8c2799b9714926de90a217b7c2abbefcda2c0e8b547c29764f1bceb19099d33a6a7a29a81b8ef6c5bfd8  plasma-mobile-6.8.4.tar.xz
 4badc25cbb7dc84d6af54cff5f3c09dcc37da86b7e930bdcab6d75f8dd90ef0dd9c8a3837ab696b1f4de9cad82d5e64ddd44904640a92e910a8f45524542be95  99-flashlight.rules
 dfe9c7ede10dcd00a60e0e5b691cbeb2078b684f6905ad517445cb0a5a17e3bcfcdced617f59c8a71f29f4fa9a6a5613541f879942c6ca56d0133c121106ccb2  0001-plasma-mobile-Work-around-Qt6.12-change-that-prevents-taskswitcher-from-loading.patch
-8cd89919606df3489199ca899f1af876d74c50a21140488ecc4b4b96b4a2e36271d2cd9fc54836415b1b2c51502ffff4cc7a87d619196f53e41de99cb0af8ae7  0002-vellum-paper-and-ink-shell.patch
+498495f9d0a9cb8592040ca3ab36799655c2a7b2787aca9729361e754d5fc668c921dbae24987d34042361b36eb186c81c25db1de38bf3bc53d4df18e8e2a985  0002-vellum-paper-and-ink-shell.patch
 "

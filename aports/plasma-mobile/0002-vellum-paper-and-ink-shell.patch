@@ -1,4 +1,4 @@
-From cd0f72c1ba47586ce4aeed77fc0d6c5c8e0c989e Mon Sep 17 00:00:00 2001
+From ae01c5b33fe3a0c90498ea6ef1fdb8c831a15bbe Mon Sep 17 00:00:00 2001
 From: Denys Vitali <denys@denv.it>
 Date: Tue, 8 Dec 2026 21:10:51 +0100
 Subject: [PATCH] shell: paper-and-ink action drawer and homescreen for
@@ -40,6 +40,10 @@ so light and dark colour schemes both work:
   folder and press highlights are ink tints, and the app drawer, search
   and settings backdrops lay paper over the wallpaper instead of dimming
   it.
+- The lock screen clock, date, PIN pad, password bar and quick action
+  buttons are ink from the Complementary set instead of white, without
+  text shadows, and opening the keypad fades to plain paper instead of a
+  black veil over a blurred wallpaper.
 
 Behaviour, gestures, pagination and the C++ side are unchanged.
 ---
@@ -64,7 +68,12 @@ Behaviour, gestures, pagination and the C++ side are unchanged.
  containments/homescreens/folio/qml/main.qml   |  18 ++-
  .../qml/private/AbstractAppDrawerGrid.qml     |   4 +-
  .../folio/qml/private/PillTabBar.qml          |  15 ++-
- 21 files changed, 208 insertions(+), 135 deletions(-)
+ shell/contents/lockscreen/Clock.qml           |  25 ++--
+ shell/contents/lockscreen/Keypad.qml          |  12 +-
+ shell/contents/lockscreen/LockScreen.qml      |   5 +-
+ shell/contents/lockscreen/PasswordBar.qml     |  12 +-
+ .../contents/lockscreen/QuickActionButton.qml |   8 +-
+ 26 files changed, 243 insertions(+), 162 deletions(-)
 
 diff --git a/components/mobileshell/qml/actiondrawer/private/BrightnessItem.qml b/components/mobileshell/qml/actiondrawer/private/BrightnessItem.qml
 index 243348c..0da6be5 100644
@@ -676,3 +685,158 @@ index 4ad024c..7ed4f5c 100644
 +    property color activeTextColor: __fg
      property font font
      property real padding: Kirigami.Units.smallSpacing * 0.5 // internal padding around the active pill
+diff --git a/shell/contents/lockscreen/Clock.qml b/shell/contents/lockscreen/Clock.qml
+index b5b1902..170642a 100644
+--- a/shell/contents/lockscreen/Clock.qml
++++ b/shell/contents/lockscreen/Clock.qml
+@@ -44,31 +44,24 @@ Item {
+             }
+ 
+-            color: "white"
+-            opacity: 0.9
++            // Vellum: ink on paper, thin like the homescreen clock, no shadow
++            Kirigami.Theme.inherit: false
++            Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
++            color: Kirigami.Theme.textColor
+ 
+             renderType: Text.NativeRendering
+ 
+             Layout.alignment: root.layoutAlignment
+-            font.weight: Font.Medium
++            font.weight: Font.Light
+             font.pointSize: 64
+-
+-            layer.enabled: GraphicsInfo.api !== GraphicsInfo.Software
+-            layer.effect: MobileShell.TextDropShadow {
+-                blurMax: 16
+-            }
+         }
+         PC3.Label {
+             text: clockSource.dateTime.toLocaleDateString(Qt.locale(), Locale.LongFormat)
+-            color: "white"
+-            opacity: 0.9
++            Kirigami.Theme.inherit: false
++            Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
++            color: Kirigami.Theme.textColor
++            opacity: 0.7
+ 
+             Layout.alignment: root.layoutAlignment
+-            font.weight: Font.Bold
+             font.pointSize: 12
+-
+-            layer.enabled: GraphicsInfo.api !== GraphicsInfo.Software
+-            layer.effect: MobileShell.TextDropShadow {
+-                blurMax: 16
+-            }
+         }
+     }
+diff --git a/shell/contents/lockscreen/Keypad.qml b/shell/contents/lockscreen/Keypad.qml
+index e1cd52e..812bf3f 100644
+--- a/shell/contents/lockscreen/Keypad.qml
++++ b/shell/contents/lockscreen/Keypad.qml
+@@ -16,4 +16,8 @@ import org.kde.kirigami as Kirigami
+ Item {
+     id: root
++    // Vellum: ink on the paper wallpaper, from the Complementary set
++    Kirigami.Theme.inherit: false
++    Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
++    readonly property color ink: Kirigami.Theme.textColor
+     required property real openProgress
+     required property var lockScreenState
+@@ -121,5 +125,5 @@ Item {
+             font.pointSize: 12
+             font.bold: true
+-            color: 'white'
++            color: root.ink
+ 
+             // Enforce extra margin at top of vertical container
+@@ -189,6 +193,6 @@ Item {
+                     readonly property real restingOpacity: (modelData !== "R" && modelData !== "E") ? 0.2 : 0.0
+                     radius: width
+-                    color: Qt.rgba(255, 255, 255,
+-                                    button.pressed ? 0.5 : restingOpacity)
++                    color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b,
++                                    button.pressed ? 0.25 : restingOpacity * 0.4)
+                 }
+ 
+@@ -222,5 +226,5 @@ Item {
+                         anchors.centerIn: parent
+                         font.pointSize: 18
+-                        color: 'white'
++                        color: root.ink
+                     }
+ 
+diff --git a/shell/contents/lockscreen/LockScreen.qml b/shell/contents/lockscreen/LockScreen.qml
+index 9aeb2cf..0fa5922 100644
+--- a/shell/contents/lockscreen/LockScreen.qml
++++ b/shell/contents/lockscreen/LockScreen.qml
+@@ -160,5 +160,8 @@ Item {
+                 visible: opacity > 0
+                 opacity: flickable.openFactor
+-                color: Qt.rgba(0, 0, 0, 0.5)
++                // Vellum: fade to plain paper, not a black veil
++                Kirigami.Theme.inherit: false
++                Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
++                color: Kirigami.Theme.backgroundColor
+             }
+ 
+diff --git a/shell/contents/lockscreen/PasswordBar.qml b/shell/contents/lockscreen/PasswordBar.qml
+index 123e1e5..272069b 100644
+--- a/shell/contents/lockscreen/PasswordBar.qml
++++ b/shell/contents/lockscreen/PasswordBar.qml
+@@ -14,4 +14,8 @@ import org.kde.plasma.private.mobileshell.shellsettingsplugin as ShellSettings
+ Rectangle {
+     id: root
++    // Vellum: ink on the paper wallpaper, from the Complementary set
++    Kirigami.Theme.inherit: false
++    Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
++    readonly property color ink: Kirigami.Theme.textColor
+     required property var lockScreenState
+ 
+@@ -23,9 +27,9 @@ Rectangle {
+     property int previewCharIndex: -2
+ 
+-    readonly property color headerTextColor: Qt.rgba(255, 255, 255, 1)
+-    readonly property color headerTextInactiveColor: Qt.rgba(255, 255, 255, 0.4)
++    readonly property color headerTextColor: ink
++    readonly property color headerTextInactiveColor: Qt.rgba(ink.r, ink.g, ink.b, 0.4)
+ 
+     radius: Kirigami.Units.largeSpacing
+-    color: Qt.rgba(255, 255, 255, 0.2)
++    color: Qt.rgba(ink.r, ink.g, ink.b, 0.08)
+ 
+     // model for shown dots
+@@ -193,5 +197,5 @@ Rectangle {
+             implicitWidth: height
+             icon.name: root.lockScreenState.isKeyboardMode ? "input-dialpad-symbolic" : "input-keyboard-virtual-symbolic"
+-            icon.color: 'white'
++            icon.color: root.ink
+             Accessible.name: root.lockScreenState.isKeyboardMode ? i18n("Show keypad") : i18n("Show keyboard")
+             onClicked: {
+diff --git a/shell/contents/lockscreen/QuickActionButton.qml b/shell/contents/lockscreen/QuickActionButton.qml
+index 89e1a8e..98abc4a 100644
+--- a/shell/contents/lockscreen/QuickActionButton.qml
++++ b/shell/contents/lockscreen/QuickActionButton.qml
+@@ -13,4 +13,8 @@ import org.kde.kirigami as Kirigami
+ AbstractButton {
+     id: root
++    // Vellum: ink on the paper wallpaper, from the Complementary set
++    Kirigami.Theme.inherit: false
++    Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
++    readonly property color ink: Kirigami.Theme.textColor
+ 
+     property int buttonAction
+@@ -47,5 +51,5 @@ AbstractButton {
+     background: Rectangle {
+         radius: width
+-        color: Qt.rgba(255, 255, 255, 0.2)
++        color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.08)
+ 
+         Rectangle {
+@@ -54,5 +58,5 @@ AbstractButton {
+             height: parent.height * root.fillAmount
+             radius: Math.min(width, height)
+-            color: Qt.rgba(255, 255, 255, 0.2) // Use the same background rectangle color
++            color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.08) // Use the same background rectangle color
+         }
+     }
