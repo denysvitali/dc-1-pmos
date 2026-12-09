@@ -75,7 +75,7 @@ Seven standard Alpine recipes under `aports/` produce eight runtime APKs (zero
 | `dc1-audio` | ALSA UCM2 profile, WirePlumber fragment, and speaker mixer bring-up |
 | `dc1-desktop` | Plasma Mobile 6.8 on OpenRC + elogind, SDDM Wayland autologin, the Vellum greyscale look, frontlight/GPU/charging settings apps |
 | `plasma-nm` | Alpine's `plasma-nm` plus one patch: the mobile Wi-Fi KCM switch toggles the radio only on a user tap (otherwise it toggles forever). `pkgrel` >= 100 so it beats Alpine; rebase when Alpine bumps `pkgver`, drop once upstream ships the fix |
-| `plasma-keyboard` | Alpine's `plasma-keyboard` plus one patch: a compact floating Breeze keyboard (25% of screen height capped at width / 4.2, an outlined card lifted off the bottom edge) instead of a 30%-of-height panel. `pkgrel` >= 100; rebase when Alpine bumps `pkgver` |
+| `plasma-keyboard` | Alpine's `plasma-keyboard` plus one patch: a compact floating Breeze keyboard (25% of screen height capped at width / 4.2, an outlined card the user can drag and resize) instead of a 30%-of-height panel. `pkgrel` >= 100; rebase when Alpine bumps `pkgver` |
 | `plasma-mobile` | Alpine's `plasma-mobile` (its `0001` patch and flashlight rule unchanged) plus `0002`: Vellum quick settings, no shell text shadows, an ink-on-paper lock screen, and Folio colours that follow the scheme. Shell QML is compiled into the plugins, so it cannot be themed from outside. `pkgrel` >= 100; rebase when Alpine bumps `pkgver` |
 
 - Bump a recipe's `pkgrel` whenever its recipe or effective inputs change.
@@ -110,7 +110,10 @@ Seven standard Alpine recipes under `aports/` produce eight runtime APKs (zero
   id under `/usr/share/dc1/xdg-data` (prepended by `/etc/profile.d/dc1-vellum.sh`).
   Bump `_dc1_look_rev` there when the look-and-feel defaults change. Never
   ship keys the envmanager locks (`kwinrc` blur/convergence/task-switcher/
-  screen-edge plugins, `[Windows]`, `[Input]`, `[Wayland]`, decorations).
+  screen-edge plugins, `[Windows]` `BorderlessMaximizedWindows`/
+  `InteractiveWindowMoveEnabled`/`Placement`, `[Input]`, `[Wayland]`,
+  decorations); its locks are per key, so `/etc/xdg/kwinrc` may set other
+  keys such as `[Windows] OverlayVirtualKeyboardOnWindows`.
 - Use `dc1-migrate` (`scripts/dc1-migrate.sh`) for upgrading between releases
   or backing up/restoring user data across a clean reflash.
 

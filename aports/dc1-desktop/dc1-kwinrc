@@ -1,8 +1,11 @@
 # SPDX-License-Identifier: MIT
-# KWin effect defaults for the DC-1 "Vellum" look. Only [Plugins] effects that
-# plasma-mobile-envmanager does not manage; never add blurEnabled,
-# convergentwindowsEnabled, mobiletaskswitcherEnabled, screenedgeEnabled, or
-# [Windows]/[Input]/[Wayland]/[org.kde.kdecoration2] keys here.
+# KWin defaults for the DC-1 "Vellum" look. Only keys that
+# plasma-mobile-envmanager does not manage: it locks blurEnabled,
+# convergentwindowsEnabled, mobiletaskswitcherEnabled, screenedgeEnabled, the
+# [Windows] keys BorderlessMaximizedWindows, InteractiveWindowMoveEnabled and
+# Placement, and [Input]/[Wayland]/[org.kde.kdecoration2] keys; never add
+# those here. Its locks are per key ([$i] suffixes), so other keys in the
+# same groups still cascade from this file.
 # Owner preferences in ~/.config/kwinrc override this file.
 
 [Plugins]
@@ -18,3 +21,9 @@ wobblywindowsEnabled=false
 startupfeedbackEnabled=false
 # Enlarges the pointer when shaken; no pointer on a touch-only tablet.
 shakecursorEnabled=false
+
+[Windows]
+# The floating plasma-keyboard can be moved anywhere; draw it over the focused
+# window instead of shrinking that window to the space above the keyboard
+# (KWin's default), which leaves almost nothing once the panel is raised.
+OverlayVirtualKeyboardOnWindows=true

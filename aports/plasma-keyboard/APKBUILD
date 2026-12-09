@@ -1,14 +1,14 @@
 # Maintainer: Denys Vitali <denys@denv.it>
 # Alpine community/plasma-keyboard with one DC-1 change: the Breeze keyboard
 # is a compact floating card (25% of the screen height capped at width / 4.2,
-# at most 3.4:1, lifted off the bottom edge) instead of a 30%-of-height panel
-# (see the patch). pkgrel starts at 100 so this build strictly beats Alpine's
+# at most 3.4:1) that can be dragged anywhere and resized, instead of a
+# 30%-of-height panel (see the patch). pkgrel starts at 100 so this build strictly beats Alpine's
 # plasma-keyboard-$pkgver-r0..r99; rebase onto Alpine's recipe whenever
 # Alpine bumps pkgver.
 pkgname=plasma-keyboard
 pkgver=6.8.4
-pkgrel=101
-pkgdesc="Virtual keyboard for Qt-based desktops (DC-1 compact floating panel)"
+pkgrel=102
+pkgdesc="Virtual keyboard for Qt-based desktops (DC-1 movable compact floating panel)"
 arch="aarch64"
 url="https://invent.kde.org/plasma/plasma-keyboard"
 license="(GPL-2.0-only OR GPL-3.0-only) AND (LGPL-2.1-only OR LGPL-3.0-only)"
@@ -48,5 +48,5 @@ package() {
 
 sha512sums="
 efdd25e97997901aebcbbf93b54afb32bbbfa783f5176134ff6f3e35f1e56da3a82afc7529051a7373c126da2abd89b86c51ef3569e8c186bdbbc592051ca263  plasma-keyboard-6.8.4.tar.xz
-471c614491bc93dcddc79da43f9893432f03d8c52740525f23e621a68fe103e9b6e48474d91409eecddc0ed14b556e38b83f97ab59e67c8da1d8dcaee8870129  0001-breeze-compact-floating-keyboard.patch
+80d088fa2716092857bd00d28b90188612fdfee3783a6ab97b98bd78b3bbe3acf0a72ab561745b56ad04bfa8ef06237b93ea013ae69edccdd55e5aa31050ed64  0001-breeze-compact-floating-keyboard.patch
 "

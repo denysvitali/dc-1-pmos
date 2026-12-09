@@ -1,4 +1,4 @@
-Subject: [PATCH] breeze: a compact floating keyboard panel
+Subject: [PATCH] breeze: a compact floating keyboard you can move and resize
 
 The Breeze keyboard style makes the panel 30% of the screen height. On a
 4:3 tablet that is a 240-340 logical px keyboard, and in portrait 40% of
@@ -7,20 +7,165 @@ divided by 4.2 (about 205 px on a 1200x1600 panel at 1.4x).
 
 A non-full-width ("floating") panel was still flush with the bottom edge
 and could span the whole screen. Make it a card instead: at most 3.4 times
-as wide as it is tall and always narrower than the screen, lifted one grid
-unit off the bottom edge, rounded on every corner and outlined with a 1 px
-line instead of a drop shadow (which reads as a smudge on greyscale
-panels). The full-width panel is unchanged.
+as wide as it is tall and always narrower than the screen, rounded on every
+corner and outlined with a 1 px line instead of a drop shadow (which reads
+as a smudge on greyscale panels). The full-width panel is unchanged.
+
+The floating card gets a grab strip along its top: drag it to move the
+keyboard anywhere on screen, drag the diagonal grip at its top right to
+resize it (0.6x up to what fits), double-tap the strip to put it back.
+Position and size are stored in plasmakeyboardrc as fractions of the free
+space and a scale (floatingPanelX/Y/Scale), so they survive restarts and
+rotation.
+
+KWin places a virtual keyboard by the bounding box of its input region,
+centred and bottom-aligned in the usable area, so moving the card inside
+the full-screen window alone has no effect. InputPanelWindow gains a
+placementAnchor: one extra input-region pixel on the bottom edge, mirrored
+across the centre from the card. The bounding box is then symmetric and
+reaches the bottom, KWin leaves the window in place, and the card shows
+where it is drawn.
 
 Qt Virtual Keyboard loads the style from style.qml on disk, so the
 installed file carries the change; the copy compiled into the plugin is
 not what runs.
 ---
+diff --git a/src/inputpanelwindow.cpp b/src/inputpanelwindow.cpp
+index 098fd69..39ea5b2 100644
+--- a/src/inputpanelwindow.cpp
++++ b/src/inputpanelwindow.cpp
+@@ -32,9 +32,32 @@ void InputPanelWindow::setInteractiveRegion(QRect interactiveRegion)
+     }
+     m_interactiveRegion = interactiveRegion;
+     Q_EMIT interactiveRegionChanged();
++    updateMask();
++}
++
++QPoint InputPanelWindow::placementAnchor() const
++{
++    return m_placementAnchor;
++}
+ 
++void InputPanelWindow::setPlacementAnchor(QPoint placementAnchor)
++{
++    if (placementAnchor == m_placementAnchor) {
++        return;
++    }
++    m_placementAnchor = placementAnchor;
++    Q_EMIT placementAnchorChanged();
++    updateMask();
++}
++
++void InputPanelWindow::updateMask()
++{
+     // Set only a part of the window to be interactive
+-    setMask(QRegion(m_interactiveRegion));
++    QRegion region(m_interactiveRegion);
++    if (m_placementAnchor.x() >= 0 && m_placementAnchor.y() >= 0) {
++        region += QRect(m_placementAnchor, QSize(1, 1));
++    }
++    setMask(region);
+ }
+ 
+ void InputPanelWindow::showSettings()
+diff --git a/src/inputpanelwindow.h b/src/inputpanelwindow.h
+index 79cc5ce..efa2f78 100644
+--- a/src/inputpanelwindow.h
++++ b/src/inputpanelwindow.h
+@@ -19,6 +19,7 @@ class InputPanelWindow : public QQuickWindow
+     QML_ELEMENT
+ 
+     Q_PROPERTY(QRect interactiveRegion READ interactiveRegion WRITE setInteractiveRegion NOTIFY interactiveRegionChanged)
++    Q_PROPERTY(QPoint placementAnchor READ placementAnchor WRITE setPlacementAnchor NOTIFY placementAnchorChanged)
+ 
+ public:
+     explicit InputPanelWindow(QWindow *parent = nullptr);
+@@ -29,6 +30,14 @@ public:
+     QRect interactiveRegion() const;
+     void setInteractiveRegion(QRect interactiveRegion);
+ 
++    // An optional single pixel added to the input region. The compositor
++    // places the input panel by the bounding box of its input region
++    // (centred, aligned to the bottom of the usable area), so a pixel at the
++    // bottom screen edge, mirrored from the panel, keeps the window still
++    // and lets a floating panel sit anywhere. Negative coordinates: none.
++    QPoint placementAnchor() const;
++    void setPlacementAnchor(QPoint placementAnchor);
++
+     Q_INVOKABLE void showSettings();
+ 
+     /**
+@@ -41,7 +50,11 @@ public:
+ 
+ Q_SIGNALS:
+     void interactiveRegionChanged();
++    void placementAnchorChanged();
+ 
+ private:
++    void updateMask();
++
+     QRect m_interactiveRegion;
++    QPoint m_placementAnchor{-1, -1};
+ };
+diff --git a/src/plasmakeyboardsettings.kcfg b/src/plasmakeyboardsettings.kcfg
+index 74a5b3b..3048dea 100644
+--- a/src/plasmakeyboardsettings.kcfg
++++ b/src/plasmakeyboardsettings.kcfg
+@@ -33,6 +33,18 @@
+             <label>Whether the keyboard panel fills the screen width.</label>
+             <default>true</default>
+         </entry>
++        <entry key="floatingPanelX" type="Double">
++            <label>Horizontal position of the floating panel in the free space, from 0 (left) to 1 (right).</label>
++            <default>0.5</default>
++        </entry>
++        <entry key="floatingPanelY" type="Double">
++            <label>Vertical position of the floating panel in the free space, from 0 (top) to 1 (bottom).</label>
++            <default>1</default>
++        </entry>
++        <entry key="floatingPanelScale" type="Double">
++            <label>Size of the floating panel relative to its default size.</label>
++            <default>1</default>
++        </entry>
+         <entry key="diacriticsPopupEnabled" type="Bool">
+             <label>Whether holding a physical key shows diacritic options.</label>
+             <default>true</default>
 diff --git a/src/qml/main.qml b/src/qml/main.qml
-index 703f675..8027bee 100644
+index 703f675..ec3d8d2 100644
 --- a/src/qml/main.qml
 +++ b/src/qml/main.qml
-@@ -76,25 +76,31 @@ InputPanelWindow {
+@@ -6,6 +6,7 @@
+ */
+ 
+ import QtQuick
++import QtQuick.Shapes
+ import QtQuick.VirtualKeyboard
+ import QtQuick.VirtualKeyboard.Settings
+ 
+@@ -60,6 +61,22 @@ InputPanelWindow {
+ 
+     interactiveRegion: Qt.rect(panelWrapper.x, panelWrapper.y, panelWrapper.width, panelWrapper.height)
+ 
++    // KWin places the panel by the bounding box of its input region:
++    // centred, with its bottom on the bottom of the usable area. A pixel on
++    // the bottom edge, mirrored across the centre from the floating panel,
++    // makes that box symmetric and full-height, so KWin leaves the window
++    // where it is and the panel shows where it is drawn. Applications then
++    // keep clear of everything below the panel's top edge.
++    placementAnchor: {
++        if (panelWrapper.isFullScreenWidth) {
++            return Qt.point(-1, -1);
++        }
++        const left = Math.floor(panelWrapper.x);
++        const right = Math.ceil(panelWrapper.x + panelWrapper.width);
++        const ax = (left <= root.width - right) ? root.width - left - 1 : root.width - right;
++        return Qt.point(Math.max(0, Math.min(root.width - 1, ax)), root.height - 1);
++    }
++
+     Kirigami.ShadowedRectangle {
+         id: panelWrapper
+ 
+@@ -76,41 +93,206 @@ InputPanelWindow {
  
          color: PlasmaKeyboard.BreezeConstants.keyboardBackgroundColor
  
@@ -48,21 +193,202 @@ index 703f675..8027bee 100644
 +            color: Kirigami.ColorUtils.linearInterpolation(panelWrapper.color, Kirigami.Theme.textColor, 0.3)
          }
 +        shadow.size: 0
-+
-+        // Gap between a floating panel and the bottom screen edge
-+        readonly property real bottomGap: isFullScreenWidth ? 0 : Kirigami.Units.gridUnit
  
-         // Starting x and y centers the panel on the bottom
-         x: (root.width / 2) - (width / 2)
+-        // Starting x and y centers the panel on the bottom
+-        x: (root.width / 2) - (width / 2)
 -        y: root.height - height
-+        y: root.height - height - bottomGap
++        // Gap between a floating panel and the screen edges
++        readonly property real edgeGap: isFullScreenWidth ? 0 : Kirigami.Units.gridUnit
  
-         // Padding for background corners and panel drag area
+-        // Padding for background corners and panel drag area
 -        readonly property real padding: isFullScreenWidth ? 0 : Kirigami.Units.largeSpacing
++        // A floating panel can be moved with the grab strip along its top
++        // and resized with the grip at its top right. The position is kept
++        // as fractions of the free space (0.5, 1 is centred at the bottom)
++        // and the size as a scale of the default, so both survive rotation.
++        function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
++        readonly property real minScale: 0.6
++        readonly property real maxScale: {
++            const style = inputPanel.keyboard.style;
++            if (!style) {
++                return 1;
++            }
++            const baseWidth = style.aspectRatio * style.targetKeyboardHeight;
++            const byWidth = (root.width - 2 * (edgeGap + padding)) / baseWidth;
++            const byHeight = root.height * 0.6 / style.targetKeyboardHeight;
++            return Math.max(minScale, Math.min(byWidth, byHeight));
++        }
++        readonly property real panelScale: isFullScreenWidth ? 1 : clamp(PlasmaKeyboardSettings.floatingPanelScale, minScale, maxScale)
++
++        // set while dragging, before the result is written to the settings
++        property bool moving: false
++        property real moveX: 0
++        property real moveY: 0
++        readonly property real freeWidth: Math.max(0, root.width - width - 2 * edgeGap)
++        // keep clear of the status bar at the top
++        readonly property real topGap: isFullScreenWidth ? 0 : Kirigami.Units.gridUnit * 2.5
++        readonly property real freeHeight: Math.max(0, root.height - height - topGap - edgeGap)
++
++        x: isFullScreenWidth ? (root.width - width) / 2
++            : moving ? moveX
++            : edgeGap + clamp(PlasmaKeyboardSettings.floatingPanelX, 0, 1) * freeWidth
++        y: isFullScreenWidth ? root.height - height
++            : moving ? moveY
++            : topGap + clamp(PlasmaKeyboardSettings.floatingPanelY, 0, 1) * freeHeight
++
++        // Padding for background corners
 +        readonly property real padding: isFullScreenWidth ? 0 : Kirigami.Units.smallSpacing * 2
++        // Height of the grab strip above the keys of a floating panel
++        readonly property real stripHeight: isFullScreenWidth ? 0 : Kirigami.Units.gridUnit * 1.5
  
          // Never let width & height to be 0, otherwise it can cause problems for setting interactiveRegion
          width: inputPanel.width > 0 ? (inputPanel.width + padding * 2) : 100
+-        height: inputPanel.height > 0 ? (inputPanel.height + padding * 2) : 100
++        height: inputPanel.height > 0 ? (inputPanel.height + padding * 2 + stripHeight) : 100
++
++        function savePlacement(fx, fy, scale) {
++            PlasmaKeyboardSettings.floatingPanelX = fx;
++            PlasmaKeyboardSettings.floatingPanelY = fy;
++            PlasmaKeyboardSettings.floatingPanelScale = scale;
++            PlasmaKeyboardSettings.save();
++        }
++
++        // Grab strip: drag to move, double-tap to put the panel back
++        Item {
++            id: grabStrip
++            visible: !panelWrapper.isFullScreenWidth
++            x: 0
++            y: 0
++            width: parent.width - resizeGrip.width - panelWrapper.padding
++            height: panelWrapper.stripHeight + panelWrapper.padding
++
++            Rectangle {
++                anchors.centerIn: parent
++                anchors.horizontalCenterOffset: (resizeGrip.width + panelWrapper.padding) / 2
++                width: Kirigami.Units.gridUnit * 2.5
++                height: Math.round(Kirigami.Units.smallSpacing * 1.25)
++                radius: height / 2
++                color: Kirigami.ColorUtils.linearInterpolation(panelWrapper.color, Kirigami.Theme.textColor, moveHandler.active ? 0.8 : 0.35)
++            }
++
++            DragHandler {
++                id: moveHandler
++                target: null
++                property point startPos
++                onActiveChanged: {
++                    if (active) {
++                        startPos = Qt.point(panelWrapper.x, panelWrapper.y);
++                        panelWrapper.moveX = panelWrapper.x;
++                        panelWrapper.moveY = panelWrapper.y;
++                        panelWrapper.moving = true;
++                    } else {
++                        const fx = panelWrapper.freeWidth > 0 ? (panelWrapper.moveX - panelWrapper.edgeGap) / panelWrapper.freeWidth : 0.5;
++                        const fy = panelWrapper.freeHeight > 0 ? (panelWrapper.moveY - panelWrapper.topGap) / panelWrapper.freeHeight : 1;
++                        panelWrapper.savePlacement(panelWrapper.clamp(fx, 0, 1), panelWrapper.clamp(fy, 0, 1), panelWrapper.panelScale);
++                        panelWrapper.moving = false;
++                    }
++                }
++                onCentroidChanged: {
++                    if (!active) {
++                        return;
++                    }
++                    const dx = centroid.scenePosition.x - centroid.scenePressPosition.x;
++                    const dy = centroid.scenePosition.y - centroid.scenePressPosition.y;
++                    panelWrapper.moveX = panelWrapper.clamp(startPos.x + dx, panelWrapper.edgeGap, panelWrapper.edgeGap + panelWrapper.freeWidth);
++                    panelWrapper.moveY = panelWrapper.clamp(startPos.y + dy, panelWrapper.topGap, panelWrapper.topGap + panelWrapper.freeHeight);
++                }
++            }
++
++            TapHandler {
++                onDoubleTapped: panelWrapper.savePlacement(0.5, 1, 1)
++            }
++        }
++
++        // Resize grip: drag up or right to enlarge, down or left to shrink
++        Item {
++            id: resizeGrip
++            visible: !panelWrapper.isFullScreenWidth
++            anchors.top: parent.top
++            anchors.right: parent.right
++            width: Kirigami.Units.gridUnit * 2.5
++            height: panelWrapper.stripHeight + panelWrapper.padding
++
++            // a diagonal double arrow, drawn so it needs no icon theme
++            Shape {
++                id: resizeGlyph
++                anchors.centerIn: parent
++                width: Kirigami.Units.iconSizes.small
++                height: width
++                preferredRendererType: Shape.CurveRenderer
++                readonly property color ink: Kirigami.ColorUtils.linearInterpolation(panelWrapper.color, Kirigami.Theme.textColor, resizeHandler.active ? 0.85 : 0.5)
++                readonly property real s: width
++                readonly property real h: width * 0.38
++
++                ShapePath {
++                    strokeColor: resizeGlyph.ink
++                    strokeWidth: 1.5
++                    fillColor: "transparent"
++                    capStyle: ShapePath.RoundCap
++                    joinStyle: ShapePath.RoundJoin
++                    // shaft
++                    startX: 1; startY: resizeGlyph.s - 1
++                    PathLine { x: resizeGlyph.s - 1; y: 1 }
++                    // top right head
++                    PathMove { x: resizeGlyph.s - 1 - resizeGlyph.h; y: 1 }
++                    PathLine { x: resizeGlyph.s - 1; y: 1 }
++                    PathLine { x: resizeGlyph.s - 1; y: 1 + resizeGlyph.h }
++                    // bottom left head
++                    PathMove { x: 1; y: resizeGlyph.s - 1 - resizeGlyph.h }
++                    PathLine { x: 1; y: resizeGlyph.s - 1 }
++                    PathLine { x: 1 + resizeGlyph.h; y: resizeGlyph.s - 1 }
++                }
++            }
++
++            DragHandler {
++                id: resizeHandler
++                target: null
++                property real startScale: 1
++                property real startWidth: 1
++                property real startHeight: 1
++                onActiveChanged: {
++                    if (active) {
++                        startScale = panelWrapper.panelScale;
++                        startWidth = panelWrapper.width;
++                        startHeight = panelWrapper.height;
++                    } else {
++                        PlasmaKeyboardSettings.save();
++                    }
++                }
++                onCentroidChanged: {
++                    if (!active) {
++                        return;
++                    }
++                    const dx = centroid.scenePosition.x - centroid.scenePressPosition.x;
++                    const dy = centroid.scenePosition.y - centroid.scenePressPosition.y;
++                    // the panel grows on both sides, so the grip follows the finger
++                    const grow = dx - dy * startWidth / startHeight;
++                    const scale = startScale * (startWidth + grow) / startWidth;
++                    PlasmaKeyboardSettings.floatingPanelScale = panelWrapper.clamp(scale, panelWrapper.minScale, panelWrapper.maxScale);
++                }
++            }
++        }
+ 
+         InputPanel {
+             id: inputPanel
+             anchors {
+                 top: parent.top
+-                topMargin: parent.padding
++                topMargin: parent.padding + parent.stripHeight
+                 left: parent.left
+                 leftMargin: parent.padding
+             }
+ 
+             // height is calculated by InputPanel
+-            width: inputPanel.keyboard.style ? inputPanel.keyboard.style.aspectRatio * inputPanel.keyboard.style.targetKeyboardHeight : 0
++            width: inputPanel.keyboard.style ? inputPanel.keyboard.style.aspectRatio * inputPanel.keyboard.style.targetKeyboardHeight * panelWrapper.panelScale : 0
+ 
+             focusPolicy: Qt.NoFocus
+             externalLanguageSwitchEnabled: true
 diff --git a/src/styles/breeze/style.qml b/src/styles/breeze/style.qml
 index 3c31aef..c872bd5 100644
 --- a/src/styles/breeze/style.qml

@@ -2,9 +2,10 @@
 # Owner preferences in ~/.config/plasmakeyboardrc override this file.
 #
 # Use the floating panel. With the patched plasma-keyboard it is a compact
-# card lifted off the bottom edge: 25% of the screen height (at most the
-# screen width / 4.2), at most 3.4 times as wide as it is tall and always
-# narrower than the screen. The full-width panel would stretch the keys
+# card: 25% of the screen height (at most the screen width / 4.2), at most
+# 3.4 times as wide as it is tall and always narrower than the screen. Drag
+# its top strip to move it, its top-right grip to resize it, and double-tap
+# the strip to reset; the result is stored per user (floatingPanelX/Y/Scale). The full-width panel would stretch the keys
 # across the whole 10.5" screen.
 [General]
 panelFillScreenWidth=false

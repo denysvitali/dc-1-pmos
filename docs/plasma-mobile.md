@@ -53,9 +53,15 @@ Tap the keyboard icon to switch from the number pad to the full keyboard.
   matches the current GNOME setup. Enable locking in **Settings → Screen Locking**.
 - `dc1-desktop` ships `/etc/xdg/plasmakeyboardrc` with
   `panelFillScreenWidth=false`, which selects the floating keyboard: a card
-  lifted off the bottom edge, at most 3.4 times as wide as it is tall and
-  always narrower than the screen. To get the full-width panel back, set it
-  in `~/.config/plasmakeyboardrc` or in the keyboard KCM.
+  at most 3.4 times as wide as it is tall and always narrower than the
+  screen. Drag the strip along its top to move it, drag the diagonal grip at
+  its top right to resize it, and double-tap the strip to put it back at the
+  bottom; position and size are kept per user in `~/.config/plasmakeyboardrc`
+  (`floatingPanelX`, `floatingPanelY`, `floatingPanelScale`). `/etc/xdg/kwinrc`
+  sets `[Windows] OverlayVirtualKeyboardOnWindows=true`, so the keyboard
+  floats over the focused window instead of shrinking it. To get the
+  full-width panel back, set `panelFillScreenWidth=true` in
+  `~/.config/plasmakeyboardrc` or in the keyboard KCM.
 
 `dc1-desktop` ships the **Warm Light** quick setting
 (`/usr/share/plasma/quicksettings/it.denv.dc1.quicksetting.warmth`). A tap
@@ -118,7 +124,10 @@ and opening the keypad fades to plain paper rather than a black veil. PIN
 digits are wells that stamp to solid ink while pressed; Enter is a solid
 ink key. `plasma-keyboard` makes the keyboard 25% of the screen height, capped at the
 screen width / 4.2 (about 205 logical px instead of 343 in portrait), and
-draws the floating panel as an outlined, rounded card with a gap below it.
+draws the floating panel as an outlined, rounded card that can be moved and
+resized. KWin places a virtual keyboard by the bounding box of its input
+region (centred, bottom-aligned), so the patch adds one input pixel on the
+bottom edge, mirrored from the card, to keep KWin from re-centring it.
 Qt Virtual Keyboard loads the style from the installed `style.qml`, so a live
 test must replace that file, not just `libbreezestyle.so`.
 
