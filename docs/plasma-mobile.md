@@ -114,7 +114,9 @@ seal, without shadows, translucency or scrolling labels; it also removes the
 soft shadows under status-bar, navigation and homescreen text, and makes
 Folio's labels and fills follow the colour scheme instead of assuming a dark
 wallpaper. The lock screen clock, PIN pad and password bar are ink as well,
-and opening the keypad fades to plain paper rather than a black veil. `plasma-keyboard` makes the keyboard 25% of the screen height, capped at the
+and opening the keypad fades to plain paper rather than a black veil. PIN
+digits are wells that stamp to solid ink while pressed; Enter is a solid
+ink key. `plasma-keyboard` makes the keyboard 25% of the screen height, capped at the
 screen width / 4.2 (about 205 logical px instead of 343 in portrait), and
 draws the floating panel as an outlined, rounded card with a gap below it.
 Qt Virtual Keyboard loads the style from the installed `style.qml`, so a live

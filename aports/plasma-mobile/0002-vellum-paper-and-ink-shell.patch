@@ -1,4 +1,4 @@
-From ae01c5b33fe3a0c90498ea6ef1fdb8c831a15bbe Mon Sep 17 00:00:00 2001
+From 817220458b4879b1f09164af134f08aa7c9d3a13 Mon Sep 17 00:00:00 2001
 From: Denys Vitali <denys@denv.it>
 Date: Tue, 8 Dec 2026 21:10:51 +0100
 Subject: [PATCH] shell: paper-and-ink action drawer and homescreen for
@@ -43,7 +43,9 @@ so light and dark colour schemes both work:
 - The lock screen clock, date, PIN pad, password bar and quick action
   buttons are ink from the Complementary set instead of white, without
   text shadows, and opening the keypad fades to plain paper instead of a
-  black veil over a blurred wallpaper.
+  black veil over a blurred wallpaper. PIN digits are opaque wells that
+  stamp to solid ink while pressed, Enter is a solid ink key, Backspace a
+  bare glyph, and the password field a pill-shaped well.
 
 Behaviour, gestures, pagination and the C++ side are unchanged.
 ---
@@ -69,11 +71,11 @@ Behaviour, gestures, pagination and the C++ side are unchanged.
  .../qml/private/AbstractAppDrawerGrid.qml     |   4 +-
  .../folio/qml/private/PillTabBar.qml          |  15 ++-
  shell/contents/lockscreen/Clock.qml           |  25 ++--
- shell/contents/lockscreen/Keypad.qml          |  12 +-
+ shell/contents/lockscreen/Keypad.qml          |  32 ++++--
  shell/contents/lockscreen/LockScreen.qml      |   5 +-
- shell/contents/lockscreen/PasswordBar.qml     |  12 +-
+ shell/contents/lockscreen/PasswordBar.qml     |  16 ++-
  .../contents/lockscreen/QuickActionButton.qml |   8 +-
- 26 files changed, 243 insertions(+), 162 deletions(-)
+ 26 files changed, 262 insertions(+), 167 deletions(-)
 
 diff --git a/components/mobileshell/qml/actiondrawer/private/BrightnessItem.qml b/components/mobileshell/qml/actiondrawer/private/BrightnessItem.qml
 index 243348c..0da6be5 100644
@@ -731,41 +733,68 @@ index b5b1902..170642a 100644
          }
      }
 diff --git a/shell/contents/lockscreen/Keypad.qml b/shell/contents/lockscreen/Keypad.qml
-index e1cd52e..812bf3f 100644
+index e1cd52e..291fca8 100644
 --- a/shell/contents/lockscreen/Keypad.qml
 +++ b/shell/contents/lockscreen/Keypad.qml
-@@ -16,4 +16,8 @@ import org.kde.kirigami as Kirigami
+@@ -16,4 +16,11 @@ import org.kde.kirigami as Kirigami
  Item {
      id: root
 +    // Vellum: ink on the paper wallpaper, from the Complementary set
 +    Kirigami.Theme.inherit: false
 +    Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
 +    readonly property color ink: Kirigami.Theme.textColor
++    readonly property color paper: Kirigami.Theme.backgroundColor
++    // the faint well of an idle quick settings tile
++    readonly property color well: Kirigami.ColorUtils.linearInterpolation(paper, ink, 0.07)
      required property real openProgress
      required property var lockScreenState
-@@ -121,5 +125,5 @@ Item {
+@@ -120,6 +127,6 @@ Item {
+             text: root.lockScreenState.pinLabel
              font.pointSize: 12
-             font.bold: true
+-            font.bold: true
 -            color: 'white'
++            font.weight: Font.DemiBold
 +            color: root.ink
  
              // Enforce extra margin at top of vertical container
-@@ -189,6 +193,6 @@ Item {
-                     readonly property real restingOpacity: (modelData !== "R" && modelData !== "E") ? 0.2 : 0.0
+@@ -186,9 +193,18 @@ Item {
+                 }
+ 
++                // Vellum: digits are opaque wells that stamp to solid ink while
++                // pressed; Enter is always ink (the one primary action);
++                // Backspace is a bare glyph.
++                readonly property bool isDigit: modelData !== "R" && modelData !== "E"
++                readonly property bool inked: modelData === "E" || (isDigit && button.pressed)
++
+                 background: Rectangle {
+-                    readonly property real restingOpacity: (modelData !== "R" && modelData !== "E") ? 0.2 : 0.0
                      radius: width
 -                    color: Qt.rgba(255, 255, 255,
 -                                    button.pressed ? 0.5 : restingOpacity)
-+                    color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b,
-+                                    button.pressed ? 0.25 : restingOpacity * 0.4)
++                    color: button.inked ? root.ink
++                         : button.isDigit ? root.well
++                         : button.pressed ? root.well : "transparent"
++                    Behavior on color {
++                        ColorAnimation { duration: Kirigami.Units.shortDuration / 2 }
++                    }
                  }
  
-@@ -222,5 +226,5 @@ Item {
+@@ -222,5 +238,5 @@ Item {
                          anchors.centerIn: parent
                          font.pointSize: 18
 -                        color: 'white'
-+                        color: root.ink
++                        color: button.inked ? root.paper : root.ink
                      }
  
+@@ -231,6 +247,6 @@ Item {
+                         height: Kirigami.Units.iconSizes.small
+                         source: modelData === "R" ? "edit-clear" : "go-next"
+-                        Kirigami.Theme.inherit: false
+-                        Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
++                        isMask: true
++                        color: button.inked ? root.paper : root.ink
+                     }
+                 }
 diff --git a/shell/contents/lockscreen/LockScreen.qml b/shell/contents/lockscreen/LockScreen.qml
 index 9aeb2cf..0fa5922 100644
 --- a/shell/contents/lockscreen/LockScreen.qml
@@ -781,7 +810,7 @@ index 9aeb2cf..0fa5922 100644
              }
  
 diff --git a/shell/contents/lockscreen/PasswordBar.qml b/shell/contents/lockscreen/PasswordBar.qml
-index 123e1e5..272069b 100644
+index 123e1e5..cbd64c8 100644
 --- a/shell/contents/lockscreen/PasswordBar.qml
 +++ b/shell/contents/lockscreen/PasswordBar.qml
 @@ -14,4 +14,8 @@ import org.kde.plasma.private.mobileshell.shellsettingsplugin as ShellSettings
@@ -801,12 +830,20 @@ index 123e1e5..272069b 100644
 +    readonly property color headerTextColor: ink
 +    readonly property color headerTextInactiveColor: Qt.rgba(ink.r, ink.g, ink.b, 0.4)
  
-     radius: Kirigami.Units.largeSpacing
+-    radius: Kirigami.Units.largeSpacing
 -    color: Qt.rgba(255, 255, 255, 0.2)
-+    color: Qt.rgba(ink.r, ink.g, ink.b, 0.08)
++    radius: height / 2
++    color: Kirigami.ColorUtils.linearInterpolation(Kirigami.Theme.backgroundColor, ink, 0.07)
  
      // model for shown dots
-@@ -193,5 +197,5 @@ Rectangle {
+@@ -187,4 +191,6 @@ Rectangle {
+             anchors.bottom: parent.bottom
+             anchors.margins: Kirigami.Units.smallSpacing
++            // clear of the pill's rounded end
++            anchors.rightMargin: root.height / 4
+ 
+             // Don't show if the PIN display overlaps it
+@@ -193,5 +199,5 @@ Rectangle {
              implicitWidth: height
              icon.name: root.lockScreenState.isKeyboardMode ? "input-dialpad-symbolic" : "input-keyboard-virtual-symbolic"
 -            icon.color: 'white'
