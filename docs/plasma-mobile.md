@@ -122,7 +122,8 @@ Folio's labels and fills follow the colour scheme instead of assuming a dark
 wallpaper. The lock screen clock, PIN pad and password bar are ink as well,
 and opening the keypad fades to plain paper rather than a black veil. PIN
 digits are wells that stamp to solid ink while pressed; Enter is a solid
-ink key. `plasma-keyboard` makes the keyboard 25% of the screen height, capped at the
+ink key. The status bar shows a compact date ("Wed 9 Dec") one step dimmer
+than the time, and the app drawer search field is an ink-on-paper pill. `plasma-keyboard` makes the keyboard 25% of the screen height, capped at the
 screen width / 4.2 (about 205 logical px instead of 343 in portrait), and
 draws the floating panel as an outlined, rounded card that can be moved and
 resized. KWin places a virtual keyboard by the bounding box of its input

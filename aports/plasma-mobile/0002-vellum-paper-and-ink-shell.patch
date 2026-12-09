@@ -1,4 +1,4 @@
-From 817220458b4879b1f09164af134f08aa7c9d3a13 Mon Sep 17 00:00:00 2001
+From d054f41fbecb25a17256a4fd864072e3fb22e09f Mon Sep 17 00:00:00 2001
 From: Denys Vitali <denys@denv.it>
 Date: Tue, 8 Dec 2026 21:10:51 +0100
 Subject: [PATCH] shell: paper-and-ink action drawer and homescreen for
@@ -40,6 +40,11 @@ so light and dark colour schemes both work:
   folder and press highlights are ink tints, and the app drawer, search
   and settings backdrops lay paper over the wallpaper instead of dimming
   it.
+- The status bar date is compact ("Wed 9 Dec", or "Wed Dec 9" where the
+  locale puts the month first) and one step dimmer than the time, instead
+  of the full long date. The app drawer search field is a pill-shaped
+  well with ink text and a regular-weight placeholder instead of bold
+  white on a white tint.
 - The lock screen clock, date, PIN pad, password bar and quick action
   buttons are ink from the Complementary set instead of white, without
   text shadows, and opening the keypad fades to plain paper instead of a
@@ -59,7 +64,9 @@ Behaviour, gestures, pagination and the C++ side are unchanged.
  .../private/QuickSettingsPanel.qml            |  13 ++-
  .../qml/components/TextDropShadow.qml         |   4 +-
  .../qml/navigationpanel/NavigationPanel.qml   |   4 +-
+ .../mobileshell/qml/statusbar/ClockText.qml   |  11 +-
  .../mobileshell/qml/statusbar/StatusBar.qml   |   4 +-
+ .../homescreens/folio/qml/AppDrawerHeader.qml |  13 ++-
  .../qml/ExpandedCategoryAppGridTitle.qml      |   4 +-
  .../homescreens/folio/qml/FolderViewTitle.qml |   8 +-
  .../folio/qml/delegate/AbstractDelegate.qml   |   6 +-
@@ -75,7 +82,7 @@ Behaviour, gestures, pagination and the C++ side are unchanged.
  shell/contents/lockscreen/LockScreen.qml      |   5 +-
  shell/contents/lockscreen/PasswordBar.qml     |  16 ++-
  .../contents/lockscreen/QuickActionButton.qml |   8 +-
- 26 files changed, 262 insertions(+), 167 deletions(-)
+ 28 files changed, 279 insertions(+), 174 deletions(-)
 
 diff --git a/components/mobileshell/qml/actiondrawer/private/BrightnessItem.qml b/components/mobileshell/qml/actiondrawer/private/BrightnessItem.qml
 index 243348c..0da6be5 100644
@@ -481,6 +488,32 @@ index d0828a7..7168e61 100644
 +        visible: false
          source: icons
          blurMax: 16
+diff --git a/components/mobileshell/qml/statusbar/ClockText.qml b/components/mobileshell/qml/statusbar/ClockText.qml
+index 4ae23de..01e244c 100644
+--- a/components/mobileshell/qml/statusbar/ClockText.qml
++++ b/components/mobileshell/qml/statusbar/ClockText.qml
+@@ -18,4 +18,5 @@ import org.kde.kirigami as Kirigami
+ RowLayout {
+     id: clockText
++    spacing: Kirigami.Units.largeSpacing
+ 
+     required property int fontPixelSize
+@@ -37,6 +38,14 @@ RowLayout {
+         visible: ShellSettings.Settings.dateInStatusBar && !root.showSecondRow
+ 
+-        text: clockSource.dateTime.toLocaleDateString(Qt.locale(), Locale.LongFormat)
++        // Vellum: a compact date ("Wed 9 Dec", or "Wed Dec 9" where the
++        // locale puts the month first), one step dimmer than the time
++        text: {
++            const locale = Qt.locale();
++            const shortFormat = locale.dateFormat(Locale.ShortFormat);
++            const monthFirst = shortFormat.indexOf("M") >= 0 && shortFormat.indexOf("M") < shortFormat.indexOf("d");
++            return locale.toString(clockSource.dateTime, monthFirst ? "ddd MMM d" : "ddd d MMM");
++        }
+         color: Kirigami.Theme.textColor
++        opacity: 0.6
+         verticalAlignment: Qt.AlignVCenter
+         font.pixelSize: fontPixelSize
 diff --git a/components/mobileshell/qml/statusbar/StatusBar.qml b/components/mobileshell/qml/statusbar/StatusBar.qml
 index 0c69f89..322eb05 100644
 --- a/components/mobileshell/qml/statusbar/StatusBar.qml
@@ -496,6 +529,34 @@ index 0c69f89..322eb05 100644
 +        visible: false
          source: control
          blurMax: 16
+diff --git a/containments/homescreens/folio/qml/AppDrawerHeader.qml b/containments/homescreens/folio/qml/AppDrawerHeader.qml
+index 0d10d83..4c8fa12 100644
+--- a/containments/homescreens/folio/qml/AppDrawerHeader.qml
++++ b/containments/homescreens/folio/qml/AppDrawerHeader.qml
+@@ -82,7 +82,10 @@ ColumnLayout {
+             Layout.alignment: Qt.AlignHCenter
+ 
++            // Vellum: a pill-shaped well in the paper, like the brightness
++            // control, a step deeper while focused
+             background: Rectangle {
+-                radius: Kirigami.Units.cornerRadius
+-                color: Qt.rgba(255, 255, 255, (searchField.hovered || searchField.focus) ? 0.2 : 0.15)
++                radius: height / 2
++                color: Kirigami.ColorUtils.linearInterpolation(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor,
++                                                               (searchField.hovered || searchField.focus) ? 0.11 : 0.07)
+ 
+                 Behavior on color { ColorAnimation {} }
+@@ -98,8 +101,6 @@ ColumnLayout {
+             horizontalAlignment: QQC2.TextField.AlignHCenter
+             placeholderText: i18nc("@info:placeholder", "Search applications…")
+-            placeholderTextColor: Qt.rgba(255, 255, 255, 0.8)
+-            color: 'white'
+-
+-            font.weight: Font.Bold
++            placeholderTextColor: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.55)
++            color: Kirigami.Theme.textColor
+ 
+             // when searching, we switch to the "All Apps" page since we are not filtering any other pages
 diff --git a/containments/homescreens/folio/qml/ExpandedCategoryAppGridTitle.qml b/containments/homescreens/folio/qml/ExpandedCategoryAppGridTitle.qml
 index 70a3a9a..f462aa0 100644
 --- a/containments/homescreens/folio/qml/ExpandedCategoryAppGridTitle.qml
