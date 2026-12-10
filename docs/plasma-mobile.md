@@ -71,6 +71,10 @@ Tap the keyboard icon to switch from the number pad to the full keyboard.
   Plasma's autostart loader keeps the first file of each name, and upstream
   `startplasmamobile` prepends `/etc/xdg`, which would shadow these overrides;
   our `plasma-mobile` patch `0003` keeps the inherited order instead.
+  Bluetooth's `obexd` (Alpine builds it with phonebook support) still
+  D-Bus-activates `evolution-source-registry`, `evolution-addressbook-factory`
+  and `goa-daemon` when bluedevil starts it, about 125 MB on 2026-12-10; only
+  replacing `obexd` would avoid that, at the cost of Bluetooth file transfer.
 - `/etc/xdg/kded5rc` (kded6 still reads that name) stops four kded modules
   from autoloading: `oom_notifier` (watches systemd units), `baloosearchmodule`
   (baloo's indexer is not installed), `smbwatcher` and `remotenotifier`. That
