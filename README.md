@@ -79,7 +79,7 @@ model and records sourced board specifications.
   or auto-migrated. On an existing postmarketOS install, run
   `sudo dc1-migrate opt-in` to explicitly accept, back up your data, and fetch
   the verified Vanilla Alpine installer. On Vanilla Alpine,
-  `/etc/periodic/weekly/dc1-update` (or `sudo dc1-migrate upgrade`) tracks
+  `dc1-update` (run weekly by `crond`, or `sudo dc1-migrate upgrade`) tracks
   `alpine-latest` automatically; opt out with `touch /var/lib/dc1/no-auto-update`.
 - **Charging while powered off is experimental.** The shipped logic is
   designed so plugging USB power into a cleanly powered-off DC-1 boots a

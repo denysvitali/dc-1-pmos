@@ -20,8 +20,8 @@ to the real kernel. Its failure paths hand the original LK tree to Linux.
 Network loss does not trigger automatic reboots. The hardware watchdog and
 pre-switch-root rescue lease remain; see [Debugging and recovery](debugging.md).
 
-Updates use the same A/B safety boundary. `dc1-update.timer` runs `apk update`
-and `apk upgrade`; when the installed kernel changes, `dc1-boot-sync` downloads
+Updates use the same A/B safety boundary. The weekly `dc1-update` (from
+`crond`) runs `apk update` and `apk upgrade`; when the installed kernel changes, `dc1-boot-sync` downloads
 and verifies the matching dtbswap boot image, writes and reads back the inactive
 slot, and arms it for one attempt while retaining the proven slot as fallback.
 A successful boot marks the new slot proven, while the boot-time sync service

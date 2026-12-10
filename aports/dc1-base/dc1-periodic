@@ -1,0 +1,126 @@
+#!/bin/sh
+# dc1-periodic -- run-parts entry for DC-1 maintenance jobs.
+#
+# Installed as /etc/periodic/hourly/<job>; busybox crond runs it from
+# /etc/crontabs/root every hour and the basename selects
+# /usr/libexec/<job> (dc1-update, dc1-fstrim). The jobs are weekly, but
+# crond has no catch-up: a fixed weekly slot (Saturday 03:00) is simply lost
+# whenever the tablet is off. So this wrapper runs hourly and starts the job
+# only once its last completed run is a week old, which turns "weekly at a
+# fixed time" into "once a week, at the first hour the tablet is up".
+#
+# Gates (a skipped run leaves the stamp alone, so the next hour retries):
+#   - only in the default runlevel, so any other softlevel (nonetwork, a
+#     headless charging runlevel) never starts maintenance; crond itself is
+#     enabled only in default;
+#   - not while a battery reports Discharging below 30 %: a power loss in
+#     the middle of `apk upgrade` is the worst time to lose it;
+#   - one instance per job (flock), so a slow run is never doubled up.
+#
+# The job's exit status decides the stamp: 75 (EX_TEMPFAIL: offline, opted
+# out, deferred) retries next hour; anything else, success or a real
+# failure, waits a week. Job output goes to syslog (busybox crond has no
+# mailer, so it would otherwise be discarded).
+#
+# Library mode for the offline tests: DC1_PERIODIC_LIB=1 sources this file
+# for the pure functions without running anything.
+set -eu
+
+PERIOD=${DC1_PERIODIC_PERIOD:-604800}
+STAMP_DIR=${DC1_PERIODIC_STAMP_DIR:-/var/lib/dc1/periodic}
+LOCK_DIR=${DC1_PERIODIC_LOCK_DIR:-/run}
+LIBEXEC=${DC1_PERIODIC_LIBEXEC:-/usr/libexec}
+SUPPLY_DIR=${DC1_POWER_SUPPLY_DIR:-/sys/class/power_supply}
+MIN_BATTERY=30
+
+# is_due STAMP_FILE NOW -> 0 when the job should run. A missing, unreadable
+# or future stamp (clock was wrong when it was written) counts as due.
+is_due() {
+	[ -r "$1" ] || return 0
+	last=$(head -n 1 "$1" 2>/dev/null) || return 0
+	case "$last" in
+		''|*[!0-9]*) return 0 ;;
+	esac
+	[ "$last" -le "$2" ] || return 0
+	[ $(($2 - last)) -ge "$PERIOD" ]
+}
+
+# battery_low -> 0 when some battery is discharging below MIN_BATTERY.
+battery_low() {
+	for supply in "$SUPPLY_DIR"/*; do
+		[ "$(cat "$supply/type" 2>/dev/null)" = Battery ] || continue
+		[ "$(cat "$supply/status" 2>/dev/null)" = Discharging ] || continue
+		capacity=$(cat "$supply/capacity" 2>/dev/null) || continue
+		case "$capacity" in
+			''|*[!0-9]*) continue ;;
+		esac
+		[ "$capacity" -lt "$MIN_BATTERY" ] && return 0
+	done
+	return 1
+}
+
+current_runlevel() {
+	if [ -n "${DC1_RUNLEVEL:-}" ]; then
+		printf '%s\n' "$DC1_RUNLEVEL"
+	else
+		rc-status -r 2>/dev/null || :
+	fi
+}
+
+# run_job JOB -> runs the gated job; never fails the crond run-parts loop.
+run_job() {
+	job=$1
+	stamp="$STAMP_DIR/$job.last"
+	now=$(date +%s)
+	is_due "$stamp" "$now" || return 0
+	level=$(current_runlevel)
+	if [ "$level" != default ]; then
+		echo "skipped: runlevel '$level' is not default"
+		return 0
+	fi
+	if battery_low; then
+		echo "deferred: battery discharging below $MIN_BATTERY%"
+		return 0
+	fi
+	[ -x "$LIBEXEC/$job" ] || {
+		echo "skipped: $LIBEXEC/$job is missing"
+		return 0
+	}
+
+	exec 9>"$LOCK_DIR/dc1-periodic-$job.lock"
+	if ! flock -n 9; then
+		echo "skipped: a previous run is still active"
+		return 0
+	fi
+	# The job must not inherit the lock: a daemon it (re)starts through a
+	# package script would otherwise hold it until the next reboot.
+	rc=0
+	"$LIBEXEC/$job" --cron </dev/null 9>&- 2>&1 || rc=$?
+	if [ "$rc" -eq 75 ]; then
+		echo "deferred (exit 75); retrying next hour"
+		return 0
+	fi
+	mkdir -p "$STAMP_DIR"
+	printf '%s\n' "$now" >"$stamp.tmp" && mv -f "$stamp.tmp" "$stamp"
+	echo "finished (exit $rc); next run in about a week"
+}
+
+if [ -n "${DC1_PERIODIC_LIB:-}" ]; then
+	return 0 2>/dev/null || exit 0
+fi
+
+# crond does not promise a PATH; the jobs need apk, curl, fstrim, rc-status.
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+
+job=$(basename -- "$0")
+case "$job" in
+	dc1-update|dc1-fstrim) ;;
+	*) echo "dc1-periodic: unknown job '$job'" >&2; exit 0 ;;
+esac
+if command -v logger >/dev/null 2>&1 && [ -z "${DC1_PERIODIC_NO_SYSLOG:-}" ]; then
+	run_job "$job" 2>&1 | logger -t "$job" -p daemon.notice
+else
+	run_job "$job"
+fi
+exit 0

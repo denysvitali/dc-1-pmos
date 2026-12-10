@@ -208,7 +208,7 @@ noted):
 
 | Flag | Effect when present | Consumed by |
 | --- | --- | --- |
-| `/var/lib/dc1/no-auto-update` | `dc1-update.timer` skips its `apk update`/`apk upgrade` and parity report | `dc1-update` |
+| `/var/lib/dc1/no-auto-update` | The weekly `dc1-update` skips its `apk update`/`apk upgrade` and parity report | `dc1-update` |
 | `/var/lib/dc1/no-charging-mode` | Charging mode never engages; a plugged-in poweroff boot reaches the desktop | `dc1-charging-generator` |
 
 State files (not opt-outs; do not create by hand):
@@ -216,6 +216,8 @@ State files (not opt-outs; do not create by hand):
 | Path | Meaning | Written by |
 | --- | --- | --- |
 | `/var/lib/dc1/first-boot-apps-done` | First-boot app set finished; a gate for charging mode (an unprovisioned system always boots to the desktop) | `dc1-first-boot` |
+| `/var/lib/dc1/crond-enabled` | `crond` was added to the default runlevel once (image build or `dc1-base` upgrade); an owner who removes it keeps it removed | `build-rootfs.sh`, `dc1-base.post-install`/`post-upgrade` |
+| `/var/lib/dc1/periodic/<job>.last` | Epoch of the last completed weekly `dc1-update`/`dc1-fstrim`; delete it to run the job at the next full hour | `dc1-periodic` |
 | `/var/lib/dc1/hwdrivers-retired` | `dc1-base` upgrade already removed the redundant `hwdrivers` coldplug from `sysinit` once; an owner who re-adds it keeps it | `dc1-base.post-upgrade` |
 | `/var/lib/dc1/poweroff-clean` | Epoch timestamp of the last clean shutdown (expires after 7 days); the fallback charging-mode signal | `dc1-poweroff-flag.service` (ExecStop) |
 
@@ -223,7 +225,7 @@ Units worth knowing (all from the device package unless noted):
 
 | Unit | Job |
 | --- | --- |
-| `dc1-update.timer` | Post-boot + weekly `apk upgrade`, convergence parity report |
+| `crond` + `dc1-periodic` | Hourly check that runs `dc1-update` (`apk upgrade`, convergence parity report) and `dc1-fstrim` once a week, default runlevel only |
 | `dc1-boot-sync` | Writes the inactive A/B slot with a new kernel/boot image, read-back verified (the OTA path); starts after the display manager |
 | `dc1-usb-gadget` | Owns the UDC; completes the ACM+ECM gadget tree in place |
 | `dc1-audio` | Applies and reads back the known-good ALSA mixer state in one batch, before the display manager |

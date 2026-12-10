@@ -178,6 +178,10 @@ grep -E 'ATTR\{min_freq\}' "$base_dir/90-dc1.rules" &&
 
 grep -E '^[[:space:]]*for svc in .*hwdrivers' "$script_dir/build-rootfs.sh" &&
 	fail "rootfs enables hwdrivers again; udev-trigger already coldplugs modules" || :
+grep -qF 'runlevels/default/crond' "$script_dir/build-rootfs.sh" ||
+	fail "rootfs no longer enables crond; /etc/periodic jobs would never run"
+grep -qF '/etc/periodic/hourly/$job' "$base_dir/APKBUILD" ||
+	fail "dc1-base no longer installs the hourly dc1-periodic entries"
 
 for helper in \
 	"$base_dir/dc1-gpu-freq" \
@@ -190,6 +194,8 @@ for helper in \
 	"$base_dir/dc1-gpu" \
 	"$base_dir/dc1-owner-settings" \
 	"$base_dir/dc1-update" \
+	"$base_dir/dc1-periodic" \
+	"$base_dir/dc1-fstrim" \
 	"$base_dir/dc1-migrate" \
 	"$base_dir/dc1-warmth" \
 	"$base_dir/dc1-usb-gadget" \

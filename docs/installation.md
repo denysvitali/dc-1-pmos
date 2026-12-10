@@ -182,9 +182,15 @@ kernel log.
 Installed Vanilla Alpine systems track the rolling release automatically —
 reflashing is not needed for normal updates:
 
-- Run `sudo dc1-migrate upgrade` at any time (or let `/etc/periodic/weekly/dc1-update`
-  run automatically) to verify repository trust, run `apk update && apk upgrade`,
+- Run `sudo dc1-migrate upgrade` at any time (or let `dc1-update` run
+  automatically) to verify repository trust, run `apk update && apk upgrade`,
   and arm any updated `linux-dc1` kernel in the inactive A/B boot slot.
+- `crond` (default runlevel) checks hourly and runs `dc1-update` once a week,
+  at the first hour the tablet is up after the previous run, so weeks spent
+  powered off are caught up. It waits while a battery is discharging below
+  30 % and retries hourly while offline; it never reboots. A weekly `fstrim /`
+  (`dc1-fstrim`) runs the same way. Output goes to syslog
+  (`/var/log/messages`, tags `dc1-update` and `dc1-fstrim`).
 - Kernel updates take effect on the next reboot, keeping the previous slot as
   fallback.
 - Summaries land in `/var/lib/dc1/update-state`, reporting version parity for
@@ -192,6 +198,8 @@ reflashing is not needed for normal updates:
   `dc1-audio`, `plasma-nm`, `plasma-keyboard`, `plasma-mobile`, `dc1-desktop`)
   against the rolling release.
 - Opt out of automatic updates with `touch /var/lib/dc1/no-auto-update`.
+  `sudo rc-update del crond default` stops all scheduled maintenance and
+  stays in effect across upgrades.
 - Upgrades keep autologin. Provisioning writes your account into
   `/etc/sddm.conf.d/10-dc1.conf`; `dc1-desktop` merges new packaged defaults
   into that file, keeps your `User=` and removes `10-dc1.conf.apk-new`,

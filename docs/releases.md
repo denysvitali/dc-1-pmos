@@ -25,7 +25,8 @@ an installer for a particular published tag.
 
 Installed devices retain the normal automatic-update policy. To keep a chosen
 build after installation, create `/var/lib/dc1/no-auto-update` before the first
-scheduled update (for example from the recovery shell before first login):
+scheduled update, which runs at the first full hour the tablet is up
+(for example from the recovery shell before first login):
 
 ```sh
 sudo touch /var/lib/dc1/no-auto-update

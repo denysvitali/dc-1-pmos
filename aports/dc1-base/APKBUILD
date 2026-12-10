@@ -1,12 +1,13 @@
 # Maintainer: Denys Vitali <denys@denv.it>
 pkgname=dc1-base
 pkgver=2.0.0
-pkgrel=7
+pkgrel=8
 pkgdesc="Daylight DC-1 core hardware bring-up, A/B boot sync, OpenRC services, and update tools"
 url="https://github.com/denysvitali/dc-1-pmos"
 arch="aarch64"
 license="MIT"
 depends="
+	busybox-openrc
 	curl
 	e2fsprogs-extra
 	eudev
@@ -59,6 +60,8 @@ source="
 	dc1-sleep-on-blank
 	dc1-sleep-on-blank.initd
 	dc1-update
+	dc1-periodic
+	dc1-fstrim
 	dc1-migrate
 	dc1-warmth
 	dc1-owner-settings
@@ -117,7 +120,13 @@ package() {
 	install -Dm755 "$srcdir"/dc1-sleep-on-blank "$pkgdir"/usr/libexec/dc1-sleep-on-blank
 	install -Dm755 "$srcdir"/dc1-owner-settings "$pkgdir"/usr/libexec/dc1-owner-settings
 	install -Dm755 "$srcdir"/dc1-update "$pkgdir"/usr/libexec/dc1-update
-	install -Dm755 "$srcdir"/dc1-update "$pkgdir"/etc/periodic/weekly/dc1-update
+	install -Dm755 "$srcdir"/dc1-fstrim "$pkgdir"/usr/libexec/dc1-fstrim
+	# busybox crond runs /etc/periodic/hourly; dc1-periodic picks the job by
+	# its name and runs it once a week (see the script). No dots in the names:
+	# run-parts skips them.
+	for job in dc1-update dc1-fstrim; do
+		install -Dm755 "$srcdir"/dc1-periodic "$pkgdir"/etc/periodic/hourly/$job
+	done
 	install -Dm755 "$srcdir"/dc1-migrate "$pkgdir"/usr/sbin/dc1-migrate
 	install -Dm755 "$srcdir"/dc1-warmth "$pkgdir"/usr/bin/dc1-warmth
 
@@ -187,10 +196,12 @@ e169c7752f1ae4a3eb9f1293174a7c408290f3d7730e6d1de67dd85e295e314932258c01cb5eaaf6
 d232beba1c35ff7f89675cefed0be99ecf2d156d82e345bc46bfd457c0227ca48fe3de364f0582d1ba09087b8027c7de91df012ca7a7ea609f4f8c7224a8a502  dc1-battery-state.initd
 7c358b524e9cb82fe880bbdbc8f71d1574520d1ff14a811c7230f541c9f2024e6f27a9be847e30f11693e91300399a21006c537581dfc23827eb57ff1bf4f325  dc1-boot-sync
 e2b45dfcdc4c7d561787f2ff7515b6b9deeb167367a231baa40562699b3c3062a8a30d0704c646ce67d449538746712f70554328a46034f5407688825014848f  dc1-boot-sync.initd
-e033598bcca7a6453868e333cab34894e8e8d2ad8ff04cc97b68d198cfd0107a0efc7165b43d96d19341189a94e050dd2647e0f4c86f9c196caf4684fb6c5dfb  dc1-boot-order.conf
+97c3b33a4f8f2ec3db892a6d73612eb3fb1709df71d9af41e6eaa07c954f19342d013db71082fd6284bef420364ed791b8467edb86ec0587cb556846a7a5edf3  dc1-boot-order.conf
 7906a8a2843de4e6467c8b71b97513939d6b367ff00af56aa4227db93aab5df1ed45a7ee3fa0dc4484b659e8c1f7c7642add6994fa019604cb0845c1501f0467  dc1-sleep-on-blank
 51ce5ee7676408ec13083acf254c3f32cd1afb46b2600f41a784fc1789cec95f04e6e273ba6b3133b52907d6ffe643f05d8a1a8a01f2ddc6591e58c1b7eb9902  dc1-sleep-on-blank.initd
-b81003e70083b76658e1e1771427c21daec89f4c46b70b1ee6b67a09dd954cdc78afed3c8581d624e98f2be086c003c096bdedd8648fc01583559affedf317df  dc1-update
+48491ca813ca4a828856b0f942295ae458eec300ca05b823706aacd4348c1a975a253fc7c6eba3a3010988bba519f2883e4e964bb80369d13853722674aa170a  dc1-update
+1e22696d24b287f729a03333332c2be56086223d31e15e972ac64b917b1da125b5d34998a33baa68645b8824246240f07169a5a77dcd6e0fb27d6cce5cdfa188  dc1-periodic
+0b682a7ecdf60bdbfe30a3014676c74d9b3cf419557e953703698f10965e86236edc5aaa69ab9a6560de76768eb69d825b69ad99f727707787f8278f5bb21d7e  dc1-fstrim
 19d098fc1e9c9ac5dc0c3698acc4430e315fb90de269e459a68216a9392ac68f2780dc587b4c1b68af7140a761f26942e92a9cfdbc5f3216c5679cdb17b15195  dc1-migrate
 dbe57e11023144009cec1b83951f6c3fb7f0d89116a6645ab5c53d650770515610faaac143aa587f6d2697f3700d6e23b4f82168b5d576d9c79a1bd3c310f0f0  dc1-warmth
 bd11da80534ff885bd050ffd532c06191283ed77ae7f77044cc536d2511e13dc5897766fe0073dc3359ea56a2a4f141d396c46fa7ce9f010e5bcc53280b53f1f  dc1-owner-settings

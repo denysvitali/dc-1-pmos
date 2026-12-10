@@ -190,12 +190,22 @@ EOF
 	# polkit is not listed: polkitd is D-Bus activated. elogind activates it
 	# when the autologin session opens, before OpenRC would reach polkit, and
 	# a second, supervised polkitd then loses the bus name and is marked failed.
+	# crond runs /etc/periodic: dc1-base's weekly dc1-update and dc1-fstrim.
+	# Default runlevel only, so no other softlevel starts maintenance; the
+	# marker tells dc1-base.post-upgrade the image already enabled it, so an
+	# owner's later `rc-update del crond default` sticks.
 	for svc in udev-postmount dbus elogind networkmanager bluetooth iio-sensor-proxy \
-		chronyd dc1-audio dc1-bluetooth dc1-frontlight dc1-screen-backlight \
+		chronyd crond dc1-audio dc1-bluetooth dc1-frontlight dc1-screen-backlight \
 		dc1-rtcsync dc1-battery-state dc1-boot-sync dc1-first-boot sddm; do
 		[ -f "$rootfs_dir/etc/init.d/$svc" ] &&
 			ln -sf "/etc/init.d/$svc" "$rootfs_dir/etc/runlevels/default/$svc"
 	done
+	[ -L "$rootfs_dir/etc/runlevels/default/crond" ] || {
+		echo "ERROR: rootfs has no crond; dc1-update would never run" >&2
+		exit 1
+	}
+	mkdir -p "$rootfs_dir/var/lib/dc1"
+	: >"$rootfs_dir/var/lib/dc1/crond-enabled"
 	for svc in mount-ro killprocs savecache; do
 		[ -f "$rootfs_dir/etc/init.d/$svc" ] &&
 			ln -sf "/etc/init.d/$svc" "$rootfs_dir/etc/runlevels/shutdown/$svc"

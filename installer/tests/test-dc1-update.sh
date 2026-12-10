@@ -1,5 +1,6 @@
 #!/bin/sh
-# Offline tests for the updater's opt-out gate and truthful result state.
+# Offline tests for the updater's opt-out gate, --cron deferrals and
+# truthful result state.
 # Mocks keep the full script away from apk, the network, and /var/lib/dc1.
 set -eu
 
@@ -35,8 +36,9 @@ chmod +x "$TMP/bin/curl"
 run_update() {
 	DC1_VAR_DIR="$TMP/var" \
 	DC1_TEST_APK_LOG="$TMP/apk.log" \
+	DC1_UPDATE_RETRY_SLEEP=0 \
 	PATH="$TMP/bin:/bin:/usr/bin" \
-		sh "$UPDATE"
+		sh "$UPDATE" "$@" 2>/dev/null
 }
 
 echo "-- opt-out marker prevents every apk action"
@@ -57,5 +59,41 @@ grep -qx 'apk_upgrade=no' "$TMP/var/update-state" ||
 	fail "state did not record the failed upgrade"
 grep -qx 'parity_behind=unknown' "$TMP/var/update-state" ||
 	fail "state did not record unavailable parity"
+
+echo "-- --cron: opted out exits 75 (retry hourly) without apk"
+: >"$TMP/apk.log"
+: >"$TMP/var/no-auto-update"
+rc=0; run_update --cron || rc=$?
+[ "$rc" -eq 75 ] || fail "--cron opt-out returned $rc, not 75"
+[ ! -s "$TMP/apk.log" ] || fail "--cron ran apk despite no-auto-update"
+rm -f "$TMP/var/no-auto-update"
+
+echo "-- --cron: a pending local-kernel transaction defers without apk"
+mkdir -p "$TMP/var/local-kernel"
+: >"$TMP/var/local-kernel/pending.json"
+rc=0; run_update --cron || rc=$?
+[ "$rc" -eq 75 ] || fail "--cron with a pending kernel returned $rc"
+[ ! -s "$TMP/apk.log" ] || fail "--cron ran apk during a local-kernel transaction"
+rm -f "$TMP/var/local-kernel/pending.json"
+
+echo "-- --cron: offline (every apk update fails) skips the upgrade"
+printf '#!/bin/sh\necho "$*" >>"$DC1_TEST_APK_LOG"\nexit 1\n' >"$TMP/bin/apk"
+rm -f "$TMP/var/update-state"
+rc=0; run_update --cron || rc=$?
+[ "$rc" -eq 75 ] || fail "--cron offline returned $rc"
+[ "$(grep -cx update "$TMP/apk.log")" -eq 3 ] || fail "apk update was not retried 3x"
+! grep -qx upgrade "$TMP/apk.log" || fail "--cron upgraded with no refreshed index"
+[ ! -e "$TMP/var/update-state" ] || fail "--cron offline rewrote update state"
+
+echo "-- a manual run keeps the partial-refresh tolerance"
+: >"$TMP/apk.log"
+run_update || :
+grep -qx upgrade "$TMP/apk.log" || fail "manual run skipped the upgrade"
+
+echo "-- unknown arguments are refused before apk"
+: >"$TMP/apk.log"
+rc=0; run_update --now || rc=$?
+[ "$rc" -eq 2 ] || fail "unknown argument returned $rc"
+[ ! -s "$TMP/apk.log" ] || fail "unknown argument ran apk"
 
 echo "dc1-update tests passed"

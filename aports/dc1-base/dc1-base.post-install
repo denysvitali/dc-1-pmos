@@ -1,5 +1,5 @@
 #!/bin/sh
-# Register core DC-1 OpenRC services and rebuild udev hwdb.
+# Register core DC-1 OpenRC services and crond, and rebuild udev hwdb.
 set -u
 
 for svc in dc1-display-gate dc1-gpu dc1-usb-gadget; do
@@ -9,6 +9,25 @@ for svc in dc1-bluetooth dc1-frontlight dc1-screen-backlight dc1-rtcsync \
 	dc1-battery-state dc1-boot-sync; do
 	rc-update add "$svc" default 2>/dev/null || true
 done
+
+# busybox crond runs /etc/periodic (weekly dc1-update and dc1-fstrim through
+# the hourly dc1-periodic entries); Alpine enables it in no runlevel, so
+# installs silently stopped updating. Enable it once in default only (never
+# boot/sysinit, so no other softlevel starts it); the marker keeps a later
+# owner `rc-update del crond default` in place. On a running system started
+# in the default runlevel, start it now rather than at the next reboot.
+if [ ! -e /var/lib/dc1/crond-enabled ] && [ -x /etc/init.d/crond ]; then
+	rc-update add crond default >/dev/null 2>&1 || true
+	if [ -L /etc/runlevels/default/crond ]; then
+		mkdir -p /var/lib/dc1 2>/dev/null &&
+			: >/var/lib/dc1/crond-enabled 2>/dev/null || true
+		if [ -d /run/openrc/started ] &&
+			[ "$(rc-status -r 2>/dev/null)" = default ] &&
+			[ ! -e /run/openrc/started/crond ]; then
+			rc-service crond start >/dev/null 2>&1 </dev/null || true
+		fi
+	fi
+fi
 
 [ -d /etc/tcb ] && chmod 711 /etc/tcb 2>/dev/null || true
 udevadm hwdb --update 2>/dev/null || true

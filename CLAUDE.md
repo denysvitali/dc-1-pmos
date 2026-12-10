@@ -201,8 +201,12 @@ and the LocalSearch musl `LD_LIBRARY_PATH` drop-in for confined extractors.
   is reserved for failed boots and installer mode. Charging mode excludes
   USB networking and DHCP as well as remote login daemons.
 - Automatic updates and parity checks cover all eight runtime APKs. Respect
-  `/var/lib/dc1/no-auto-update`. Upstream versions must strictly lose to ours;
-  bump `pkgrel` rather than bypassing the comparison gates.
+  `/var/lib/dc1/no-auto-update`. `crond` (default runlevel only, enabled
+  once behind `/var/lib/dc1/crond-enabled`) runs the hourly `dc1-periodic`
+  entries, which start `dc1-update --cron` and `dc1-fstrim` weekly; they never
+  reboot and defer on a discharging battery below 30 %. Upstream versions
+  must strictly lose to ours; bump `pkgrel` rather than bypassing the
+  comparison gates.
 
 ## CI and release contract
 

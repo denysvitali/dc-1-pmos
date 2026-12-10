@@ -1,0 +1,20 @@
+#!/bin/sh
+# dc1-fstrim -- weekly TRIM of the root filesystem.
+#
+# The jagar-root ext4 on UFS userdata is mounted without `discard` (online
+# discard adds latency to every unlink), so nothing told the flash which
+# blocks are free; on a nearly full root that leaves the FTL little known-free
+# space for garbage collection. One `fstrim /` takes about 2 s on DC-1.
+#
+# Run weekly from /etc/periodic/hourly/dc1-fstrim (dc1-periodic) with idle
+# I/O and CPU priority. It takes no battery or network decisions of its own:
+# dc1-periodic already defers maintenance on a discharging battery below
+# 30 %, and a 2 s trim costs less than that check would save.
+set -eu
+
+ROOT=${DC1_FSTRIM_ROOT:-/}
+
+if command -v ionice >/dev/null 2>&1; then
+	exec ionice -c 3 nice -n 19 fstrim -v "$ROOT"
+fi
+exec nice -n 19 fstrim -v "$ROOT"
