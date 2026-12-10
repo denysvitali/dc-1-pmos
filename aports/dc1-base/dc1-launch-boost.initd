@@ -1,0 +1,17 @@
+#!/sbin/openrc-run
+# Start desktop applications on the A76 cores: two seconds of uclamp.min 1024
+# for the binary of every visible .desktop application a user session execs,
+# whichever program launched it (search results, xdg-open, notifications,
+# terminals). See /usr/libexec/dc1-launch-boost for the filter and limits.
+# The helper exits 0 without the kernel's process connector or uclamp.
+
+description="Boost freshly launched desktop applications for two seconds"
+
+command="/usr/libexec/dc1-launch-boost"
+command_background="yes"
+pidfile="/run/dc1-launch-boost.pid"
+error_logger="logger -t dc1-launch-boost -p daemon.warning"
+
+depend() {
+	after display-manager
+}

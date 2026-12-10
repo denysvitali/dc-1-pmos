@@ -37,6 +37,8 @@ source="
 	dc1-screen-backlight.c
 	dc1-charging-display.c
 	dc1-uclamp.c
+	dc1-launch-boost.c
+	dc1-launch-boost.initd
 	dc1-display-gate
 	dc1-display-gate.initd
 	dc1-gpu
@@ -95,6 +97,9 @@ build() {
 		$(pkg-config --libs libdrm)
 	# shellcheck disable=SC2086
 	${CC:-gcc} $CFLAGS $LDFLAGS -o "$srcdir"/dc1-uclamp "$srcdir"/dc1-uclamp.c
+	# shellcheck disable=SC2086
+	${CC:-gcc} $CFLAGS $LDFLAGS -o "$srcdir"/dc1-launch-boost \
+		"$srcdir"/dc1-launch-boost.c
 }
 
 package() {
@@ -106,6 +111,7 @@ package() {
 	install -Dm755 "$srcdir"/dc1-screen-backlight "$pkgdir"/usr/libexec/dc1-screen-backlight
 	install -Dm755 "$srcdir"/dc1-charging-display "$pkgdir"/usr/libexec/dc1-charging-display
 	install -Dm755 "$srcdir"/dc1-uclamp "$pkgdir"/usr/libexec/dc1-uclamp
+	install -Dm755 "$srcdir"/dc1-launch-boost "$pkgdir"/usr/libexec/dc1-launch-boost
 
 	# Shell/Python helpers and user-facing tools.
 	install -Dm755 "$srcdir"/dc1-display-gate "$pkgdir"/usr/libexec/dc1-display-gate
@@ -133,7 +139,7 @@ package() {
 	# OpenRC services.
 	for svc in dc1-display-gate dc1-gpu dc1-frontlight dc1-screen-backlight \
 		dc1-usb-gadget dc1-bluetooth dc1-rtcsync dc1-battery-state \
-		dc1-boot-sync dc1-sleep-on-blank; do
+		dc1-boot-sync dc1-sleep-on-blank dc1-launch-boost; do
 		install -Dm755 "$srcdir/$svc.initd" "$pkgdir/etc/init.d/$svc"
 	done
 	# Default-runlevel ordering for Alpine services: start them after the
@@ -177,6 +183,8 @@ fef7de2bf3ca96f628a30bca8f9226d8a2be9b2bc1d3e19ae28e1eb0012bd142cafa2b00ed57debd
 ac4ac7a94d97a14cf9603f9f0b31a4dfb268407994eea8d1a9b91fe85f8c53c446ab39c299a0d73a6ad77a4dc5376016c38d00909eaa2d65e1c62c78879471ed  dc1-screen-backlight.c
 b1324b96412935c2bc209d422d87cf36310461c9ed7271599535bbee731148f12909756ca730fc1dc42a220bb930bd52d77d155730aee1dc11dd3576f63bc585  dc1-charging-display.c
 223293be861b70a2824a485b81df6b90a0f8ce4655e3bba73f8b4c6d3574f94885a68ec02b3e52dfc7311e624f3e0e56e812d2527280de055824465679df2d2c  dc1-uclamp.c
+ca5e96cf9fb728dcbc15061c7aecfe4e5570c97e386fda0cc13ca62c641b7bdb0ec7b8cbd6a525d4ecfc160454524898e516c4df4636f0f5a413059ab8636c10  dc1-launch-boost.c
+cbde73473019fe16b33579449f6ec9e10db8327e9a4d236dd0c62c4172a993c0e98d5e7c0e0c2b10353a41b4aa5d3fc70c1b7f712ceeb8fe7e0dafc03a41ccf0  dc1-launch-boost.initd
 7249accb28bd13617bfa599a031ef4bde319db37598bac34358d2ca85f96c78b2bc07f3ca0444b954da78dc6d8971f0c9209d1ce70be77309633222be9c9fa86  dc1-display-gate
 2f9966eed75e6631585292b5d2b6ca146ba9a5e867723b62380ad379c9cec27882e648ec0552fd9415d162cd9ac802c9a60fee2197ed78c85f5df51ba57b4883  dc1-display-gate.initd
 c360e062ba160aea9d0242f15fa09f1e1c85460dc0c65f524b518a21e5550daaaf38b39d216dde96e0b5091bd0ed105cc0b43764a66f6ec051acc6b614c58bb7  dc1-gpu

@@ -129,8 +129,24 @@ Tap the keyboard icon to switch from the number pad to the full keyboard.
   uclamp.min 1024 boost from the shell's launching thread, so start-up runs
   on the A76s at full clock. Two seconds after the last launch the shell
   clears the boost from every task started since then. Warm first frame:
-  qmlkonsole 1456 to 1140 ms, plasma-settings 2055 to 1521 ms. Launches from
-  search results and notifications are not boosted.
+  qmlkonsole 1456 to 1140 ms, plasma-settings 2055 to 1521 ms. Only
+  fair-class tasks are boosted or reset.
+- Every other launch path (search results, notification "open with",
+  `xdg-open` and KIO from apps, `gtk-launch`, terminals) is covered by
+  `dc1-launch-boost` (dc1-base, OpenRC default runlevel). It listens to the
+  kernel's process-event connector (`CONFIG_PROC_EVENTS`) for exec events
+  and gives a user process whose binary is the `Exec=` program of a visible
+  application in `/usr/share/applications` uclamp.min 1024 for two seconds,
+  then resets every task of that user started since then that still carries
+  the boost to the app's previous floor. It skips NoDisplay/Hidden entries,
+  shells, interpreters and launchers (`sh`, `python3`, `flatpak`, `xdg-open`,
+  `kcmshell6`, ...), script apps, real-time tasks, tasks the shell already
+  boosted, repeats of one binary within 5 s and more than 12 boosts a
+  minute. Without the connector or uclamp it logs one line and exits.
+  `/usr/libexec/dc1-launch-boost -l` lists the matched binaries as
+  device:inode; `-v` logs each boost. Warm first frame via `gtk-launch`,
+  p50 of three: plasma-settings 2005 to 1600 ms, qmlkonsole 1510 to
+  1298 ms, dolphin 822 to 743 ms; kcalc is unchanged.
 - `/etc/profile.d/dc1-powerdevil.sh` sets `POWERDEVIL_NO_DDCUTIL=1`. The DSI
   panel has no DDC/CI, and PowerDevil's ddcutil threads otherwise wake about
   twelve times a second.

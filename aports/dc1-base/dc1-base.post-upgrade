@@ -7,7 +7,7 @@ for svc in dc1-display-gate dc1-gpu dc1-usb-gadget; do
 	rc-update add "$svc" boot 2>/dev/null || true
 done
 for svc in dc1-bluetooth dc1-frontlight dc1-screen-backlight dc1-rtcsync \
-	dc1-battery-state dc1-boot-sync; do
+	dc1-battery-state dc1-boot-sync dc1-launch-boost; do
 	rc-update add "$svc" default 2>/dev/null || true
 done
 
