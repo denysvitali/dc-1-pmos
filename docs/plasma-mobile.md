@@ -68,6 +68,33 @@ Tap the keyboard icon to switch from the number pad to the full keyboard.
   evolution-data-server and GNOME Online Accounts daemons, about 230 MB, while
   plasmashell loads) and the X11-only `xembedsniproxy` and
   `gmenudbusmenuproxy`. A user entry in `~/.config/autostart` still wins.
+  Plasma's autostart loader keeps the first file of each name, and upstream
+  `startplasmamobile` prepends `/etc/xdg`, which would shadow these overrides;
+  our `plasma-mobile` patch `0003` keeps the inherited order instead.
+- `/etc/xdg/kded5rc` (kded6 still reads that name) stops four kded modules
+  from autoloading: `oom_notifier` (watches systemd units), `baloosearchmodule`
+  (baloo's indexer is not installed), `smbwatcher` and `remotenotifier`. That
+  saves about 30 ms of kded start-up and 0.5 MB; a per-module choice in
+  **Settings → Background Services** (`~/.config/kded5rc`) still wins.
+- New images put the user `dbus` service in the OpenRC user `boot` runlevel
+  and no longer enable the `xdg-desktop-portal` user service. `openrc-user`
+  exports only the boot runlevel's `DBUS_SESSION_BUS_ADDRESS` into PAM, so
+  SDDM's session then reuses `/run/user/$UID/bus` and
+  `plasma-dbus-run-session-if-needed` does not start a second session bus with
+  its own portals, and PipeWire and Plasma share one bus. An installed system
+  keeps its per-user runlevels; to switch, run as the desktop user and then
+  restart the session:
+
+  ```sh
+  rc-update --user del xdg-desktop-portal default
+  rc-update --user del dbus default
+  rc-update --user add dbus boot
+  ```
+
+  Afterwards `pgrep -a dbus-daemon` should show the system bus, one
+  `--session` bus on `/run/user/$UID/bus` and the at-spi bus, and
+  `DBUS_SESSION_BUS_ADDRESS` in plasmashell's environment should be
+  `unix:path=/run/user/$UID/bus`. Undo with the reverse commands.
 - `/etc/profile.d/dc1-powerdevil.sh` sets `POWERDEVIL_NO_DDCUTIL=1`. The DSI
   panel has no DDC/CI, and PowerDevil's ddcutil threads otherwise wake about
   twelve times a second.

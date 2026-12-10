@@ -1,0 +1,25 @@
+From: Denys Vitali <denys@denv.it>
+Subject: [PATCH] startplasmamobile: keep the system XDG_CONFIG_DIRS order
+
+startplasmamobile prepended "$HOME/.config/plasma-mobile:/etc/xdg" to
+XDG_CONFIG_DIRS. Putting /etc/xdg in front of the inherited list shadows
+any directory the system deliberately placed before /etc/xdg. Plasma's
+autostart loader keeps the first copy of each file name, so a Hidden=true
+override in such a directory never wins against /etc/xdg/autostart.
+Fall back to /etc/xdg only when XDG_CONFIG_DIRS is unset, as the XDG base
+directory specification does.
+---
+--- a/bin/startplasmamobile.in
++++ b/bin/startplasmamobile.in
+@@ -17,7 +17,10 @@
+ export PLASMA_PLATFORM=phone:handset
+ 
+ # Set ~/.config/plasma-mobile/... as location for default mobile configs (i.e. envmanager generated)
+-export XDG_CONFIG_DIRS="$HOME/.config/plasma-mobile:/etc/xdg:$XDG_CONFIG_DIRS"
++# Keep the distribution's XDG_CONFIG_DIRS order (/etc/xdg is only the XDG
++# default): putting /etc/xdg in front shadows a directory the system placed
++# ahead of it, such as autostart overrides with Hidden=true.
++export XDG_CONFIG_DIRS="$HOME/.config/plasma-mobile:${XDG_CONFIG_DIRS:-/etc/xdg}"
+ 
+ # if coredumpd knows about the dumps, make sure drkonqi catches them
+ if grep -q '/systemd-coredump' /proc/sys/kernel/core_pattern

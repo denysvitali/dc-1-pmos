@@ -202,17 +202,28 @@ EOF
 	done
 	rm -f "$rootfs_dir/etc/runlevels/default/sshd"
 
-	# Enable OpenRC user services (PipeWire, WirePlumber, D-Bus, XDG portals)
-	# started on login via openrc-user-pam (pam_openrc.so in base-session).
+	# Enable OpenRC user services, started on login via openrc-user-pam
+	# (pam_openrc.so in base-session). The session D-Bus goes in the user
+	# "boot" runlevel: openrc-user exports only that runlevel's environment
+	# (DBUS_SESSION_BUS_ADDRESS) into PAM before login continues, so SDDM's
+	# Plasma session joins this bus instead of plasma-dbus-run-session-if-needed
+	# starting a second one, and PipeWire and Plasma share a bus.
+	# xdg-desktop-portal is not a user service: it would start before the
+	# session with no XDG_CURRENT_DESKTOP or WAYLAND_DISPLAY and pick the
+	# wrong backends; D-Bus activation starts it with Plasma's environment.
 	mkdir -p \
+		"$rootfs_dir/etc/skel/.config/rc/runlevels/boot" \
 		"$rootfs_dir/etc/skel/.config/rc/runlevels/default" \
+		"$rootfs_dir/home/dc1/.config/rc/runlevels/boot" \
 		"$rootfs_dir/home/dc1/.config/rc/runlevels/default"
-	for usvc in dbus pipewire pipewire-pulse wireplumber xdg-desktop-portal; do
+	for usvc in dbus:boot pipewire:default pipewire-pulse:default wireplumber:default; do
+		ulevel=${usvc#*:}
+		usvc=${usvc%%:*}
 		if [ -f "$rootfs_dir/etc/user/init.d/$usvc" ]; then
 			ln -sf "/etc/user/init.d/$usvc" \
-				"$rootfs_dir/etc/skel/.config/rc/runlevels/default/$usvc"
+				"$rootfs_dir/etc/skel/.config/rc/runlevels/$ulevel/$usvc"
 			ln -sf "/etc/user/init.d/$usvc" \
-				"$rootfs_dir/home/dc1/.config/rc/runlevels/default/$usvc"
+				"$rootfs_dir/home/dc1/.config/rc/runlevels/$ulevel/$usvc"
 		fi
 	done
 	chown -R 1000:1000 "$rootfs_dir/home/dc1/.config"

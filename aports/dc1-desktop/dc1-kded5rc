@@ -1,0 +1,20 @@
+# Default kded6 modules for Daylight DC-1 (kded6 still reads kded5rc).
+# Owner choices in ~/.config/kded5rc (Settings -> Background Services)
+# override these per module.
+#
+# Not autoloaded, because they have nothing to do on this system:
+# - oom_notifier watches systemd units for OOM kills; this is OpenRC.
+# - baloosearchmodule serves baloo's file index; baloo_file is not installed.
+# - smbwatcher refreshes open smb:// folder views (no SMB shares here).
+# - remotenotifier refreshes open remote:/ folder views.
+[Module-oom_notifier]
+autoload=false
+
+[Module-baloosearchmodule]
+autoload=false
+
+[Module-smbwatcher]
+autoload=false
+
+[Module-remotenotifier]
+autoload=false
