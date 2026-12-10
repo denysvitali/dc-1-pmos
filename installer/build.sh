@@ -124,11 +124,15 @@ fetch() {   # fetch URL OUT -- cache-aware, fail-closed
 	# mid-download from mirrors.edge.kernel.org; --retry-all-errors makes
 	# the retries apply to those too (needs curl >= 7.71). An outer loop
 	# remains because curl can still exit 22/56 after those retries
-	# (Alpine CDN 2026-08-27, libstdc++-15.2.0-r8.apk).
+	# (Alpine CDN 2026-08-27, libstdc++-15.2.0-r8.apk). The time limits
+	# turn a stalled transfer into a retry: without them a connection that
+	# went silent hung this step for 45 minutes until the job failed
+	# (2026-12-10, run 48651275070).
 	fetch_n=1
 	fetch_max=${DC1_FETCH_RETRIES:-5}
 	while [ "$fetch_n" -le "$fetch_max" ]; do
-		if curl -fsSL --retry 3 --retry-all-errors -o "$2.part" "$1"; then
+		if curl -fsSL --connect-timeout 30 --max-time 300 \
+			--retry 3 --retry-all-errors -o "$2.part" "$1"; then
 			mv "$2.part" "$2"
 			return 0
 		fi
