@@ -78,7 +78,7 @@ import os, sys
 os.setgroups([])
 os.setgid(int(sys.argv[2]))
 os.setuid(int(sys.argv[1]))
-os.chdir('/')
+os.chdir("/")
 if os.getuid() == 0 or os.geteuid() == 0:
     sys.exit(2)
 os.execv(sys.argv[3], sys.argv[3:])

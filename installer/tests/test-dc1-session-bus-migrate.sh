@@ -176,4 +176,24 @@ chmod +x "$tmp/bin/rc-update" "$tmp/failing"
 PATH="$tmp/bin:$PATH" DC1_SDDM_CONF_DIR="$tmp/sddm.conf.d" DC1_SESSION_BUS_MIGRATE="$tmp/failing" sh "$postup" ||
 	fail "post-upgrade failed with a failing helper"
 
+# 10. The real as_user path: its inline Python must compile. A stub python3
+# records the -c program (the real one needs root for setgid/setuid).
+mkhome grace old
+own grace
+echo "grace:x:$uid:$gid::$tmp/home/grace:/bin/sh" >"$tmp/passwd.one"
+real_python=$(command -v python3)
+mkdir -p "$tmp/pybin"
+cat >"$tmp/pybin/python3" <<EOS
+#!/bin/sh
+[ "\$1" = -I ] && [ "\$2" = -c ] && printf '%s' "\$3" >"$tmp/as-user.py"
+exit 1
+EOS
+chmod +x "$tmp/pybin/python3"
+PATH="$tmp/pybin:$PATH" DC1_PASSWD="$tmp/passwd.one" \
+	DC1_SESSION_BUS_STATE="$tmp/state10" DC1_SKEL="$tmp/skel" sh "$helper"
+[ -s "$tmp/as-user.py" ] || fail "as_user did not run python3"
+"$real_python" -I -c 'import sys; compile(open(sys.argv[1]).read(), "as_user", "exec")' \
+	"$tmp/as-user.py" || fail "as_user Python does not compile"
+[ "$(target grace default/dbus)" = "$S/dbus" ] || fail "grace: migrated although as_user failed"
+
 echo "dc1-session-bus-migrate: ok"

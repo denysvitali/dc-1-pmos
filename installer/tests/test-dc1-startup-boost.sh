@@ -32,7 +32,9 @@ echo "-- every form still runs the program with its arguments"
 "$helper" 0 "$tmp/missing" 2>/dev/null && fail "failed exec must fail"
 
 echo "-- the watcher is not a child of the program"
-kids=$("$helper" -b 1024 -t 1 0 sh -c 'sleep 0.2; f=/proc/$$/task/$$/children; [ -r "$f" ] && cat "$f"; true')
+# Read the list with the read builtin: an external cat would be a child
+# itself (busybox runs cat in-process, dash and bash fork it).
+kids=$("$helper" -b 1024 -t 1 0 sh -c 'sleep 0.2; f=/proc/$$/task/$$/children; k=; [ -r "$f" ] && read -r k <"$f"; echo "$k"')
 [ -z "$(printf '%s' "$kids" | tr -d ' ')" ] || fail "program has children: $kids"
 
 # Fake helpers: "new" knows -b, "old" predates it. Both log their arguments
