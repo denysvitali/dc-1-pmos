@@ -124,7 +124,18 @@ Tap the keyboard icon to switch from the number pad to the full keyboard.
   measured CPU per frame fell from 5.3 ms to 3.6 ms (p50) with KWin still on
   the A55s. The helper fails open: KWin starts unclamped if the kernel
   refuses the clamp. Check it with
-  `grep uclamp.min /proc/$(pgrep -x kwin_wayland)/sched`.
+  `grep uclamp.min /proc/$(pgrep -x kwin_wayland)/sched`. The lock screen
+  greeter and its PAM workers are KWin children and keep the floor: it cut
+  the wait between a correct PIN and the session reappearing from about 280
+  to 190 ms.
+- The same shim exports `QML_FORCE_DISK_CACHE=1`. `kscreenlocker_greet`
+  disables the QML disk cache for itself, so without the override every lock
+  compiled the lock screen QML from source. The cache lives in
+  `~/.cache/kscreenlocker_greet/qmlcache`; deleting it is safe. The lock
+  screen also builds its PIN keypad only after its first frame
+  (`plasma-mobile` patch `0005`). Together these took lock request to the
+  greeter's first frame from about 1030 to 850 ms (warm medians) in a
+  nested KWin.
 - Apps launched from the homescreen (`plasma-mobile` patch `0004`) inherit a
   uclamp.min 1024 boost from the shell's launching thread, so start-up runs
   on the A76s at full clock. Two seconds after the last launch the shell

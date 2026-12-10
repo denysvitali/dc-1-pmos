@@ -15,8 +15,23 @@
 # A76s the way 512 sometimes did. The floor applies only while KWin runs, and
 # kwin_wayland_wrapper, KWin's threads and the keyboard it spawns inherit it.
 # dc1-uclamp fails open: without it, or if the kernel refuses the clamp,
-# KWin starts unclamped.
+# KWin starts unclamped. The lock screen greeter and its PAM workers are
+# KWin children too and keep the floor on purpose: with it, the greeter's
+# teardown after a correct PIN (the wait before the session reappears) took
+# 190 ms instead of 280 ms in a nested KWin.
+#
+# The greeter, kscreenlocker_greet, sets QML_DISABLE_DISK_CACHE=1 before it
+# loads any QML (KDE bug 471952: cache files damaged on a full disk), so
+# every lock compiled the whole lock screen from source. Qt 6.12 writes cache
+# files atomically through QSaveFile and rejects a file whose size does not
+# match its header, and QML_FORCE_DISK_CACHE overrides the disable. The
+# greeter inherits KWin's startup environment, so setting the variable here
+# restores its cache (~/.cache/kscreenlocker_greet/qmlcache): lock request
+# to the greeter's first frame fell from about 1080 ms to 940 ms. For KWin
+# and its other children it changes nothing; their cache is on by default.
 set -eu
+
+export QML_FORCE_DISK_CACHE=1
 
 for arg do
 	shift
