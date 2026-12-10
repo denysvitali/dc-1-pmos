@@ -62,6 +62,15 @@ Tap the keyboard icon to switch from the number pad to the full keyboard.
   floats over the focused window instead of shrinking it. To get the
   full-width panel back, set `panelFillScreenWidth=true` in
   `~/.config/plasmakeyboardrc` or in the keyboard KCM.
+- `/etc/profile.d/dc1-autostart.sh` puts `/usr/share/dc1/xdg-config` first
+  in `XDG_CONFIG_DIRS`. That directory holds only `Hidden=true` autostart
+  overrides: the Evolution alarm notifier (it starts six
+  evolution-data-server and GNOME Online Accounts daemons, about 230 MB, while
+  plasmashell loads) and the X11-only `xembedsniproxy` and
+  `gmenudbusmenuproxy`. A user entry in `~/.config/autostart` still wins.
+- `/etc/profile.d/dc1-powerdevil.sh` sets `POWERDEVIL_NO_DDCUTIL=1`. The DSI
+  panel has no DDC/CI, and PowerDevil's ddcutil threads otherwise wake about
+  twelve times a second.
 
 `dc1-desktop` ships the **Warm Light** quick setting
 (`/usr/share/plasma/quicksettings/it.denv.dc1.quicksetting.warmth`). A tap

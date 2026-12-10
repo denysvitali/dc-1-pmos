@@ -5,7 +5,9 @@ description="Sync DC-1 kernel package with A/B boot slots"
 
 depend() {
 	need localmount net
-	after networking networkmanager
+	# OpenRC starts the default runlevel serially. Hashing two ~11 MB kernels
+	# takes about a second, so keep this off the path to the desktop.
+	after networking networkmanager display-manager
 }
 
 start() {

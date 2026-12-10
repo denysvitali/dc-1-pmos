@@ -2,11 +2,12 @@
 #
 # Make KWin use the Mali render node as its primary GPU. Without this, KWin
 # opens a "KMS fallback" render device on the display-only mediatek-drm card
-# (this kernel has no /dev/udmabuf, which would otherwise stand in for it) and
-# prefers it because it drives the internal panel. Its linux-dmabuf v6
-# feedback then lists that card first, Mesa looks for a render node on it,
-# finds none, and every Wayland client (plasmashell, Settings, apps) silently
-# falls back to llvmpipe software rendering. KWIN_DRM_DEVICES is read in order:
+# (/dev/udmabuf, which would otherwise stand in for it, is root:kvm 0660 and
+# not available to the session) and prefers it because it drives the panel.
+# Its linux-dmabuf v6 feedback then lists that card first, Mesa looks for a
+# render node on it, finds none, and every Wayland client (plasmashell,
+# Settings, apps) silently falls back to llvmpipe software rendering.
+# KWIN_DRM_DEVICES is read in order:
 # the first entry selects the render device, the display card is still driven.
 _dc1_render=
 _dc1_display=

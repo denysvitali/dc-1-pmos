@@ -199,7 +199,10 @@ for helper in \
 	"$desktop_dir/sddm.confd-default" \
 	"$desktop_dir/dc1-kwin-wayland-only" \
 	"$desktop_dir/dc1-wayland-only.sh" \
-	"$desktop_dir/dc1-vellum.sh"; do
+	"$desktop_dir/dc1-vellum.sh" \
+	"$desktop_dir/dc1-kwin-gpu.sh" \
+	"$desktop_dir/dc1-powerdevil.sh" \
+	"$desktop_dir/dc1-autostart.sh"; do
 	sh -n "$helper"
 done
 
