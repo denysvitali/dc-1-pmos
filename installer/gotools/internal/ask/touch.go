@@ -88,6 +88,7 @@ func decodeEvent(b []byte) (typ, code uint16, value int32) {
 type touch struct {
 	f                      *os.File
 	minX, maxX, minY, maxY int
+	multitouch             bool
 	st                     touchState
 	buf                    []byte
 }
@@ -96,21 +97,52 @@ func hasBit(bits []byte, bit int) bool {
 	return bits[bit/8]>>(bit%8)&1 == 1
 }
 
-// openTouch takes the first /dev/input/event* that reports absolute
-// positions. Nothing here matches on a device name: the installer runs before
-// any udev rules exist, and the ILITEK node has landed on different event
-// numbers across boots. DC1_INPUT names one device instead (tests).
+// openTouch takes the first /dev/input/event* that reports multitouch
+// positions, falling back to the first one with plain absolute positions.
+// Nothing here matches on a device name: the installer runs before any udev
+// rules exist, and the ILITEK node has landed on different event numbers
+// across boots. The Wacom pen digitizer reports ABS_X/ABS_Y but no
+// ABS_MT_POSITION_*, so preferring multitouch keeps the finger touchscreen
+// even when the pen registers first. DC1_INPUT names one device instead
+// (tests).
 func openTouch() (*touch, error) {
 	if dev := os.Getenv("DC1_INPUT"); dev != "" {
 		return openTouchDev(dev)
 	}
+	var fallback *touch
 	for i := 0; i < 32; i++ {
 		t, err := openTouchDev(fmt.Sprintf("/dev/input/event%d", i))
-		if err == nil {
+		if err != nil {
+			continue
+		}
+		if t.multitouch {
+			if fallback != nil {
+				fallback.close()
+			}
 			return t, nil
 		}
+		if fallback == nil {
+			fallback = t
+		} else {
+			t.close()
+		}
+	}
+	if fallback != nil {
+		return fallback, nil
 	}
 	return nil, errors.New("no absolute-position input device")
+}
+
+// positionAxes picks the axes a device reports positions on: multitouch
+// first, then plain absolute X/Y. ok is false when it reports neither.
+func positionAxes(bits []byte) (ax, ay int, multitouch, ok bool) {
+	switch {
+	case hasBit(bits, absMTPositionX) && hasBit(bits, absMTPositionY):
+		return absMTPositionX, absMTPositionY, true, true
+	case hasBit(bits, absX) && hasBit(bits, absY):
+		return absX, absY, false, true
+	}
+	return -1, -1, false, false
 }
 
 func openTouchDev(path string) (*touch, error) {
@@ -123,13 +155,8 @@ func openTouchDev(path string) (*touch, error) {
 		f.Close()
 		return nil, err
 	}
-	ax, ay := -1, -1
-	switch {
-	case hasBit(bits, absMTPositionX) && hasBit(bits, absMTPositionY):
-		ax, ay = absMTPositionX, absMTPositionY
-	case hasBit(bits, absX) && hasBit(bits, absY):
-		ax, ay = absX, absY
-	default:
+	ax, ay, multitouch, ok := positionAxes(bits)
+	if !ok {
 		f.Close()
 		return nil, fmt.Errorf("%s reports no position axes", path)
 	}
@@ -143,11 +170,13 @@ func openTouchDev(path string) (*touch, error) {
 		f.Close()
 		return nil, err
 	}
-	return &touch{
+	t := &touch{
 		f:    f,
 		minX: minX, maxX: maxX, minY: minY, maxY: maxY,
 		buf: make([]byte, eventSize),
-	}, nil
+	}
+	t.multitouch = multitouch
+	return t, nil
 }
 
 // absRange reads one axis' range. A degenerate maximum is widened to

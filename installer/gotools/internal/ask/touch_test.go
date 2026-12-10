@@ -231,3 +231,32 @@ func TestHasBit(t *testing.T) {
 		t.Error("hasBit reported an unset bit")
 	}
 }
+
+func TestPositionAxes(t *testing.T) {
+	set := func(codes ...int) []byte {
+		bits := make([]byte, (absMax+8)/8)
+		for _, c := range codes {
+			bits[c/8] |= 1 << (c % 8)
+		}
+		return bits
+	}
+	cases := []struct {
+		name       string
+		bits       []byte
+		ax, ay     int
+		multitouch bool
+		ok         bool
+	}{
+		{"touchscreen", set(absX, absY, absMTPositionX, absMTPositionY), absMTPositionX, absMTPositionY, true, true},
+		{"pen", set(absX, absY), absX, absY, false, true},
+		{"half multitouch", set(absX, absY, absMTPositionX), absX, absY, false, true},
+		{"none", set(absMTTrackingID), -1, -1, false, false},
+	}
+	for _, c := range cases {
+		ax, ay, mt, ok := positionAxes(c.bits)
+		if ax != c.ax || ay != c.ay || mt != c.multitouch || ok != c.ok {
+			t.Errorf("%s: got (%d, %d, %v, %v), want (%d, %d, %v, %v)",
+				c.name, ax, ay, mt, ok, c.ax, c.ay, c.multitouch, c.ok)
+		}
+	}
+}
