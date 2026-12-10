@@ -98,9 +98,11 @@ start() {
 	# Address it statically so the host always finds the same address (matches
 	# the installer). NetworkManager is told to leave usb0 alone -- see
 	# dc1-networkmanager-usb0.conf.
+	# Poll every 0.1 s within the same 10 s bound, so a usb0 that turns up
+	# just after a check costs one short tick rather than half a second.
 	n=0
-	while [ ! -e /sys/class/net/usb0 ] && [ "$n" -lt 20 ]; do
-		n=$((n + 1)); sleep 0.5
+	while [ ! -e /sys/class/net/usb0 ] && [ "$n" -lt 100 ]; do
+		n=$((n + 1)); sleep 0.1
 	done
 	[ -e /sys/class/net/usb0 ] || { eend 1 "usb0 did not appear"; return 1; }
 	ip link set usb0 up 2>/dev/null

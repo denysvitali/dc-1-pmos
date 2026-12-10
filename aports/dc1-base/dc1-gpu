@@ -10,8 +10,9 @@ modprobe panfrost 2>/dev/null \
 	|| { echo "could not load panfrost" >&2; exit 1; }
 
 n=0
-while [ ! -e /dev/dri/renderD128 ] && [ "$n" -lt 30 ]; do
-	n=$((n + 1)); sleep 1
+# Poll every 0.1 s within the same 30 s bound.
+while [ ! -e /dev/dri/renderD128 ] && [ "$n" -lt 300 ]; do
+	n=$((n + 1)); sleep 0.1
 done
 [ -e /dev/dri/renderD128 ] || { echo "renderD128 did not appear" >&2; exit 1; }
 

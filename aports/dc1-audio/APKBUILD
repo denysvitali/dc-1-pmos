@@ -1,7 +1,7 @@
 # Maintainer: Denys Vitali <denys@denv.it>
 pkgname=dc1-audio
 pkgver=2.0.0
-pkgrel=2
+pkgrel=3
 pkgdesc="Daylight DC-1 ALSA UCM2 profile, WirePlumber fragment, and speaker mixer bring-up"
 url="https://github.com/denysvitali/dc-1-pmos"
 arch="noarch"
@@ -38,8 +38,8 @@ package() {
 }
 
 sha512sums="
-0d6e07823f4df7546cf53d89e849a7cca6677850b878bafb414f809296573caef80bbe1bf7a9cd7efa304e1f76ef393f9571f5f69529883dfd64606abaa58a99  dc1-audio
-2ad7eae02effb3f963abebe6663f1cd376086ef19f2055f52ea3b5ada202a8fdd20c3a1481b5a16ada732c210204b32b5d2628c3890005eea06c6714a0508f15  dc1-audio.initd
+688079cf147899efe2ebebe2b1a0f9d3f62793c789c52c1d3a2fefa6d7eb49e31d824fd2ad46b310088223851de9e56f61f25aefd80c0d0ea2e43477146249cc  dc1-audio
+535f7ead13cebda12dd3df1426d7ce7f23e1f596212e3053a6d38d461d76f637bed1fa1517cc9924742116a2e07ff25c8e5a75ab8bdb8256100a42af1e356410  dc1-audio.initd
 72c1f6c699d7858beffbe57ebfe0c62741915c4b703adf273eee9e604e34e0c6bc16b1178a4886eff171b01edee66ca6ea3710c6fa987cfd6491b9f11091da78  dc1-ucm-card.conf
 346b99fe142aac8882f533a0bc476218349afe4224e543d440f5759a69dbbe8a9222c0745c8031560aef441812fe369a5cc4f9777748a02784f14cbc693ae8c9  dc1-ucm-hifi.conf
 1592a43b238a0b41e5e15dee56a0c81b111caf95f12762c0de559f6d59c889031a3410a24b2a6eaedbacd2cfcf7dc94db78ddc9722765b05a2595ff1a44786bd  55-dc1-audio.conf

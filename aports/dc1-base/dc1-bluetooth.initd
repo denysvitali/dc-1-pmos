@@ -36,6 +36,10 @@ FAIL_SIG="Failed to setup 79xx firmware"
 depend() {
 	need localmount
 	before bluetooth
+	# Off the path to the desktop: the repair takes ~3 s when it runs, and
+	# rc.conf.d/dc1-boot-order.conf starts bluetooth after the display
+	# manager too.
+	after display-manager
 }
 
 start() {

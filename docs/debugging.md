@@ -210,6 +210,7 @@ State files (not opt-outs; do not create by hand):
 | Path | Meaning | Written by |
 | --- | --- | --- |
 | `/var/lib/dc1/first-boot-apps-done` | First-boot app set finished; a gate for charging mode (an unprovisioned system always boots to the desktop) | `dc1-first-boot` |
+| `/var/lib/dc1/hwdrivers-retired` | `dc1-base` upgrade already removed the redundant `hwdrivers` coldplug from `sysinit` once; an owner who re-adds it keeps it | `dc1-base.post-upgrade` |
 | `/var/lib/dc1/poweroff-clean` | Epoch timestamp of the last clean shutdown (expires after 7 days); the fallback charging-mode signal | `dc1-poweroff-flag.service` (ExecStop) |
 
 Units worth knowing (all from the device package unless noted):

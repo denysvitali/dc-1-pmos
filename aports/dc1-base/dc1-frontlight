@@ -1,12 +1,68 @@
 #!/bin/sh
-# dc1-frontlight -- raise the DC-1 white frontlight once a Wayland compositor is up.
+# dc1-frontlight -- light the DC-1 white frontlight once the compositor's
+# first frame is on the panel, and only if nothing has lit it yet.
+#
+# The RT4539 frontlight boots at brightness 0 and dc1-display-gate performs no
+# modeset, so the panel stays dark until a compositor commits a frame. This
+# helper used to poll `pidof` once a second and then sleep a fixed 2 s, which
+# lit the panel 1-2 s after KWin's first frame; and it wrote 10
+# unconditionally, so a level KWin/PowerDevil had already restored from the
+# owner's kwinoutputconfig.json could be knocked back down to 10.
+#
+# Now it polls every DC1_FRONTLIGHT_TICK seconds (0.1) for two signals:
+#   * a compositor process (kwin_wayland, sway, phoc, gnome-shell) has been
+#     running for DC1_FRONTLIGHT_COMPOSITOR_TICKS ticks (1.0 s), and
+#   * a DRM connector has reported `enabled` for DC1_FRONTLIGHT_PANEL_TICKS
+#     ticks (0.4 s). A connector is enabled once the compositor's first
+#     modeset lands; jagar_skip_drm_client keeps the kernel from making one.
+#     On hardware the first KWin commit reached glass ~0.32 s later.
+# Then it writes the default level only when brightness still reads 0. A
+# nonzero brightness means the compositor (or the owner) already chose one.
+#
+# It never touches bl_power (dc1-screen-backlight mirrors DPMS there) or the
+# warmth mix. After DC1_FRONTLIGHT_TRIES ticks (30 s) without both signals it
+# still lights a dark panel, as the old fixed delay did.
+#
+# Test hooks: DC1_FRONTLIGHT_SYSFS replaces /sys; the tick/count variables
+# above shorten the waits.
 set -u
 
+sys=${DC1_FRONTLIGHT_SYSFS:-/sys}
+tick=${DC1_FRONTLIGHT_TICK:-0.1}
+tries=${DC1_FRONTLIGHT_TRIES:-300}
+comp_need=${DC1_FRONTLIGHT_COMPOSITOR_TICKS:-10}
+panel_need=${DC1_FRONTLIGHT_PANEL_TICKS:-4}
+level=10
+bl=$sys/class/backlight/lcd-backlight/brightness
+
+compositor_up() {
+	pidof kwin_wayland sway phoc gnome-shell >/dev/null 2>&1
+}
+
+panel_enabled() {
+	for f in "$sys"/class/drm/card*-*/enabled; do
+		[ -r "$f" ] || continue
+		state=
+		{ read -r state <"$f"; } 2>/dev/null || :
+		[ "$state" = enabled ] && return 0
+	done
+	return 1
+}
+
 n=0
-while ! pidof kwin_wayland sway phoc gnome-shell >/dev/null 2>&1; do
+comp=0
+panel=0
+while [ "$n" -lt "$tries" ]; do
+	if compositor_up; then comp=$((comp + 1)); else comp=0; fi
+	if panel_enabled; then panel=$((panel + 1)); else panel=0; fi
+	[ "$comp" -ge "$comp_need" ] && [ "$panel" -ge "$panel_need" ] && break
 	n=$((n + 1))
-	[ "$n" -ge 30 ] && break
-	sleep 1
+	sleep "$tick"
 done
-sleep 2
-echo 10 > /sys/class/backlight/lcd-backlight/brightness 2>/dev/null || true
+
+cur=
+{ read -r cur <"$bl"; } 2>/dev/null || :
+if [ "$cur" = 0 ]; then
+	printf '%s\n' "$level" >"$bl" 2>/dev/null || :
+fi
+exit 0

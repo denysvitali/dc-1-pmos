@@ -1,7 +1,7 @@
 # Maintainer: Denys Vitali <denys@denv.it>
 pkgname=dc1-desktop
 pkgver=2.0.0
-pkgrel=15
+pkgrel=16
 pkgdesc="Daylight DC-1 Vanilla Alpine Plasma Mobile tablet desktop integration"
 url="https://github.com/denysvitali/dc-1-pmos"
 arch="noarch"
@@ -279,5 +279,5 @@ d5fb248448a1d1617ed1a86cfb5b11cd808a1709032983a691eb211163eca30347e75975ff893c27
 b8c6f2912a7eff75ebead5da5f2f763c6e3c1026e0f2e8f858052586e2c0b9a5f2abbefd9de1d72f58b4caf116101082efc19166e05d8d2e075abcc2f676caff  dc1-device-preset.conf
 7f9cf3e0773e97bd244b7d7ba5f9e12b30cf26f6565fc8060d8bce70efbdddc7faa29c1dba54d1b85d4a1f4fc1406debabb6232516eaae510decab7e9058ca5f  dc1-plasmamobilerc
 a9b934e5c248d29cf21d0b8d22dbd9fa1726d5b56b786fd1b6ec4b50f46c884926a16058a4d6223b998030fbe0a5be05522b83629b779e1c17a63b59f748960c  dc1-first-boot
-ab314e0a5beeb8ebe9db8019fca05f9bfdf62e5896e340acc80b0b27d39e8d55ec1a65d1b0c358551b2e6e7d86f3608b37d4179ee5ed221336f2079e46f1bd75  dc1-first-boot.initd
+5a77d396b0dfaaf8d2db4903489503a554f60f2064205910ee9ac35b751dc4fce5517675ef2a0ffd4f4fd4081db20fef0d5ef500e16ee92d8bbc160ad65ecd98  dc1-first-boot.initd
 "

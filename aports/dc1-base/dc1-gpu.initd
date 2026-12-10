@@ -9,7 +9,7 @@ description="Bring up the Mali-G57 (Panfrost) GPU"
 
 depend() {
 	need localmount
-	before tinydm
+	before tinydm display-manager
 }
 
 start() {
@@ -19,8 +19,9 @@ start() {
 		|| { eend 1 "could not load panfrost"; return 1; }
 
 	n=0
-	while [ ! -e /dev/dri/renderD128 ] && [ "$n" -lt 30 ]; do
-		n=$((n + 1)); sleep 1
+	# Poll every 0.1 s within the same 30 s bound.
+	while [ ! -e /dev/dri/renderD128 ] && [ "$n" -lt 300 ]; do
+		n=$((n + 1)); sleep 0.1
 	done
 	[ -e /dev/dri/renderD128 ] \
 		|| { eend 1 "renderD128 did not appear"; return 1; }

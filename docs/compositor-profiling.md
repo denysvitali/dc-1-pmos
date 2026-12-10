@@ -10,10 +10,11 @@ before a heavy Mutter build. This is opt-in local staging, not a production
 configuration change: the production recipe retains `-Dprofiler=false`.
 
 **Frontlight readiness remains blocked.** No trustworthy current-session
-composed-desktop presentation signal is integrated with either service manager.
-The existing three-second safety grace is retained unchanged. TE, DPMS, process
-existence, OVL/vblank interrupts and kernel handoff logs do not prove that the
-current desktop's first composed frame has been displayed.
+composed-desktop presentation signal is integrated. `dc1-frontlight` waits
+for the compositor's first modeset (the DRM connector reports `enabled`) and
+then a 0.4 s grace, and it lights only a frontlight that is still at 0.
+TE, DPMS, process existence, OVL/vblank interrupts and kernel handoff logs do
+not prove that the current desktop's first composed frame has been displayed.
 
 ## Pinned source findings
 
@@ -158,14 +159,21 @@ throughput or advertised refresh alone.
 
 ## Frontlight readiness design and blocker
 
-The systemd unit requires/starts after `dc1-display-gate.service` and orders
-after `gdm.service`; its helper waits for `gnome-shell`. The OpenRC service
-needs `dc1-display-gate`, orders after `tinydm`, and backgrounds its wait for
-`sway`. Both bound process polling and then sleep three seconds before writing
-brightness 10 to `lcd-backlight`. Ordering after a display manager does not prove
-presentation. Consolidation was not performed: there is no verified readiness
-signal to integrate, and foreground systemd versus background OpenRC plus
-GNOME versus sway semantics must remain distinct.
+The OpenRC service needs `dc1-display-gate`, orders after `sddm`, and
+backgrounds `/usr/libexec/dc1-frontlight`. Every 0.1 s the helper checks for
+a compositor process (`kwin_wayland`, `sway`, `phoc`, `gnome-shell`) and for
+a DRM connector whose `enabled` attribute reads `enabled`. With
+`jagar_skip_drm_client` no in-kernel client modesets, so the connector is
+enabled only after the compositor's first commit. When the compositor has been
+running for 1 s and the connector has been enabled for 0.4 s, the helper
+writes brightness 10, but only if `lcd-backlight` still reads 0. A level that
+KWin restored from `kwinoutputconfig.json` is left alone. On hardware the
+first KWin commit reached glass 0.32 s after it was issued. After 30 s
+without both signals, the helper still lights a dark panel.
+
+A connector that has been modeset is not proof of presentation. The 0.4 s
+grace covers the commit-to-glass time measured on one boot, and it remains
+the fallback that the bridge below would replace.
 
 Pinned Mutter `MetaWindowActor::first-frame` explicitly allows initially
 hidden/obscured/different-workspace windows to trigger the signal. It is not a

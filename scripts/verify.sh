@@ -174,11 +174,15 @@ grep -q 'RUN+="/usr/libexec/dc1-gpu-freq apply"' "$base_dir/90-dc1.rules" ||
 grep -E 'ATTR\{min_freq\}' "$base_dir/90-dc1.rules" &&
 	fail "udev hardcodes GPU min_freq again" || :
 
+grep -E '^[[:space:]]*for svc in .*hwdrivers' "$script_dir/build-rootfs.sh" &&
+	fail "rootfs enables hwdrivers again; udev-trigger already coldplugs modules" || :
+
 for helper in \
 	"$base_dir/dc1-gpu-freq" \
 	"$base_dir/dc1-battery-state" \
 	"$base_dir/dc1-bluetooth" \
 	"$base_dir/dc1-boot-sync" \
+	"$base_dir/dc1-boot-order.conf" \
 	"$base_dir/dc1-display-gate" \
 	"$base_dir/dc1-frontlight" \
 	"$base_dir/dc1-gpu" \

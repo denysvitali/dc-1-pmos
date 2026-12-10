@@ -1,45 +1,21 @@
 #!/sbin/openrc-run
 # dc1-audio -- apply the calibrated speaker mixer path for the MT6366 card.
 #
-# Both boot images deliver the mainline DT via dtbswap, which wires the AFE
-# power domain directly so the mt6789-mt6366 card probes without any runtime
-# overlay.
+# The sequence lives in /usr/libexec/dc1-audio (one batched amixer call plus a
+# read-back check), so this script and the helper cannot drift apart.
+#
+# Ordered before the display manager: the autologin session starts PipeWire and
+# WirePlumber, which should find the speaker path already wired.
 
 description="Configure the MT6789/MT6366 speaker mixer path"
 
 depend() {
 	need localmount
+	before display-manager
 }
 
 start() {
 	ebegin "Configuring audio"
-
-	n=0
-	while ! grep -q mt6789-mt6366 /proc/asound/cards 2>/dev/null && [ "$n" -lt 10 ]; do
-		n=$((n + 1)); sleep 1
-	done
-	grep -q mt6789-mt6366 /proc/asound/cards 2>/dev/null \
-		|| { eend 1 "the mt6789-mt6366 card did not appear"; return 1; }
-
-	# Wire the speaker path (mirrors /usr/libexec/dc1-audio and HiFi.conf).
-	local c="amixer -c mt6789mt6366 -q"
-	if $c sset 'ADDA_DL_CH1 DL1_CH1' on \
-	&& $c sset 'ADDA_DL_CH2 DL1_CH2' on \
-	&& $c sset 'HPL Mux' 'LoudSPK Playback' \
-	&& $c sset 'HPR Mux' 'LoudSPK Playback' \
-	&& $c sset 'Ext_Speaker_Amp' on \
-	&& $c sset 'Headphone' 18 \
-	&& $c sset 'Lineout' 12 \
-	&& $c sset 'ADDA_DL_GAIN' 100% \
-	&& $c cset name='MTKAIF_DMIC' 0 \
-	&& $c cset name='Mic Type Mux' DMIC \
-	&& $c cset name='UL1_CH1 ADDA_UL_CH1' on \
-	&& $c cset name='UL1_CH2 ADDA_UL_CH2' on; then
-		alsactl store mt6789mt6366 2>/dev/null \
-			|| ewarn "could not persist the calibrated mixer state"
-	else
-		ewarn "speaker path amixer commands failed"
-	fi
-
-	eend 0
+	/usr/libexec/dc1-audio
+	eend $?
 }

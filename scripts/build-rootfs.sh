@@ -169,7 +169,10 @@ EOF
 		"$rootfs_dir/etc/runlevels/default" \
 		"$rootfs_dir/etc/runlevels/shutdown"
 
-	for svc in devfs dmesg hwdrivers udev udev-trigger udev-settle cgroups; do
+	# No hwdrivers: it is mdev's coldplug. udev-trigger replays an add event
+	# for every device and 80-drivers.rules loads each MODALIAS, so its two
+	# extra find+modprobe passes (~0.4 s) loaded nothing new.
+	for svc in devfs dmesg udev udev-trigger udev-settle cgroups; do
 		[ -f "$rootfs_dir/etc/init.d/$svc" ] &&
 			ln -sf "/etc/init.d/$svc" "$rootfs_dir/etc/runlevels/sysinit/$svc"
 	done

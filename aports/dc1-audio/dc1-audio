@@ -1,20 +1,26 @@
 #!/bin/sh
 # dc1-audio -- apply the calibrated speaker mixer path for the MT6366 card.
-# Systemd helper; the OpenRC path is dc1-audio.initd, which carries the same
-# sequence.
+# Run by the dc1-audio OpenRC service (dc1-audio.initd).
 #
 # Both boot images deliver the mainline DT via dtbswap, which wires the AFE
 # power domain directly so the mt6789-mt6366 card probes without any runtime
 # overlay.
+set -eu
+
+# Test hook: DC1_ASOUND_CARDS replaces /proc/asound/cards.
+cards=${DC1_ASOUND_CARDS:-/proc/asound/cards}
 
 # Wait for the machine card by name (a card index says nothing about which
-# card turned up).
+# card turned up). The card normally exists before this runs; poll finely so
+# a late probe costs at most one short tick, within the same 10 s bound.
 n=0
-while ! grep -q mt6789-mt6366 /proc/asound/cards 2>/dev/null && [ "$n" -lt 10 ]; do
-	n=$((n + 1)); sleep 1
+while ! grep -q mt6789-mt6366 "$cards" 2>/dev/null && [ "$n" -lt 50 ]; do
+	n=$((n + 1)); sleep 0.2
 done
-grep -q mt6789-mt6366 /proc/asound/cards 2>/dev/null \
+grep -q mt6789-mt6366 "$cards" 2>/dev/null \
 	|| { echo "the mt6789-mt6366 card did not appear" >&2; exit 1; }
+
+card=mt6789mt6366
 
 # Wire the speaker path. Without a UCM profile PipeWire leaves the DAPM
 # selectors at their reset values ("Open" for HPL/HPR Mux) and the RT9101
@@ -24,28 +30,66 @@ grep -q mt6789-mt6366 /proc/asound/cards 2>/dev/null \
 #           -> Ext_Speaker_Amp -> RT9101 -> speakers
 # Headphone is the master gain (+8 dB = value 18) and drives both channels
 # equally. Lineout (+2 dB = value 12) trims the asymmetric LOL buffer stage
-# on one speaker. This unit must run AFTER alsa-restore, which otherwise
-# restores muted codec state and clobbers these gains.
-_set_speaker_path() {
-	local c="amixer -c mt6789mt6366 -q"
-	$c sset 'ADDA_DL_CH1 DL1_CH1' on \
-	&& $c sset 'ADDA_DL_CH2 DL1_CH2' on \
-	&& $c sset 'HPL Mux' 'LoudSPK Playback' \
-	&& $c sset 'HPR Mux' 'LoudSPK Playback' \
-	&& $c sset 'Ext_Speaker_Amp' on \
-	&& $c sset 'Headphone' 18 \
-	&& $c sset 'Lineout' 12 \
-	&& $c sset 'ADDA_DL_GAIN' 100% \
-	&& $c cset name='MTKAIF_DMIC' 0 \
-	&& $c cset name='Mic Type Mux' DMIC \
-	&& $c cset name='UL1_CH1 ADDA_UL_CH1' on \
-	&& $c cset name='UL1_CH2 ADDA_UL_CH2' on
+# on one speaker. Capture is DMIC on UL1. Keep this list, _verify_path below
+# and the UCM HiFi verb's EnableSequence in sync.
+#
+# One `amixer -s` process applies all twelve settings: twelve separate amixer
+# runs cost ~0.2 s on the boot path in front of the display manager, the batch
+# ~20 ms. Batch mode ignores per-line errors, so _verify_path reads the result
+# back in one more call instead.
+_speaker_path() {
+	cat <<'EOS'
+sset 'ADDA_DL_CH1 DL1_CH1' on
+sset 'ADDA_DL_CH2 DL1_CH2' on
+sset 'HPL Mux' 'LoudSPK Playback'
+sset 'HPR Mux' 'LoudSPK Playback'
+sset 'Ext_Speaker_Amp' on
+sset 'Headphone' 18
+sset 'Lineout' 12
+sset 'ADDA_DL_GAIN' 100%
+cset name='MTKAIF_DMIC' 0
+cset name='Mic Type Mux' DMIC
+cset name='UL1_CH1 ADDA_UL_CH1' on
+cset name='UL1_CH2 ADDA_UL_CH2' on
+EOS
 }
-if _set_speaker_path; then
+
+# Succeeds only when every setting above reads back as applied.
+_verify_path() {
+	amixer -c "$card" scontents 2>/dev/null | awk '
+	function has(n, s) { return index(val[n], s) > 0 }
+	/^Simple mixer control / {
+		name = $0
+		sub(/^Simple mixer control \047/, "", name)
+		sub(/\047,[0-9]+$/, "", name)
+		next
+	}
+	{ val[name] = val[name] $0 "\n" }
+	END {
+		ok = has("ADDA_DL_CH1 DL1_CH1", "[on]") &&
+			has("ADDA_DL_CH2 DL1_CH2", "[on]") &&
+			has("HPL Mux", "Item0: \047LoudSPK Playback\047") &&
+			has("HPR Mux", "Item0: \047LoudSPK Playback\047") &&
+			has("Ext_Speaker_Amp", "[on]") &&
+			has("Headphone", "Front Left: 18 [") &&
+			has("Headphone", "Front Right: 18 [") &&
+			has("Lineout", "Front Left: 12 [") &&
+			has("Lineout", "Front Right: 12 [") &&
+			has("ADDA_DL_GAIN", ": 65535 [") &&
+			has("MTKAIF_DMIC", "Item0: \047Off\047") &&
+			has("Mic Type Mux", "Item0: \047DMIC\047") &&
+			has("UL1_CH1 ADDA_UL_CH1", "[on]") &&
+			has("UL1_CH2 ADDA_UL_CH2", "[on]")
+		exit !ok
+	}'
+}
+
+if _speaker_path | amixer -c "$card" -q -s && _verify_path; then
 	# Persist the calibrated gains so every later mixer-state restore
 	# converges on this working path instead of stale muted zeros.
-	alsactl store mt6789mt6366 2>/dev/null \
+	alsactl store "$card" 2>/dev/null \
 		|| echo "dc1-audio: could not persist the calibrated mixer state" >&2
 else
-	echo "dc1-audio: speaker path amixer commands failed" >&2
+	echo "dc1-audio: speaker path mixer settings did not apply" >&2
 fi
+exit 0

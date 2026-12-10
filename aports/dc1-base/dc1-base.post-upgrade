@@ -1,5 +1,6 @@
 #!/bin/sh
-# Re-assert DC-1 OpenRC services, /etc/tcb permissions, and udev hwdb on upgrade.
+# Re-assert DC-1 OpenRC services, /etc/tcb permissions, and udev hwdb on upgrade;
+# retire the redundant hwdrivers coldplug once.
 set -u
 
 for svc in dc1-display-gate dc1-gpu dc1-usb-gadget; do
@@ -9,6 +10,22 @@ for svc in dc1-bluetooth dc1-frontlight dc1-screen-backlight dc1-rtcsync \
 	dc1-battery-state dc1-boot-sync; do
 	rc-update add "$svc" default 2>/dev/null || true
 done
+
+# hwdrivers is mdev's coldplug; with udev's own coldplug it only repeats
+# module loading (~0.4 s of sysinit), and new images no longer enable it.
+# Retire it once, only while udev coldplug is enabled; the marker keeps a
+# later owner `rc-update add hwdrivers sysinit` in place.
+if [ ! -e /var/lib/dc1/hwdrivers-retired ] &&
+	[ -L /etc/runlevels/sysinit/udev ] &&
+	[ -L /etc/runlevels/sysinit/udev-trigger ]; then
+	if [ -L /etc/runlevels/sysinit/hwdrivers ]; then
+		rc-update del hwdrivers sysinit >/dev/null 2>&1 || true
+	fi
+	if [ ! -L /etc/runlevels/sysinit/hwdrivers ]; then
+		mkdir -p /var/lib/dc1 2>/dev/null &&
+			: >/var/lib/dc1/hwdrivers-retired 2>/dev/null || true
+	fi
+fi
 
 [ -d /etc/tcb ] && chmod 711 /etc/tcb 2>/dev/null || true
 udevadm hwdb --update 2>/dev/null || true

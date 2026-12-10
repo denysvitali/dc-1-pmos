@@ -7,7 +7,7 @@ description="Install initial DC-1 tablet apps on first networked boot"
 depend() {
 	need localmount
 	use net
-	after networkmanager
+	after networkmanager display-manager
 }
 
 start() {

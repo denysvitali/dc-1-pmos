@@ -1,5 +1,7 @@
 #!/sbin/openrc-run
-# Raise the DC-1 frontlight once a Wayland compositor is running.
+# Light the DC-1 frontlight once the compositor's first frame is on the panel
+# (see /usr/libexec/dc1-frontlight). The helper polls in the background, so
+# this service never delays the rest of the runlevel.
 
 description="Raise the DC-1 frontlight after compositor startup"
 

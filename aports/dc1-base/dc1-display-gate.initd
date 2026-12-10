@@ -22,7 +22,7 @@ description="Open the DC-1 display gate (no modeset)"
 
 depend() {
 	need localmount
-	before tinydm
+	before tinydm display-manager
 }
 
 write_sysfs() {
@@ -32,11 +32,13 @@ write_sysfs() {
 }
 
 wait_for() {
-	local path=$1 tries=$2 n=0
+	# $2 is a bound in seconds; poll every 0.1 s so a device that turns up
+	# just after a check costs one short tick rather than a whole second.
+	local path=$1 tries=$(($2 * 10)) n=0
 	while [ ! -e "$path" ]; do
 		n=$((n + 1))
 		[ "$n" -ge "$tries" ] && { eerror "timed out waiting for $path"; return 1; }
-		sleep 1
+		sleep 0.1
 	done
 	return 0
 }
