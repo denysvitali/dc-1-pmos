@@ -22,7 +22,9 @@ Only fair-class tasks are boosted or reset: the kernel reports
 uclamp.min 1024 for a real-time task that never set a clamp, and
 resetting such a thread would leave it below its default for good. The
 shell's own floor returns once the last pending launcher job finishes,
-and the /proc walk that clears the boost runs on a pool thread.
+and the /proc walk that clears the boost runs on a pool thread. A clamp
+already at the boost value is a start-up boost (the DC-1 starts the
+shell with a timed one), so the shell is restored to 0 rather than to it.
 
 Warm first frame on the DC-1, p50 of three interleaved runs:
 qmlkonsole 1456 -> 1140 ms, plasma-settings 2055 -> 1521 ms,
@@ -30,7 +32,7 @@ kcalc 412 -> 392 ms.
 ---
 --- a/components/mobileshell/shellutil.cpp
 +++ b/components/mobileshell/shellutil.cpp
-@@ -21,14 +21,208 @@
+@@ -21,14 +21,210 @@
  #include <QDebug>
  #include <QFile>
  #include <QProcess>
@@ -214,7 +216,9 @@ kcalc 412 -> 392 ms.
 +        return;
 +    }
 +    if (idle) {
-+        launchShellFloor = floor;
++        // A clamp equal to the boost is a start-up boost that a watcher will
++        // clear, not a floor to restore; restoring it would pin the shell.
++        launchShellFloor = floor < launchBoost ? floor : 0;
 +        // One tick early: start times are truncated to whole ticks.
 +        launchBoostSince.store(bootTicks() - 1);
 +    }
@@ -239,7 +243,7 @@ kcalc 412 -> 392 ms.
  ShellUtil::ShellUtil(QObject *parent)
      : QObject{parent}
      , m_localeConfig{KSharedConfig::openConfig(QStringLiteral("kdeglobals"))}
-@@ -92,6 +286,7 @@ void ShellUtil::launchApp(const QString &storageId)
+@@ -92,6 +288,7 @@ void ShellUtil::launchApp(const QString &storageId)
  
      auto job = new KIO::ApplicationLauncherJob(service, this);
      job->setUiDelegate(new KNotificationJobUiDelegate(KJobUiDelegate::AutoHandlingEnabled));

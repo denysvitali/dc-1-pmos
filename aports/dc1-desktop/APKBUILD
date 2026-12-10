@@ -1,7 +1,7 @@
 # Maintainer: Denys Vitali <denys@denv.it>
 pkgname=dc1-desktop
 pkgver=2.0.0
-pkgrel=19
+pkgrel=20
 pkgdesc="Daylight DC-1 Vanilla Alpine Plasma Mobile tablet desktop integration"
 url="https://github.com/denysvitali/dc-1-pmos"
 arch="noarch"
@@ -16,7 +16,7 @@ depends="
 	dbus
 	dbus-openrc
 	dc1-audio
-	dc1-base>=2.0.0-r7
+	dc1-base>=2.0.0-r9
 	dolphin
 	elogind
 	elogind-openrc
@@ -71,6 +71,8 @@ source="
 	dc1-kwin-gpu.sh
 	dc1-kwin-wayland-only
 	dc1-wayland-only.sh
+	dc1-plasmashell-boost
+	dc1-plasmashell-autostart.desktop
 	dc1-powerdevil.sh
 	dc1-autostart.sh
 	net.hadess.SensorProxy.service
@@ -157,6 +159,11 @@ package() {
 	install -Dm755 "$srcdir"/dc1-kwin-wayland-only \
 		"$pkgdir"/usr/libexec/dc1/wayland-only/kwin_wayland_wrapper
 	install -Dm644 "$srcdir"/dc1-wayland-only.sh "$pkgdir"/etc/profile.d/dc1-wayland-only.sh
+	# Start plasmashell with a ten-second uclamp boost: the autostart override
+	# only changes Exec to the wrapper, which falls back to plain plasmashell.
+	install -Dm755 "$srcdir"/dc1-plasmashell-boost "$pkgdir"/usr/libexec/dc1/plasmashell-boost
+	install -Dm644 "$srcdir"/dc1-plasmashell-autostart.desktop \
+		"$pkgdir"/usr/share/dc1/xdg-config/autostart/org.kde.plasmashell.desktop
 	# No DDC/CI on the DSI panel: stop PowerDevil's ddcutil polling threads.
 	install -Dm644 "$srcdir"/dc1-powerdevil.sh "$pkgdir"/etc/profile.d/dc1-powerdevil.sh
 	# Hide autostarts that do nothing in this Wayland-only session: the
@@ -250,10 +257,12 @@ fb992f3993f94d55a06634474ffe7c012806ae62c1be5673b3ff58851cd591898d8a90da3452ded8
 b40788bdc5a43daa161b6dbc42d9cbe95fb4464ceabce0cceba6a93ba05773ea62024aceca2593991147269074ba804507a2afe1b9dac2d742194ef7d21e6dd4  dc1-networkmanager-connectivity.conf
 55e22e6487e32c30fe322b639a223f5ada64edb04afb92943b044de0904c883b9bd297c717c088a149c1d812cba9a43b02f25a9ea025423751b71b65de72f3fc  dc1-networkmanager-dns.conf
 d76276a0c10dd571eec743e89a713132658fa7dd0ddce078cf5f7cb4819014a12c4362889278625fbc75de5b212fb1d04d7eedae914b879d2e8d68bbf5535903  dc1-kwin-gpu.sh
-0dc7e0c62608d6c797947320d99f137a7c69dd6d0a18edb2cc58233343653b06c94a07c90b298ded1e057c84a61fe1a5d475e90cea3ed68495bdad69b9b7fc2e  dc1-kwin-wayland-only
+431db0b31e398abebda0b06954beb15a9cc8c71c7830267a2f1a8fc994a17b8c0ea4c12baa0f8a6ad18259f13906486da487c881be36bf6fd77b4a08889b00e3  dc1-kwin-wayland-only
 6effbff82fc0f1828325b34ce8dc89bce4297907bfa07637eba9f73b9ac5515c544a78164a410720db172ebed97bab73790bf717d5a7a667dbc648b9ad0ea8a3  dc1-wayland-only.sh
+0c84307b238ab9aa094a66689154f958bdb9675a3ade35ad396e8424939dc7ec2531f60aa6e5685f8fe9fe18d0fccb5bf152bd86a2b1bab234be8bb5955b1e2e  dc1-plasmashell-boost
+7ec5aaa914a8162f27d5de070333dea70051a9ed0100c0b37b2b819cb35c44a6fb12a9457249192f89cdec25ef4d7430c47338dd707586170e12571a87d6892b  dc1-plasmashell-autostart.desktop
 c756cbd3f4ae6a85571264333570421ed135b02e86d51f72b67a88c65a0ee4aa05c59fdedef407ab2c82fa2599739d6e93ea765b3e32cfb2f6a123d323be785f  dc1-powerdevil.sh
-ce6d1cd6ff076945acd4a0b5abb1c5288710e9178da6e3069aa898fd51f32016c375f9d927c5fa305d4f93e9b7edf19eec98c0494aafb586f70d6caea897f33a  dc1-autostart.sh
+8ab344ef39ee45f380e9f6dae0643ef1ae84d33fef46693a7b9bc44f27ef3b6a44740755943cdd38e4a26f98c791f328ebed8a22c86172a88584cc2c9e4d73cf  dc1-autostart.sh
 9ba63fe59f355b45cfc5dbad15a9e4a94d571b28eaf6b09af040be110f080ba01fccc79f96f5ff40beabc9a76e1677fb1e0fd6359f1c03f4465543cad710026b  net.hadess.SensorProxy.service
 196fc8f3c7e68517a4b8074b3890fca37a32fcbca3fba1051d783f8e0e48daf096e969281cf32930fed152caa84a204499b8a9235aca2de63b4207b77b6b69b0  org.bluez.obex.service
 98ccb4d352f0c1ded1a33e159b0b2d3229835e124cb645eec062dabd55cccdf46d4ec3073be8a431d0d74ce71a7c20c9b17be1225a06c51290676429675ed3cf  10-dc1-pdf.json

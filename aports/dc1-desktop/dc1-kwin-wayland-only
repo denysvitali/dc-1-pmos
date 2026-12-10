@@ -20,6 +20,14 @@
 # teardown after a correct PIN (the wait before the session reappears) took
 # 190 ms instead of 280 ms in a nested KWin.
 #
+# For its first ten seconds KWin instead runs with uclamp.min 1024, on the
+# A76s at full clock: its own start-up and the shell's first frames are the
+# login's critical path, and a fresh process has no load history for
+# schedutil to go on. A watcher then puts KWin's tree (keyboard and greeter
+# included) on the 384 floor. In a nested session KWin answered its first
+# client after 1.13 s instead of 1.25 s (median of four runs). An older
+# dc1-uclamp without the timed boost applies the plain floor.
+#
 # The greeter, kscreenlocker_greet, sets QML_DISABLE_DISK_CACHE=1 before it
 # loads any QML (KDE bug 471952: cache files damaged on a full disk), so
 # every lock compiled the whole lock screen from source. Qt 6.12 writes cache
@@ -38,7 +46,11 @@ for arg do
 	[ "$arg" = --xwayland ] && continue
 	set -- "$@" "$arg"
 done
-if [ -x /usr/libexec/dc1-uclamp ]; then
-	exec /usr/libexec/dc1-uclamp 384 /usr/bin/kwin_wayland_wrapper "$@"
+helper=/usr/libexec/dc1-uclamp
+if [ -x "$helper" ]; then
+	case $("$helper" 2>&1) in
+	*'-b BOOST'*) exec "$helper" -b 1024 -t 10 384 /usr/bin/kwin_wayland_wrapper "$@" ;;
+	esac
+	exec "$helper" 384 /usr/bin/kwin_wayland_wrapper "$@"
 fi
 exec /usr/bin/kwin_wayland_wrapper "$@"

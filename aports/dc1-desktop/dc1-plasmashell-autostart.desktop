@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MIT
+# dc1-desktop override of plasma-workspace's org.kde.plasmashell.desktop
+# (/usr/share/dc1/xdg-config/autostart shadows /etc/xdg/autostart). It only
+# changes Exec, to start the shell through /usr/libexec/dc1/plasmashell-boost;
+# keep the other keys in sync with upstream when plasma-workspace changes them.
+[Desktop Entry]
+Exec=/usr/libexec/dc1/plasmashell-boost
+X-DBUS-StartupType=Unique
+Name=Plasma
+Type=Application
+StartupNotify=false
+X-DBUS-ServiceName=org.kde.plasmashell
+OnlyShowIn=KDE;
+X-KDE-autostart-phase=0
+Icon=plasma-symbolic
+NoDisplay=true
+X-systemd-skip=true
+X-KDE-Wayland-Interfaces=org_kde_plasma_window_management,org_kde_kwin_keystate,zkde_screencast_unstable_v1,org_kde_plasma_activation_feedback,kde_lockscreen_overlay_v1
+X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2

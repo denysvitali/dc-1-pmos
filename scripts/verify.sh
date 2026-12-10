@@ -211,6 +211,7 @@ for helper in \
 	"$desktop_dir/dc1-session-bus-migrate" \
 	"$desktop_dir/sddm.confd-default" \
 	"$desktop_dir/dc1-kwin-wayland-only" \
+	"$desktop_dir/dc1-plasmashell-boost" \
 	"$desktop_dir/dc1-wayland-only.sh" \
 	"$desktop_dir/dc1-vellum.sh" \
 	"$desktop_dir/dc1-kwin-gpu.sh" \

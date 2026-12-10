@@ -63,11 +63,14 @@ Tap the keyboard icon to switch from the number pad to the full keyboard.
   full-width panel back, set `panelFillScreenWidth=true` in
   `~/.config/plasmakeyboardrc` or in the keyboard KCM.
 - `/etc/profile.d/dc1-autostart.sh` puts `/usr/share/dc1/xdg-config` first
-  in `XDG_CONFIG_DIRS`. That directory holds only `Hidden=true` autostart
-  overrides: the Evolution alarm notifier (it starts six
+  in `XDG_CONFIG_DIRS`. That directory holds only autostart overrides:
+  `Hidden=true` for the Evolution alarm notifier (it starts six
   evolution-data-server and GNOME Online Accounts daemons, about 230 MB, while
   plasmashell loads) and the X11-only `xembedsniproxy` and
-  `gmenudbusmenuproxy`. A user entry in `~/.config/autostart` still wins.
+  `gmenudbusmenuproxy`, and `org.kde.plasmashell.desktop`, which differs from
+  plasma-workspace's only in `Exec=/usr/libexec/dc1/plasmashell-boost` (see
+  the start-up boost below; keep its other keys in sync with upstream). A
+  user entry in `~/.config/autostart` still wins.
   Plasma's autostart loader keeps the first file of each name, and upstream
   `startplasmamobile` prepends `/etc/xdg`, which would shadow these overrides;
   our `plasma-mobile` patch `0003` keeps the inherited order instead.
@@ -128,6 +131,21 @@ Tap the keyboard icon to switch from the number pad to the full keyboard.
   greeter and its PAM workers are KWin children and keep the floor: it cut
   the wait between a correct PIN and the session reappearing from about 280
   to 190 ms.
+- Login start-up boost: KWin and plasmashell start with uclamp.min 1024 for
+  their first ten seconds (`dc1-uclamp -b 1024 -t 10 MIN`), so the login's
+  critical path runs on the A76s at full clock instead of waiting for
+  schedutil to learn a fresh process's load. A detached watcher then puts
+  every fair-class task in each tree that still carries 1024, or that a
+  launch boost's cleanup left below the floor, on the floor: 384 for KWin
+  and its children, 0 for the shell. Orphans started since that still carry
+  1024 go to 0. plasmashell is a `NoDisplay` entry, so `dc1-launch-boost`
+  never boosts it a second time. In a nested session (virtual KWin, mobile
+  shell, median of four runs) KWin answered its first client after 1.13 s
+  instead of 1.25 s, and the shell reached its ksplash `desktop` stage
+  2.98 s after exec instead of 3.73 s: 4.10 s instead of 5.01 s from KWin
+  exec to a ready shell. Both shims fall back to the plain floor or plain
+  exec without a helper that knows `-b`. Ten seconds after login,
+  `grep uclamp.min /proc/$(pgrep -x plasmashell)/sched` shows 0.
 - The same shim exports `QML_FORCE_DISK_CACHE=1`. `kscreenlocker_greet`
   disables the QML disk cache for itself, so without the override every lock
   compiled the lock screen QML from source. The cache lives in

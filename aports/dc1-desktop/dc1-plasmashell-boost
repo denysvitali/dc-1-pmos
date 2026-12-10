@@ -1,0 +1,23 @@
+#!/bin/sh
+# Start plasmashell on the fast cores for its first ten seconds.
+#
+# dc1-desktop's autostart override of org.kde.plasmashell.desktop runs this
+# instead of /usr/bin/plasmashell. A fresh process has no load history, so
+# schedutil and energy-aware placement run the shell's start-up (plugin
+# loading, QML for the homescreen, panels and action drawer) on an A55 at a
+# low clock until PELT catches up. dc1-uclamp gives it uclamp.min 1024 and a
+# watcher drops the shell's tasks back to 0 after ten seconds; measured in a
+# nested session, the shell reached its ksplash "desktop" stage in 2.98 s
+# instead of 3.73 s (median of four runs).
+#
+# Fails open: without a dc1-uclamp that supports the timed boost, plasmashell
+# starts exactly as upstream's autostart entry would start it.
+set -eu
+
+helper=/usr/libexec/dc1-uclamp
+if [ -x "$helper" ]; then
+	case $("$helper" 2>&1) in
+	*'-b BOOST'*) exec "$helper" -b 1024 -t 10 0 /usr/bin/plasmashell "$@" ;;
+	esac
+fi
+exec /usr/bin/plasmashell "$@"
