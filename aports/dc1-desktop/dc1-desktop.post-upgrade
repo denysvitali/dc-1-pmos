@@ -3,4 +3,30 @@
 # service, whose supervised polkitd lost the bus name to the activated one and
 # left polkit [failed] in rc-status on every boot.
 rc-update del polkit default >/dev/null 2>&1 || true
+
+# Provisioning writes the owner's account into [Autologin] User= of
+# 10-dc1.conf, so apk keeps that copy and leaves the packaged one beside it as
+# 10-dc1.conf.apk-new. SDDM reads every file in sddm.conf.d, not only *.conf,
+# and that later file's User=dc1 overrides the owner's: autologin then fails
+# with "User not known" and the tablet stops at the greeter. Take the packaged
+# defaults, keep the owner's User=, and remove the extra copy.
+# DC1_SDDM_CONF_DIR is a test hook.
+conf=${DC1_SDDM_CONF_DIR:-/etc/sddm.conf.d}/10-dc1.conf
+if [ -f "$conf.apk-new" ]; then
+	user=$(sed -n 's/^User=//p' "$conf" 2>/dev/null | head -n 1)
+	case "$user" in
+	"" | *[!A-Za-z0-9._-]* | [.-]*)
+		# No usable owner entry: the packaged file is the right one.
+		mv -f "$conf.apk-new" "$conf" ;;
+	*)
+		if sed "s/^User=.*/User=$user/" "$conf.apk-new" >"$conf.dc1-tmp"; then
+			chmod 644 "$conf.dc1-tmp" &&
+				mv -f "$conf.dc1-tmp" "$conf" &&
+				rm -f "$conf.apk-new"
+		fi
+		rm -f "$conf.dc1-tmp" ;;
+	esac
+	# Never leave a second autologin file where SDDM would read it.
+	[ -f "$conf.apk-new" ] && mv -f "$conf.apk-new" "${conf%/*}/../10-dc1.conf.apk-new.disabled"
+fi
 exit 0

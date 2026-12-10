@@ -101,7 +101,10 @@ Seven standard Alpine recipes under `aports/` produce eight runtime APKs (zero
   `scripts/alpine-keys/`; fail closed on untrusted keys or integrity failures.
 - The shipped image boots Vanilla Alpine OpenRC + elogind + SDDM (Wayland) into
   Plasma Mobile 6.8 with autologin to the build-time `dc1` account; provisioning
-  renames that account and updates `/etc/sddm.conf.d/10-dc1.conf`. Keep
+  renames that account and updates `/etc/sddm.conf.d/10-dc1.conf`. SDDM
+  reads every file in `sddm.conf.d`, so `dc1-desktop`'s post-upgrade must fold
+  a packaged `10-dc1.conf.apk-new` in (keeping the owner's `User=`) and remove
+  it; a stray copy's `User=dc1` breaks autologin. Keep
   `/etc/tcb` mode `0711` so non-root `unix_chkpwd` works for screen lockers.
 - The Vellum look (see [Plasma Mobile](docs/plasma-mobile.md#vellum-look))
   is designed for a greyscale panel: hierarchy by luminance, never hue; no
