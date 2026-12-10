@@ -1,5 +1,83 @@
 # DC-1 performance measurements
 
+## A/B toolkit
+
+Four Python 3 (stdlib only) tools for before/after comparisons on the
+tablet. Run them as the desktop user; they read the session environment
+from the running `plasmashell`/`kwin_wayland` and use `sudo -n` only for
+tracefs and `drop_caches`. They persist nothing, restore every knob they
+touch on exit or Ctrl-C (private ftrace instance removed, KWin script
+unloaded, idle inhibit released, own probe process group stopped), and
+refuse to run while another holds `/tmp/dc1-perf-tools.lock`
+(`DC1_PERF_LOCK` overrides it). Output lines are `metric key=value ...`
+with `p50/p95/p99/max/mean`; lines starting with `#` are context. Every
+run prints a `context` line (load, max thermal zone, governor, DPMS):
+compare only runs whose context matches, and repeat each side at least
+three times, interleaved.
+
+```sh
+python3 tools/performance/frame-pacing.py --seconds 15            # 400 px window
+python3 tools/performance/frame-pacing.py --mode full --layers 12 # fullscreen, 12 alpha layers
+python3 tools/performance/frame-pacing.py --no-probe --seconds 10 # trace your own interaction
+python3 tools/performance/app-launch.py --runs 5 kcalc           # warm
+python3 tools/performance/app-launch.py --runs 3 --cold kcalc    # page cache dropped each run
+python3 tools/performance/boot-timeline.py [--services]
+python3 tools/performance/idle-sample.py --seconds 30 [--wakeups]
+```
+
+`frame-pacing.py` wakes the screen through PowerDevil, holds a power and
+screen-saver inhibit with `kde-inhibit` only while
+[`frame-probe.qml`](frame-probe.qml) runs, and raises the probe with a
+temporary KWin script. A private ftrace instance (mono clock) records
+`drm_vblank_event_delivered` for the CRTC and `gpu_scheduler` run/done
+events. After the warm-up it reports flips/s, flip interval percentiles,
+late flips (>25 ms, one missed 60 Hz vblank; >40 ms), GPU job time per DRM
+client (named from `fdinfo`), KWin CPU (% of one CPU, main thread, ms per
+flip), and the probe's own swap intervals. Flip events prove that KWin
+presented a buffer, not that the panel lit. GPU job time is scheduler
+run-to-done on a ring and includes hardware queueing. Without a continuously
+animating client, idle gaps count as "late"; read `--no-probe` intervals only
+while something animates. `--kwin-markers` turns on KWin's `Paint` ftrace
+markers (copied into the instance with `copy_trace_marker`) and restores
+tracefs modes at once; KWin's process carries group 0, so the group bits are
+the ones opened. With KWin 6.8.4 on Linux 7.4 this is unreliable: one
+session recorded markers, but later attempts on the same KWin process got
+none. `trace_marker` refuses `lseek`, and KWin's `QFile` logs `QFile::at:
+Cannot set file position 0` to the session log for each marker. Treat
+`kwin_paint_ms n=0` as "not measured". The warnings also inflate KWin CPU,
+so take `kwin_cpu` from a run without `--kwin-markers`.
+
+`app-launch.py` starts the command in its own process group with
+`WAYLAND_DEBUG=client` and times the first `wl_registry`, `xdg_toplevel` and
+attach+commit on a surface after the toplevel (`first_commit`). It then stops
+that process group only. Warm mode discards one untimed launch first. The
+mark is a client commit, not composition or a lit panel, and the protocol
+logging itself slows launch slightly, so compare like with like. Single
+instance apps that hand off over D-Bus to a running copy report `failed`;
+anything they spawn outside the process group is not stopped. `--cold`
+drops the page cache for the whole system, which disturbs other work.
+
+`boot-timeline.py` reads the current boot only: `dmesg` markers (longest
+silence before `/init`, `/init`, `switch_root`, root remount, panfrost,
+mediatek-drm, first frame on glass from the `MT6789 handoff complete`
+message), `/proc` start times of still-running daemons, and OpenRC `started`
+markers. Those markers are wall-clock mtimes, shifted by the post-boot clock
+step as bounded by their daemons' start times (`openrc_shift`). A daemon
+restarted after boot is printed as `restarted_event`, and that session
+start is shown relative to `sddm`. It cannot see processes that have exited,
+and it has no marker for "plasmashell ready".
+
+`idle-sample.py` diffs `/proc/*/task/*` CPU ticks and context switches plus
+`/proc/interrupts` over the window, excluding its own process tree.
+Processes that exited during the window are only in
+`unattributed_pct_one_cpu`. `--wakeups` counts `sched_wakeup` by wakee and
+waker, and hrtimer/timer expiries by function. The trace is read once the
+window ends, so the reader does not wake itself; `lost_events>0` means raise
+`--buffer-kb`. Wakee names are truncated to 15 characters by the kernel.
+A sample shows what ran, not why; it does not measure power.
+
+## GPU completion probe
+
 `gpu-frame.c` measures completion of eight alpha-blended, fullscreen quads
 in a 1200×1600 RGBA offscreen framebuffer. It uses GLES2 and surfaceless EGL,
 does not open a window, and does not change clocks, display settings, or power

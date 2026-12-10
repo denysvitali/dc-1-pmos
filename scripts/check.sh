@@ -7,7 +7,7 @@ usage() {
 usage: sh scripts/check.sh [--check-deps] [GROUP ...]
 
 Run selected groups, or all groups when none are supplied:
-  syntax     Parse repository shell scripts and APKBUILDs
+  syntax     Parse repository shell scripts, APKBUILDs and performance tools
   packaging  Verify package inputs, source pins, and export/release helpers
   installer  Run unprivileged installer and device-helper regression tests
   c          Compile installer init programs and device C helpers
@@ -69,7 +69,7 @@ require_libdrm() {
 # particular, installer tests must not silently skip their compiler/ext4 cases.
 for group do
 	case "$group" in
-		syntax) require sh ;;
+		syntax) require sh python3 ;;
 		packaging)
 			require sh python3 "${CC:-cc}" git openssl zstd tar gzip sha256sum sha512sum \
 				mkfs.ext4 e2fsck dumpe2fs debugfs
@@ -107,6 +107,10 @@ for group do
 				aports/*/APKBUILD; do
 				sh -n "$source"
 			done
+			# Parse (without running or caching) the measurement tools.
+			python3 -c 'import ast, sys
+for f in sys.argv[1:]:
+    ast.parse(open(f).read(), f)' tools/performance/*.py
 			;;
 		packaging) sh scripts/verify.sh ;;
 		installer)

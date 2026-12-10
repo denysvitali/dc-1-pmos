@@ -59,7 +59,7 @@ Build revisions come from `scripts/versions.env`, not measurement dates.
 | [`scripts/`](../scripts/) | Source pins, checkout preparation, package/rootfs builds, exports, signing, and offline verification |
 | [`installer/`](../installer/README.md) | Installer and system initramfs, touch UI, USB host fallback, and offline tests |
 | [`boot/`](../boot/README.md) | DT swap payload and Android boot-image packing and verification |
-| [`tools/performance/`](../tools/performance/README.md) | GPU throughput, idle-gap latency, and compositor measurement tools |
+| [`tools/performance/`](../tools/performance/README.md) | GPU throughput, idle-gap latency, frame pacing, app launch, boot timeline and idle sampling tools |
 | [`tools/usb/`](../tools/usb/README.md) | Read-only USB hub and Billboard diagnostics, with offline request tests |
 | [`tools/i2c-survey/`](../tools/i2c-survey/README.md) | Read-only RT9471, pack-gauge and `0x49` sensor survey, with an offline command-list test |
 | [`tools/power/`](../tools/power/README.md) | Bounded charging and thermal measurements, including opt-in main-charger ADC conversions |
