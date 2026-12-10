@@ -306,6 +306,40 @@ modified Wayland launches. That existing browser isolation limitation was
 not fixed by this configuration. Device r108 packages the four flags; see
 the [desktop guide](../gnome.md#chromium-webgpu) for restart and override behavior.
 
+### Chromium rendering path
+
+On 2026-12-10 (Chromium `158.0.8127.107-r0`, Mesa `26.3.2`, linux
+`7.4_rc6-r2`, dc1-desktop r17) the shipped flags give full GPU acceleration:
+`chrome://gpu` reports Ozone Wayland on the Panfrost render node, ANGLE over
+GLES (`gl=egl-angle,angle=opengles`, passthrough decoder, Ganesh), hardware
+compositing, rasterization, 2D canvas, WebGL and WebGPU, and four raster
+threads. Nothing is blocklisted; the only "problems" are video encode and
+generic driver workarounds. There is no hardware video decode: Chromium
+lists "Video Decode: Hardware accelerated" but `vaInitialize` fails, no
+decode profile is listed, and the SoC exposes no V4L2 codec device. Tile
+updates are one-copy.
+
+[`chromium-bench.py`](../../tools/performance/chromium-bench.py) compared
+candidate flags in headless mode (the panel was off, so Wayland
+presentation was not measured). Each was repeated two to three times,
+interleaved, with screenshots pixel-compared against the shipped flags:
+
+| Flags added to the shipped set | Result |
+| --- | --- |
+| none (ANGLE GLES) | Heavy page load 780–860 ms; 8000 px scroll at 58 fps, p95 16.8 ms, about 130% CPU (GPU process 82%) |
+| `--use-angle=gl` (Alpine's default without dc1-desktop) | Same within noise; identical pixels. GLES stays for Dawn |
+| `--enable-zero-copy` | Works (`Tile Update Mode: Zero-copy`), identical pixels, no gain; load −25 to +80 ms |
+| `--num-raster-threads=2`, `--gpu-rasterization-msaa-sample-count=0`, `--enable-gpu-rasterization`, `--ignore-gpu-blocklist` | No change; GPU raster is already on and nothing is blocklisted |
+| `--disable-gpu-rasterization` | Worse: scroll CPU 167% and more frames over 25 ms |
+| `--disable-accelerated-2d-canvas` | Mixed: 2.2× faster for varied-width canvas strokes, but 3.5–5× slower for `drawImage` scenes and 1.8× the CPU |
+| `--use-angle=vulkan` | Everything falls back to software: Mali-G57 has no Vulkan driver |
+| `--enable-features=SkiaGraphite` | Stays disabled (needs Vulkan) |
+
+No candidate improved the shipped set, so dc1-desktop ships no additional
+flags. Headless results include raster and composition on Panfrost but not
+KWin presentation or input; repeat with `--wayland` while the panel is on
+before changing defaults.
+
 ## Frontlight
 
 Two RT4539 chips light the panel: white on i2c-5 and amber on i2c-2. The

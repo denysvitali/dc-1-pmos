@@ -136,6 +136,11 @@ and check `chrome://gpu` for Mali/Panfrost and enabled WebGPU. Adapter creation
 alone is insufficient; the check validates compute and pixel readback.
 See the [measured result](hw/display.md#chromium-webgpu-compatibility-mode).
 
+The same flags are also the fastest measured general rendering setup. Adding
+zero-copy, Vulkan, software canvas or raster-thread flags gave no
+improvement, and Vulkan falls back to software rendering. See
+[Chromium rendering path](hw/display.md#chromium-rendering-path).
+
 ## Acceptance
 
 Verify a fresh published-rootfs install through provisioning, first login and

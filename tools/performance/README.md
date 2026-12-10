@@ -200,3 +200,34 @@ a fallback adapter. A PASS with `coreFeature: false` verifies compatibility
 mode, not the full core feature set. This check does not measure performance
 or establish that the panel displayed the canvas. The supported launch
 settings and limitations are in the [desktop guide](../../docs/gnome.md#chromium-webgpu).
+
+## Chromium flag comparison
+
+`chromium-bench.py` (stdlib only, shares the toolkit lock) launches a
+throwaway Chromium profile over the DevTools protocol on a pipe, so no debug
+port is opened. It serves generated pages on an ephemeral 127.0.0.1 port. It
+prepends the flags that Alpine's launcher builds from `/etc/chromium/*.conf`
+(`--no-system-flags` skips them) and appends anything after `--`:
+
+```sh
+python3 tools/performance/chromium-bench.py
+python3 tools/performance/chromium-bench.py -- --enable-zero-copy
+python3 tools/performance/chromium-bench.py --wayland --screenshots /tmp/cb
+```
+
+It prints the `chrome://gpu` feature status, renderer, and GL implementation
+(`gpu ...`). It then reports heavy-page `load_ms` and `fcp_ms` with the cache
+disabled, two 8000 px wheel-scroll gestures (`scroll_frame_ms`
+requestAnimationFrame intervals and frames over 25 ms), and four
+fixed-complexity 2D canvas scenes (`paths` and `images`). Each scene reports
+fps and CPU per Chromium process type. `--screenshots` saves the loaded pages
+for pixel comparison between flag sets.
+
+The default is headless at the panel's portrait CSS size and 1.4 scale.
+Raster, canvas and composition run on Panfrost, but KWin presentation and
+input are not measured. The session's Wayland socket is still required;
+without it ANGLE's EGL falls back to X11 and the GPU process exits.
+`--wayland` opens a real window and refuses to run with DPMS off, because KWin
+sends no frame callbacks then. Use `--wayland` for the final check. Windows
+show on the owner's screen; the tool stops only its own process group. Do
+not trust an unrepeated run.
