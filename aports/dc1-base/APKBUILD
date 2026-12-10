@@ -37,6 +37,7 @@ source="
 	dc1-screen-backlight.c
 	dc1-charging-display.c
 	dc1-uclamp.c
+	dc1-kthread-little.c
 	dc1-launch-boost.c
 	dc1-launch-boost.initd
 	dc1-display-gate
@@ -98,6 +99,9 @@ build() {
 	# shellcheck disable=SC2086
 	${CC:-gcc} $CFLAGS $LDFLAGS -o "$srcdir"/dc1-uclamp "$srcdir"/dc1-uclamp.c
 	# shellcheck disable=SC2086
+	${CC:-gcc} $CFLAGS $LDFLAGS -o "$srcdir"/dc1-kthread-little \
+		"$srcdir"/dc1-kthread-little.c
+	# shellcheck disable=SC2086
 	${CC:-gcc} $CFLAGS $LDFLAGS -o "$srcdir"/dc1-launch-boost \
 		"$srcdir"/dc1-launch-boost.c
 }
@@ -111,6 +115,7 @@ package() {
 	install -Dm755 "$srcdir"/dc1-screen-backlight "$pkgdir"/usr/libexec/dc1-screen-backlight
 	install -Dm755 "$srcdir"/dc1-charging-display "$pkgdir"/usr/libexec/dc1-charging-display
 	install -Dm755 "$srcdir"/dc1-uclamp "$pkgdir"/usr/libexec/dc1-uclamp
+	install -Dm755 "$srcdir"/dc1-kthread-little "$pkgdir"/usr/libexec/dc1-kthread-little
 	install -Dm755 "$srcdir"/dc1-launch-boost "$pkgdir"/usr/libexec/dc1-launch-boost
 
 	# Shell/Python helpers and user-facing tools.
@@ -183,6 +188,7 @@ fef7de2bf3ca96f628a30bca8f9226d8a2be9b2bc1d3e19ae28e1eb0012bd142cafa2b00ed57debd
 ac4ac7a94d97a14cf9603f9f0b31a4dfb268407994eea8d1a9b91fe85f8c53c446ab39c299a0d73a6ad77a4dc5376016c38d00909eaa2d65e1c62c78879471ed  dc1-screen-backlight.c
 b1324b96412935c2bc209d422d87cf36310461c9ed7271599535bbee731148f12909756ca730fc1dc42a220bb930bd52d77d155730aee1dc11dd3576f63bc585  dc1-charging-display.c
 223293be861b70a2824a485b81df6b90a0f8ce4655e3bba73f8b4c6d3574f94885a68ec02b3e52dfc7311e624f3e0e56e812d2527280de055824465679df2d2c  dc1-uclamp.c
+7705a72eee07702c507dfb86373ba6af2cd4d12ea9e147fae2c34a2f166334f364811ecaa44487d9559f2c077380dd3d88d25b6e46dfc33c114300b6e0c36550  dc1-kthread-little.c
 ca5e96cf9fb728dcbc15061c7aecfe4e5570c97e386fda0cc13ca62c641b7bdb0ec7b8cbd6a525d4ecfc160454524898e516c4df4636f0f5a413059ab8636c10  dc1-launch-boost.c
 cbde73473019fe16b33579449f6ec9e10db8327e9a4d236dd0c62c4172a993c0e98d5e7c0e0c2b10353a41b4aa5d3fc70c1b7f712ceeb8fe7e0dafc03a41ccf0  dc1-launch-boost.initd
 7249accb28bd13617bfa599a031ef4bde319db37598bac34358d2ca85f96c78b2bc07f3ca0444b954da78dc6d8971f0c9209d1ce70be77309633222be9c9fa86  dc1-display-gate
@@ -215,7 +221,7 @@ dbe57e11023144009cec1b83951f6c3fb7f0d89116a6645ab5c53d650770515610faaac143aa587f
 bd11da80534ff885bd050ffd532c06191283ed77ae7f77044cc536d2511e13dc5897766fe0073dc3359ea56a2a4f141d396c46fa7ce9f010e5bcc53280b53f1f  dc1-owner-settings
 67276f4b763925066e2266b9d0de298bbaa8f57e1bacce751a821f09731e62adb38d64e7e2f391ea0148bcea9952aca276af3deab59e948218a9da44b4779083  it.denv.dc1.gpufreq.policy
 d8fafb8fe2db5f21c978724f99ff7760d969a0a175c46234cf0d8fbda3bfb213f8eb5de0495d1ea28dc2d473914d014fc475bb91fff2c0f3d96222f92ccb3ecd  it.denv.dc1.owner-settings.policy
-cf20d4fda85e43def7836d850a9f1b5e0e7007a4874034b13076e9c34f3223a945fc1b1315e89cec223c267819a9224071d5766d7b33ef21adeed7ae37366145  90-dc1.rules
+5c0fd7920abe0e24a8d7ae3c009604e2eaea701b590d9b1962a9863c4e6691bfbbe86ef2fae8f4d1a59fb73daa5c33af5d6be1106ac4aab3008912f234244f4a  90-dc1.rules
 27d1223ba673ee4639d12a7eb2bf7b24e8baf549c3eca7dc943d2e26d30aa094fcb3d22db7d15ac150329100e4af68443ef8324e4af919612bc43b262734abec  49-dc1-sensors.rules
 35ed4afb186d649ece52f36dc2d1b9df640f07aaf796f3ea4a63805b7aa24674fba9b945694d0e6863f15908de91931e8766010a2e34b19bbea52e2f2006dbfd  61-dc1-keyboard.hwdb
 d6aec155af0def9a5b480a60e713aeee0738271bfe85c397ec1f23fda73359e9280b6f3332f02e4801d940005610b4c71a82820afb3e7865ca4345cb32ff6105  daylight-dc1.tablet

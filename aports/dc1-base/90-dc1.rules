@@ -63,3 +63,14 @@ SUBSYSTEM=="power_supply", KERNEL=="bq78z100-0", ATTR{present}=="0", ENV{UPOWER_
 # coldplug add. Kernels without the paired driver never match.
 ACTION=="add|bind", SUBSYSTEM=="i2c", DRIVER=="rt4539", TEST=="warmth", \
   RUN+="/bin/chgrp wheel /sys%p/warmth", RUN+="/bin/chmod 0664 /sys%p/warmth"
+
+# Keep the Wi-Fi worker threads off the A76 cores. mt76 makes its SDIO
+# workers SCHED_FIFO, and RT tasks inherit uclamp.min 1024, which RT
+# placement satisfies only on an A76. The txrx worker blocks on every SDIO
+# transfer and the MSDC completion IRQ is serviced on CPU0, so each transfer
+# woke an A76 with an IPI: about 2000/s with Wi-Fi near idle, about 20000/s
+# during a download. The helper confines the mt76 kthreads to the A55s and
+# drops their floor; their FIFO priority stays. The workers exist before
+# wlan0 registers, and coldplug replays this add event at boot.
+ACTION=="add", SUBSYSTEM=="net", DRIVERS=="mt7921s", \
+  RUN+="/usr/libexec/dc1-kthread-little mt76-"

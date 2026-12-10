@@ -28,6 +28,20 @@ SHA-256. Stock Android blobs can pass the old firmware handshake and
 still fail mainline mt76 UNI commands — a same-named stock blob must
 never ship.
 
+The five mt76 worker kthreads (`mt76-sdio-txrx`, `-status`, `-net`,
+`-sta`, `mt76-tx`) are SCHED_FIFO. With the kernel's RT default of
+uclamp.min 1024 they ran on the A76s, and because `mt76-sdio-txrx` sleeps
+on each SDIO transfer whose MSDC completion IRQ lands on CPU0, every
+transfer sent an IPI to an A76. Measured 2026-12-10 on kernel `76fb6baa`:
+about 0.55 big-core function-call IPIs per MSDC IRQ, 1900-2200/s at
+near-idle traffic and about 20000/s during a 40 MB download. dc1-base's udev
+rule runs `/usr/libexec/dc1-kthread-little mt76-` when `wlan0` appears:
+affinity to the A55s and uclamp.min 0, FIFO priority unchanged. That cut
+those IPIs to 0-40/s idle and 7-22/s while downloading, with download speed
+and gateway RTT unchanged within noise. Check it with
+`grep Cpus_allowed_list /proc/$(pgrep -f mt76-sdio-txrx)/status`
+(should list the A55s, `0-5`).
+
 Known wart: mt7921s fails its resume callback with `-EIO` after suspend,
 then mac80211 re-authenticates by itself ~2.5 s later — see
 [suspend.md](suspend.md).
