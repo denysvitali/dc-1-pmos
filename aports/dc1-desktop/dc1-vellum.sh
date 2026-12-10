@@ -5,7 +5,9 @@
 # ~/.config/kdedefaults, which outranks /etc/xdg. dc1-desktop therefore ships
 # a package with the same id under /usr/share/dc1/xdg-data that selects the
 # Vellum colour scheme, Plasma theme, wallpaper and splash. Prepending the
-# directory makes KPackage find it before the stock package.
+# directory makes KPackage find it before the stock package. The session bus
+# reads it too, for the obexd activation file that leaves out the phonebook
+# plugins (they would start evolution-data-server and GNOME Online Accounts).
 case ":${XDG_DATA_DIRS:-}:" in
 *:/usr/share/dc1/xdg-data:*) ;;
 *) export XDG_DATA_DIRS="/usr/share/dc1/xdg-data:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}" ;;

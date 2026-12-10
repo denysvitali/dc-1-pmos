@@ -71,10 +71,20 @@ Tap the keyboard icon to switch from the number pad to the full keyboard.
   Plasma's autostart loader keeps the first file of each name, and upstream
   `startplasmamobile` prepends `/etc/xdg`, which would shadow these overrides;
   our `plasma-mobile` patch `0003` keeps the inherited order instead.
-  Bluetooth's `obexd` (Alpine builds it with phonebook support) still
-  D-Bus-activates `evolution-source-registry`, `evolution-addressbook-factory`
-  and `goa-daemon` when bluedevil starts it, about 125 MB on 2026-12-10; only
-  replacing `obexd` would avoid that, at the cost of Bluetooth file transfer.
+- bluedevil depends on `obexd`, which Alpine satisfies with
+  `obexd-enhanced`: it links the Evolution address book, and its `pbap`
+  and `irmc` plugins open it at start-up, D-Bus-activating
+  `evolution-source-registry`, `evolution-addressbook-factory`, `goa-daemon`
+  and `goa-identity-service` (about 100 MB RSS and 1 s of CPU on 2026-12-10;
+  nothing else here asks for them). `dc1-desktop` shadows the session
+  activation file with
+  `/usr/share/dc1/xdg-data/dbus-1/services/org.bluez.obex.service`, which
+  starts `obexd --noplugin=pbap,irmc`. The session bus reads service files
+  through `XDG_DATA_DIRS` and keeps the first file for a name, so this relies
+  on `dc1-vellum.sh` having prepended that directory before the bus starts.
+  Bluetooth file send and receive (OPP), FTP and MAP are unaffected; the
+  tablet no longer offers its contacts over Bluetooth phonebook access.
+  Check with `tr '\0' ' ' </proc/$(pgrep -x obexd)/cmdline`.
 - `/etc/xdg/kded5rc` (kded6 still reads that name) stops four kded modules
   from autoloading: `oom_notifier` (watches systemd units), `baloosearchmodule`
   (baloo's indexer is not installed), `smbwatcher` and `remotenotifier`. That

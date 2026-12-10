@@ -1,0 +1,16 @@
+# Session-bus activation for obexd (Bluetooth file transfer), shadowing the
+# file Alpine's obexd-enhanced installs in /usr/share/dbus-1/services. The
+# dbus-daemon session bus reads service files from $XDG_DATA_DIRS in order
+# and the first file for a name wins; /etc/profile.d/dc1-vellum.sh prepends
+# /usr/share/dc1/xdg-data, so this file is the one bluedevil's request uses.
+#
+# obexd-enhanced links the Evolution phonebook backend. Its pbap and irmc
+# plugins open the address book at start-up, which D-Bus-activates
+# evolution-source-registry, evolution-addressbook-factory and, through the
+# registry, goa-daemon and goa-identity-service: about 125 MB resident for a
+# tablet that never serves contacts to a car kit. Leaving those two plugins
+# out keeps OPP (send/receive), FTP and the rest; nothing else here starts
+# the Evolution stack. Keep Exec in step with the stock file otherwise.
+[D-BUS Service]
+Name=org.bluez.obex
+Exec=/usr/lib/bluetooth/obexd -n --noplugin=pbap,irmc --capability=!/usr/bin/obex-capabilities

@@ -74,6 +74,7 @@ source="
 	dc1-powerdevil.sh
 	dc1-autostart.sh
 	net.hadess.SensorProxy.service
+	org.bluez.obex.service
 	10-dc1-pdf.json
 	dc1-webgpu.conf
 	dc1-mimeapps.list
@@ -142,6 +143,11 @@ package() {
 		"$pkgdir"/etc/NetworkManager/conf.d/30-dc1-dns.conf
 	install -Dm644 "$srcdir"/net.hadess.SensorProxy.service \
 		"$pkgdir"/usr/share/dbus-1/system-services/net.hadess.SensorProxy.service
+	# obexd without its Evolution phonebook plugins (pbap, irmc): bluedevil's
+	# session-bus activation otherwise starts EDS and GOA. dc1-vellum.sh puts
+	# this data dir ahead of /usr/share, where obexd-enhanced's file lives.
+	install -Dm644 "$srcdir"/org.bluez.obex.service \
+		"$pkgdir"/usr/share/dc1/xdg-data/dbus-1/services/org.bluez.obex.service
 
 	install -Dm644 "$srcdir"/10-dc1-pdf.json \
 		"$pkgdir"/etc/chromium/policies/recommended/10-dc1-pdf.json
@@ -249,6 +255,7 @@ ad1b54d9f57f3c5368f810e4c3eed9aa42ff1831a2bac24ec0e8d2a3683d795aa6806d9acb6a0d48
 c756cbd3f4ae6a85571264333570421ed135b02e86d51f72b67a88c65a0ee4aa05c59fdedef407ab2c82fa2599739d6e93ea765b3e32cfb2f6a123d323be785f  dc1-powerdevil.sh
 ce6d1cd6ff076945acd4a0b5abb1c5288710e9178da6e3069aa898fd51f32016c375f9d927c5fa305d4f93e9b7edf19eec98c0494aafb586f70d6caea897f33a  dc1-autostart.sh
 9ba63fe59f355b45cfc5dbad15a9e4a94d571b28eaf6b09af040be110f080ba01fccc79f96f5ff40beabc9a76e1677fb1e0fd6359f1c03f4465543cad710026b  net.hadess.SensorProxy.service
+196fc8f3c7e68517a4b8074b3890fca37a32fcbca3fba1051d783f8e0e48daf096e969281cf32930fed152caa84a204499b8a9235aca2de63b4207b77b6b69b0  org.bluez.obex.service
 98ccb4d352f0c1ded1a33e159b0b2d3229835e124cb645eec062dabd55cccdf46d4ec3073be8a431d0d74ce71a7c20c9b17be1225a06c51290676429675ed3cf  10-dc1-pdf.json
 34b09c72df6b4ce6add7208917f4908d466ef6f77ced7168da3bf7d93f23ead9fc7778f48c8717dd76e138f063bfcf40977a2407434a8d9f2c706e17d4c993b8  dc1-webgpu.conf
 1119f84d890d3d6b13eddada363c27517611a3512375507257dba994bcec1a6a6f77bda76939e851ce6cd960efdebb9c97ba78bb33fc0ccebe176f120269f0c7  dc1-mimeapps.list
@@ -263,7 +270,7 @@ fa36eac0f0979ee46fbfdaf0b06dff341f794bdb82e57a9af46befc70e59c7c0de7d4af32de0676a
 71a334411ab688ee660ce89db5535956b6f31db5459e97a588a82d86f58eae7a2b5919e0e4ed90b5034272e09392df09f24b081980390ce2057da2e97f746375  dc1-warmth-quicksetting.qml
 67001af859c43e5c994685f99c1f6e490d963281832047f9cc9d1be28a28d5b84acb8d0857b2309e1bc8175b1c14e97c096377d789c9f3c6bffff1f3ddeab7d2  dc1-darkmode-quicksetting.json
 a825d68e127a2cfdc96665589b6188d1b7587ec4e15e6b9e6fcfd5026b1ab1d49e1e787584e2d0a0b5c006f2ab218453843092ad151a34f0a6beffed56accdbd  dc1-darkmode-quicksetting.qml
-14f3cae712b3e78866d71fe6338789d7d3c1699dfe292bd0c2058adfda1bc29570b7ea8b62db2406cdeb66538254981073b59db171411babb9fff74d346739fc  dc1-vellum.sh
+547b0196d326adb9110b7ebd8204eebe6236b4f9c326d8a02eae90083269e9fc7b1a3b8cc3a6d1932193baded46ee724ce2c75722d61f417cc7f7a6550c12f5c  dc1-vellum.sh
 fc926a4966f4a3338cf649401e5c77d1058de14324509d634ed5ea7357d002afba8e185a10227261da7c0b667fe5e43a9d2fdc849bd74101669425138115fc18  dc1-lnf-metadata.json
 61d264843e7b58317258ab0bcc7f4231fdb7c75cdf206f4e9484b9f01e92f638db10d29e19e7f9516513cbf56a4ffa831745602b0e50155fdf727fd2c13429f1  dc1-lnf-defaults
 803eace18b65581b04c0fea191d8a7b5fddafd1559b81176bd84f932057dfa9c296f7b32bb96f3c5a3871b69c9f06f24f5838fdac54be5739c8e46b6076718ad  dc1-lnf-layout.js
