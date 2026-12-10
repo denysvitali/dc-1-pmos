@@ -119,6 +119,12 @@ EOF
 		plasma-mobile \
 		dc1-desktop
 
+	# Warn-only: report Alpine packages whose embedded QML AOT bytecode does
+	# not match the installed QtQml (each such unit is compiled from source at
+	# every start). The fix is an Alpine rebuild, so this never fails a build.
+	python3 "$script_dir/check-qml-aot.py" "$rootfs_dir" ||
+		echo "WARNING: check-qml-aot.py could not scan $rootfs_dir" >&2
+
 	# Replace build-time local repo line with pure official Alpine edge repos;
 	# /etc/apk/repositories.d/dc1.list (from dc1-base) serves the signed DC-1 repo.
 	cat > "$rootfs_dir/etc/apk/repositories" <<'EOF'
