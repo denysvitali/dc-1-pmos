@@ -17,7 +17,10 @@ packaged() {
 	printf '[General]\nDisplayServer=wayland\nNew=1\n\n[Autologin]\nUser=dc1\nSession=plasma-mobile\n'
 }
 
-run() { PATH="$tmp/bin:$PATH" DC1_SDDM_CONF_DIR="$tmp/etc/sddm.conf.d" sh "$script"; }
+run() {
+	PATH="$tmp/bin:$PATH" DC1_SDDM_CONF_DIR="$tmp/etc/sddm.conf.d" \
+		DC1_SESSION_BUS_MIGRATE="$tmp/none" sh "$script"
+}
 
 # 1. Provisioned owner: packaged defaults win, owner's User= is kept.
 mkdir -p "$tmp/etc/sddm.conf.d"

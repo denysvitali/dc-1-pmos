@@ -29,4 +29,11 @@ if [ -f "$conf.apk-new" ]; then
 	# Never leave a second autologin file where SDDM would read it.
 	[ -f "$conf.apk-new" ] && mv -f "$conf.apk-new" "${conf%/*}/../10-dc1.conf.apk-new.disabled"
 fi
+
+# Earlier images put the user session D-Bus in the OpenRC user default
+# runlevel, so every login ran a second session bus. Converge installed homes
+# to the new layout once; the helper leaves anything unexpected alone.
+# DC1_SESSION_BUS_MIGRATE is a test hook.
+migrate=${DC1_SESSION_BUS_MIGRATE:-/usr/libexec/dc1-session-bus-migrate}
+[ -x "$migrate" ] && "$migrate" || true
 exit 0

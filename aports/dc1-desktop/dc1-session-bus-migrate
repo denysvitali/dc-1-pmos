@@ -1,0 +1,115 @@
+#!/bin/sh
+# Move each desktop user's session D-Bus into the OpenRC user boot runlevel.
+#
+# openrc-user exports only the boot runlevel's environment into PAM. Images
+# built before 2026-12-10 linked the user dbus service into the default
+# runlevel, so SDDM's session got no DBUS_SESSION_BUS_ADDRESS and
+# plasma-dbus-run-session-if-needed started a second session bus: Plasma and
+# its portals on one bus, PipeWire, WirePlumber and a user-service
+# xdg-desktop-portal on the other. New images ship dbus in boot and no
+# xdg-desktop-portal user service (D-Bus activation starts it with Plasma's
+# environment); this converges installed homes to that layout.
+#
+# Only the exact layout our build created is changed: a default/dbus symlink
+# to /etc/user/init.d/dbus with no boot/dbus. Anything else is left alone.
+# A per-uid marker records a converged home, so an owner who later puts dbus
+# back in default keeps that choice. Changes in a home run with the owner's
+# uid and gid (no PAM, so no openrc-user start), so new links and directories
+# belong to the owner and root never follows a path the owner controls.
+#
+# Usage: dc1-session-bus-migrate            (root: every user home and skel)
+#        dc1-session-bus-migrate --runlevels DIR
+# Exit status of --runlevels: 0 migrated, 3 already converged, 2 left
+# untouched, anything else failed.
+# Test hooks: DC1_PASSWD, DC1_SESSION_BUS_STATE, DC1_SKEL, DC1_AS_USER.
+set -eu
+
+svcdir=/etc/user/init.d
+
+# migrate_runlevels DIR
+migrate_runlevels() {
+	rl=$1
+	d=$rl/default
+	b=$rl/boot
+	[ -d "$rl" ] && [ ! -L "$rl" ] && [ -d "$d" ] && [ ! -L "$d" ] || return 2
+	# Already converged: a new image, or the manual commands.
+	if [ -L "$b/dbus" ] && [ "$(readlink "$b/dbus")" = "$svcdir/dbus" ] &&
+		[ ! -e "$d/dbus" ] && [ ! -L "$d/dbus" ]; then
+		return 3
+	fi
+	[ -L "$d/dbus" ] && [ "$(readlink "$d/dbus")" = "$svcdir/dbus" ] || return 2
+	[ ! -e "$b/dbus" ] && [ ! -L "$b/dbus" ] || return 2
+	if [ -e "$b" ] || [ -L "$b" ]; then
+		[ -d "$b" ] && [ ! -L "$b" ] || return 2
+	else
+		mkdir -m 755 "$b" || return 1
+	fi
+	mv "$d/dbus" "$b/dbus" || return 1
+	x=$d/xdg-desktop-portal
+	if [ -L "$x" ] && [ "$(readlink "$x")" = "$svcdir/xdg-desktop-portal" ]; then
+		rm -f "$x" || return 1
+	fi
+	return 0
+}
+
+if [ "${1:-}" = --runlevels ]; then
+	[ $# -eq 2 ] || exit 2
+	rc=0
+	migrate_runlevels "$2" || rc=$?
+	exit "$rc"
+fi
+
+passwd=${DC1_PASSWD:-/etc/passwd}
+# Outside a test, only root migrates other users' homes.
+[ -n "${DC1_PASSWD:-}" ] || [ "$(id -u)" = 0 ] || exit 0
+state=${DC1_SESSION_BUS_STATE:-/var/lib/dc1/session-bus}
+skel=${DC1_SKEL:-/etc/skel}
+self=$0
+
+# as_user UID GID COMMAND...: run without PAM under the owner's ids.
+as_user() {
+	if [ -n "${DC1_AS_USER:-}" ]; then
+		"$DC1_AS_USER" "$@"
+		return
+	fi
+	command -v python3 >/dev/null 2>&1 || return 2
+	python3 -I -c '
+import os, sys
+os.setgroups([])
+os.setgid(int(sys.argv[2]))
+os.setuid(int(sys.argv[1]))
+os.chdir('/')
+if os.getuid() == 0 or os.geteuid() == 0:
+    sys.exit(2)
+os.execv(sys.argv[3], sys.argv[3:])
+' "$@"
+}
+
+# No marker store means no way to keep an owner's later choice: do nothing.
+mkdir -p "$state" 2>/dev/null && [ -d "$state" ] && [ -w "$state" ] || exit 0
+
+if [ ! -e "$state/skel" ]; then
+	rc=0
+	migrate_runlevels "$skel/.config/rc/runlevels" || rc=$?
+	case $rc in 0 | 3) : >"$state/skel" ;; esac
+fi
+
+while IFS=: read -r name _ uid _ _ home _; do
+	case $uid in '' | *[!0-9]*) continue ;; esac
+	[ "$uid" -ge 1000 ] && [ "$uid" -lt 60000 ] || continue
+	case $home in /*) ;; *) continue ;; esac
+	[ ! -e "$state/$uid" ] || continue
+	rl=$home/.config/rc/runlevels
+	[ -d "$home" ] && [ ! -L "$home" ] && [ -d "$rl" ] && [ ! -L "$rl" ] || continue
+	[ "$(stat -c %u "$home")" = "$uid" ] && [ "$(stat -c %u "$rl")" = "$uid" ] || continue
+	gid=$(stat -c %g "$rl") || continue
+	rc=0
+	as_user "$uid" "$gid" /bin/sh "$self" --runlevels "$rl" </dev/null || rc=$?
+	case $rc in
+	0)
+		: >"$state/$uid"
+		echo "dc1-desktop: $name moves to one session D-Bus at the next boot" ;;
+	3) : >"$state/$uid" ;;
+	esac
+done <"$passwd"
+exit 0

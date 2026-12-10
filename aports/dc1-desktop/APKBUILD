@@ -1,7 +1,7 @@
 # Maintainer: Denys Vitali <denys@denv.it>
 pkgname=dc1-desktop
 pkgver=2.0.0
-pkgrel=17
+pkgrel=18
 pkgdesc="Daylight DC-1 Vanilla Alpine Plasma Mobile tablet desktop integration"
 url="https://github.com/denysvitali/dc-1-pmos"
 arch="noarch"
@@ -114,6 +114,7 @@ source="
 	dc1-plasmamobilerc
 	dc1-first-boot
 	dc1-first-boot.initd
+	dc1-session-bus-migrate
 "
 
 package() {
@@ -226,6 +227,9 @@ package() {
 
 	install -Dm755 "$srcdir"/dc1-first-boot "$pkgdir"/usr/libexec/dc1-first-boot
 	install -Dm755 "$srcdir"/dc1-first-boot.initd "$pkgdir"/etc/init.d/dc1-first-boot
+	# Run by post-upgrade: one session D-Bus for homes from older images.
+	install -Dm755 "$srcdir"/dc1-session-bus-migrate \
+		"$pkgdir"/usr/libexec/dc1-session-bus-migrate
 }
 
 sha512sums="
@@ -285,4 +289,5 @@ b8c6f2912a7eff75ebead5da5f2f763c6e3c1026e0f2e8f858052586e2c0b9a5f2abbefd9de1d72f
 7f9cf3e0773e97bd244b7d7ba5f9e12b30cf26f6565fc8060d8bce70efbdddc7faa29c1dba54d1b85d4a1f4fc1406debabb6232516eaae510decab7e9058ca5f  dc1-plasmamobilerc
 a9b934e5c248d29cf21d0b8d22dbd9fa1726d5b56b786fd1b6ec4b50f46c884926a16058a4d6223b998030fbe0a5be05522b83629b779e1c17a63b59f748960c  dc1-first-boot
 5a77d396b0dfaaf8d2db4903489503a554f60f2064205910ee9ac35b751dc4fce5517675ef2a0ffd4f4fd4081db20fef0d5ef500e16ee92d8bbc160ad65ecd98  dc1-first-boot.initd
+8ecffd3b9a3b3637306f01c9c620abd8047b207d23326b7708c1511b2e5c8feb8f0ee3c272764b65fbff88102980025abdcf427de8d1c1e15856cb18b955285a  dc1-session-bus-migrate
 "

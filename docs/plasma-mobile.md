@@ -85,20 +85,29 @@ Tap the keyboard icon to switch from the number pad to the full keyboard.
   exports only the boot runlevel's `DBUS_SESSION_BUS_ADDRESS` into PAM, so
   SDDM's session then reuses `/run/user/$UID/bus` and
   `plasma-dbus-run-session-if-needed` does not start a second session bus with
-  its own portals, and PipeWire and Plasma share one bus. An installed system
-  keeps its per-user runlevels; to switch, run as the desktop user and then
-  restart the session:
+  its own portals, and PipeWire and Plasma share one bus. On installed
+  systems, upgrading `dc1-desktop` (`/usr/libexec/dc1-session-bus-migrate`)
+  makes the same change once per home with uid 1000-59999, and in
+  `/etc/skel`. It changes a home only if `dbus` is still linked to
+  `/etc/user/init.d/dbus` in the user `default` runlevel and is absent from
+  `boot`. It moves that link to `boot` and removes an `xdg-desktop-portal` link
+  to `/etc/user/init.d`. The changes run with the owner's uid and gid. Homes in
+  any other layout are left alone. A marker in `/var/lib/dc1/session-bus/<uid>`
+  keeps a later choice. `openrc-user` exports the environment only when it
+  starts, so the change applies after the next reboot. The bus is then up
+  before login continues, and PipeWire and WirePlumber (`need`/`use dbus`)
+  still start in `default`. To undo, run as the desktop user:
 
   ```sh
-  rc-update --user del xdg-desktop-portal default
-  rc-update --user del dbus default
-  rc-update --user add dbus boot
+  rc-update --user del dbus boot
+  rc-update --user add dbus default
+  rc-update --user add xdg-desktop-portal default
   ```
 
-  Afterwards `pgrep -a dbus-daemon` should show the system bus, one
+  After a reboot, `pgrep -a dbus-daemon` should show the system bus, one
   `--session` bus on `/run/user/$UID/bus` and the at-spi bus, and
   `DBUS_SESSION_BUS_ADDRESS` in plasmashell's environment should be
-  `unix:path=/run/user/$UID/bus`. Undo with the reverse commands.
+  `unix:path=/run/user/$UID/bus`.
 - The Wayland-only KWin shim starts KWin through `/usr/libexec/dc1-uclamp
   384`, a utilization floor that KWin's threads and the keyboard it spawns
   inherit. schedutil otherwise runs KWin's paint at the A55's lowest clocks:
