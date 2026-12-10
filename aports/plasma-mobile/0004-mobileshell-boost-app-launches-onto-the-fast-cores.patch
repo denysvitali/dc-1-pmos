@@ -18,16 +18,23 @@ bounded in time, and threads and children the app creates later start
 unboosted. Clamping one's own tasks needs no privilege; every failure
 leaves the launch unboosted.
 
+Only fair-class tasks are boosted or reset: the kernel reports
+uclamp.min 1024 for a real-time task that never set a clamp, and
+resetting such a thread would leave it below its default for good. The
+shell's own floor returns once the last pending launcher job finishes,
+and the /proc walk that clears the boost runs on a pool thread.
+
 Warm first frame on the DC-1, p50 of three interleaved runs:
 qmlkonsole 1456 -> 1140 ms, plasma-settings 2055 -> 1521 ms,
 kcalc 412 -> 392 ms.
 ---
 --- a/components/mobileshell/shellutil.cpp
 +++ b/components/mobileshell/shellutil.cpp
-@@ -21,14 +21,170 @@
+@@ -21,14 +21,208 @@
  #include <QDebug>
  #include <QFile>
  #include <QProcess>
++#include <QThreadPool>
 +#include <QTimer>
  
  #include <QTextDocumentFragment>
@@ -35,16 +42,18 @@ kcalc 412 -> 392 ms.
  #include <LayerShellQt/Window>
  
 +#include <dirent.h>
++#include <sched.h>
 +#include <fcntl.h>
 +#include <sys/syscall.h>
 +#include <time.h>
 +#include <unistd.h>
- 
++
++#include <atomic>
 +#include <cstdio>
 +#include <cstdlib>
 +#include <cstring>
 +
-+
+ 
  #define FORMAT24H "HH:mm:ss"
  
 +namespace
@@ -77,8 +86,11 @@ kcalc 412 -> 392 ms.
 +constexpr quint64 launchUtilClampMin = 0x20; // SCHED_FLAG_UTIL_CLAMP_MIN
 +constexpr quint32 launchBoost = 1024;
 +constexpr int launchBoostMs = 2000;
-+quint64 launchBoostSince = 0; // boot time in clock ticks; 0 when idle
++// Boot time in clock ticks when the current launch burst began; 0 when idle.
++// Written on the GUI thread, read by the clean-up scan on a pool thread.
++std::atomic<quint64> launchBoostSince{0};
 +quint64 launchBoostGeneration = 0;
++int launchJobsPending = 0; // launcher jobs that have not finished yet
 +quint32 launchShellFloor = 0; // the GUI thread's own clamp before the boost
 +
 +bool setUtilMin(pid_t tid, quint32 value)
@@ -90,13 +102,21 @@ kcalc 412 -> 392 ms.
 +    return syscall(SYS_sched_setattr, tid, &attr, 0) == 0;
 +}
 +
-+quint32 utilMin(pid_t tid)
++// The requested uclamp.min of a fair-class task. The kernel reports 1024 for
++// a real-time or deadline task that never set its own clamp
++// (sched_util_clamp_min_rt_default), so those fail here: they are neither
++// boosted nor reset.
++bool fairUtilMin(pid_t tid, quint32 *value)
 +{
 +    LaunchSchedAttr attr = {};
 +    if (syscall(SYS_sched_getattr, tid, &attr, sizeof(attr), 0) != 0) {
-+        return 0;
++        return false;
 +    }
-+    return attr.utilMin;
++    if (attr.policy != SCHED_OTHER && attr.policy != SCHED_BATCH && attr.policy != SCHED_IDLE) {
++        return false;
++    }
++    *value = attr.utilMin;
++    return true;
 +}
 +
 +quint64 bootTicks()
@@ -128,12 +148,12 @@ kcalc 412 -> 392 ms.
 +    return field ? strtoull(field + 1, nullptr, 10) : 0;
 +}
 +
-+void endLaunchBoost()
++// Reset every fair task started since SINCE that still carries the boost.
++// Runs on a pool thread (about 7 ms for 300 processes) so the walk cannot
++// cost the shell a frame; sched_setattr by TID works from any thread. Tasks
++// started after a newer launch burst began are left to that burst.
++void clearLaunchBoost(quint64 since, long self)
 +{
-+    const quint64 since = launchBoostSince;
-+    launchBoostSince = 0;
-+    setUtilMin(0, launchShellFloor);
-+    const long self = getpid();
 +    DIR *proc = opendir("/proc");
 +    if (!proc) {
 +        return;
@@ -155,11 +175,14 @@ kcalc 412 -> 392 ms.
 +        }
 +        while (const dirent *task = readdir(tasks)) {
 +            const long tid = strtol(task->d_name, nullptr, 10);
-+            if (tid <= 0 || utilMin(tid) != launchBoost) {
++            quint32 value = 0;
++            if (tid <= 0 || !fairUtilMin(tid, &value) || value != launchBoost) {
 +                continue;
 +            }
 +            snprintf(path, sizeof(path), "/proc/%ld/task/%ld/stat", pid, tid);
-+            if (startTicks(path) >= since) {
++            const quint64 start = startTicks(path);
++            const quint64 newer = launchBoostSince.load();
++            if (start >= since && (newer == 0 || start < newer)) {
 +                setUtilMin(tid, 0);
 +            }
 +        }
@@ -168,20 +191,41 @@ kcalc 412 -> 392 ms.
 +    closedir(proc);
 +}
 +
++void endLaunchBoost()
++{
++    const quint64 since = launchBoostSince.exchange(0);
++    // A launch still waiting for its activation token now forks unboosted,
++    // so nothing it starts can outlive the window with the boost.
++    setUtilMin(0, launchShellFloor);
++    const long self = getpid();
++    QThreadPool::globalInstance()->start([since, self] {
++        clearLaunchBoost(since, self);
++    });
++}
++
 +void beginLaunchBoost(KJob *job)
 +{
-+    const quint32 floor = utilMin(0);
++    quint32 floor = 0;
++    if (!fairUtilMin(0, &floor)) {
++        return;
++    }
++    const bool idle = launchBoostSince.load() == 0;
 +    if (!setUtilMin(0, launchBoost)) {
 +        return;
 +    }
-+    if (launchBoostSince == 0) {
++    if (idle) {
 +        launchShellFloor = floor;
 +        // One tick early: start times are truncated to whole ticks.
-+        launchBoostSince = bootTicks() - 1;
++        launchBoostSince.store(bootTicks() - 1);
 +    }
-+    // The fork has happened once the job finishes; stop boosting the shell.
++    // A job has forked once it finishes. Stop boosting the shell when the
++    // last pending launch has: KProcessRunner forks only after the
++    // activation-token round trip, so an earlier job can finish first.
++    ++launchJobsPending;
 +    QObject::connect(job, &KJob::finished, job, [] {
-+        setUtilMin(0, launchShellFloor);
++        if (--launchJobsPending == 0 && launchBoostSince.load() != 0) {
++            setUtilMin(0, launchShellFloor);
++        }
 +    });
 +    const quint64 generation = ++launchBoostGeneration;
 +    QTimer::singleShot(launchBoostMs, [generation] {
@@ -195,7 +239,7 @@ kcalc 412 -> 392 ms.
  ShellUtil::ShellUtil(QObject *parent)
      : QObject{parent}
      , m_localeConfig{KSharedConfig::openConfig(QStringLiteral("kdeglobals"))}
-@@ -92,6 +248,7 @@
+@@ -92,6 +286,7 @@ void ShellUtil::launchApp(const QString &storageId)
  
      auto job = new KIO::ApplicationLauncherJob(service, this);
      job->setUiDelegate(new KNotificationJobUiDelegate(KJobUiDelegate::AutoHandlingEnabled));
