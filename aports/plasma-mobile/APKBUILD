@@ -1,5 +1,5 @@
 # Maintainer: Denys Vitali <denys@denv.it>
-# Alpine community/plasma-mobile with three DC-1 changes. 0002: the action
+# Alpine community/plasma-mobile with four DC-1 changes. 0002: the action
 # drawer, status bar, lock screen, task switcher and Folio homescreen are
 # redrawn as paper and ink for the greyscale reflective panel (ink and paper
 # quick-settings pebbles and PIN keys, no soft shadows, labels that follow
@@ -8,14 +8,15 @@
 # order instead of forcing /etc/xdg first, so dc1-desktop's Hidden=true
 # autostart overrides in /usr/share/dc1/xdg-config take effect.
 # 0004: an app launched from the shell inherits a two-second uclamp.min
-# boost, so it starts on the A76 cores at full clock.
+# boost, so it starts on the A76 cores at full clock. 0005: the lock
+# screen builds its PIN keypad after the first frame, so it shows sooner.
 # 0001 and 99-flashlight.rules are Alpine's (0001 minus a trailing blank
 # line). pkgrel starts at 100 so this build strictly beats Alpine's
 # plasma-mobile-$pkgver-r0..r99; rebase onto Alpine's recipe whenever Alpine
 # bumps pkgver.
 pkgname=plasma-mobile
 pkgver=6.8.4
-pkgrel=106
+pkgrel=107
 pkgdesc="Modules providing phone functionality for Plasma (DC-1 quick settings)"
 arch="aarch64"
 url="https://www.plasma-mobile.org/"
@@ -89,6 +90,7 @@ source="
 	0002-vellum-paper-and-ink-shell.patch
 	0003-startplasmamobile-keep-XDG_CONFIG_DIRS-order.patch
 	0004-mobileshell-boost-app-launches-onto-the-fast-cores.patch
+	0005-lockscreen-build-the-keypad-after-the-first-frame.patch
 	"
 
 build() {
@@ -127,4 +129,5 @@ dfe9c7ede10dcd00a60e0e5b691cbeb2078b684f6905ad517445cb0a5a17e3bcfcdced617f59c8a7
 4b2a2c444c35d37cb2afa0cb1507ca59eb77505e9f0fedf55c8feaf1e538960daa9e550d63be8192360610ab37a3ebfc7b71346b4149c74c7b189f7448fc8625  0002-vellum-paper-and-ink-shell.patch
 97b9a8dcc5e82f955e6f74cf1055c32f9faa91315fe0d0d690573382d68dc5929dbf26544296b921df15a04f8af5962fae351821e6b20f4f71fa81fcf12fd850  0003-startplasmamobile-keep-XDG_CONFIG_DIRS-order.patch
 5bb0cb56c98ebfea69c15cad6e0b9f67cd4c870871359920d4778a6d19056eb0c6d56b5295e82da463e7b0cab22379e0b6c5d36b85299a1c16f78ce02e52b6c7  0004-mobileshell-boost-app-launches-onto-the-fast-cores.patch
+6cc25bd400f7a75e0be7806ba180942324d32b4db04483d244de8fdf73968d45945146566494dc14512c1651d858b712453567d2eda6bd94789627df2d6a1b8a  0005-lockscreen-build-the-keypad-after-the-first-frame.patch
 "

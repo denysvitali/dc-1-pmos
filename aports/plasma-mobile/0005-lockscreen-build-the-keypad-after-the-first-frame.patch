@@ -1,0 +1,90 @@
+From: Denys Vitali <denys@denv.it>
+Subject: [PATCH] lockscreen: build the keypad after the first frame
+
+The PIN keypad (Keypad.qml with PasswordBar.qml) is hidden until the user
+swipes up or types, yet it was built before the lock screen's first frame.
+Wrap it in a Loader that becomes active once kscreenlocker_greet reports
+the first frame through the root's viewVisible property (a one-second
+timer covers a greeter that never does), and build it asynchronously.
+Swiping past halfway, where the keypad starts to fade in, turns the load
+synchronous, and a key press loads it at once before it is forwarded to
+the password bar.
+
+Lock request to the greeter's first frame in a nested KWin on the DC-1,
+with the QML disk cache off as kscreenlocker_greet sets it: about
+1100 -> 900 ms; with the cache restored: 950 -> 880 ms (warm median). The
+keypad was ready about 300 ms after the first frame.
+---
+diff --git a/shell/contents/lockscreen/LockScreen.qml b/shell/contents/lockscreen/LockScreen.qml
+index 0fa5922..2fe6ebf 100644
+--- a/shell/contents/lockscreen/LockScreen.qml
++++ b/shell/contents/lockscreen/LockScreen.qml
+@@ -32,5 +32,20 @@ Item {
+     property bool notificationsShown: false
+ 
+-    property var passwordBar: flickable.passwordBar
++    // Set by kscreenlocker_greet once the first frame is on screen
++    property bool viewVisible: false
++    property var passwordBar: keypadLoader.item ? keypadLoader.item.passwordBar : null
++
++    // Build the keypad at once if input needs it before the deferred load is done
++    function ensureKeypad() {
++        keypadLoader.asynchronous = false;
++        keypadLoader.active = true;
++    }
++
++    // In case the greeter never reports the first frame
++    Timer {
++        interval: 1000
++        running: true
++        onTriggered: root.viewVisible = true
++    }
+ 
+     Component.onCompleted: {
+@@ -40,4 +55,5 @@ Item {
+     // Listen for keyboard events, and focus on input area
+     Keys.onPressed: (event) => {
++        root.ensureKeypad();
+         root.lockScreenState.isKeyboardMode = true;
+         flickable.goToOpenPosition();
+@@ -106,5 +122,4 @@ Item {
+             id: flickable
+             anchors.fill: parent
+-            property alias passwordBar: keypad.passwordBar
+ 
+             // Speed up animation when passwordless
+@@ -139,5 +154,5 @@ Item {
+             // Clear entered password after closing keypad
+             onOpenFactorChanged: {
+-                if (flickable.openFactor < 0.1 && !flickable.movingUp) {
++                if (flickable.openFactor < 0.1 && !flickable.movingUp && root.passwordBar) {
+                     root.passwordBar.clear();
+                 }
+@@ -183,14 +198,23 @@ Item {
+             }
+ 
+-            Keypad {
+-                id: keypad
++            // The keypad is about a fifth of the lock screen's startup cost and
++            // is hidden until the user swipes up, so build it in the
++            // background once the first frame is shown. A swipe past halfway
++            // finishes the build at once.
++            Loader {
++                id: keypadLoader
+                 visible: !root.lockScreenState.canBeUnlocked // don't show for passwordless login
+                 anchors.fill: parent
+-                openProgress: flickable.openFactor
+-                lockScreenState: root.lockScreenState
++                active: root.viewVisible || flickable.openFactor > 0
++                asynchronous: flickable.openFactor <= 0.5
+ 
+                 // only show in last 50% of anim
+                 opacity: (flickable.openFactor - 0.5) * 2
+                 transform: Translate { y: (flickable.keypadHeight - flickable.position) * 0.1 }
++
++                sourceComponent: Keypad {
++                    openProgress: flickable.openFactor
++                    lockScreenState: root.lockScreenState
++                }
+             }
+         }
