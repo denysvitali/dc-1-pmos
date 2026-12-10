@@ -102,6 +102,12 @@ Tap the keyboard icon to switch from the number pad to the full keyboard.
   the A55s. The helper fails open: KWin starts unclamped if the kernel
   refuses the clamp. Check it with
   `grep uclamp.min /proc/$(pgrep -x kwin_wayland)/sched`.
+- Apps launched from the homescreen (`plasma-mobile` patch `0004`) inherit a
+  uclamp.min 1024 boost from the shell's launching thread, so start-up runs
+  on the A76s at full clock. Two seconds after the last launch the shell
+  clears the boost from every task started since then. Warm first frame:
+  qmlkonsole 1456 to 1140 ms, plasma-settings 2055 to 1521 ms. Launches from
+  search results and notifications are not boosted.
 - `/etc/profile.d/dc1-powerdevil.sh` sets `POWERDEVIL_NO_DDCUTIL=1`. The DSI
   panel has no DDC/CI, and PowerDevil's ddcutil threads otherwise wake about
   twelve times a second.

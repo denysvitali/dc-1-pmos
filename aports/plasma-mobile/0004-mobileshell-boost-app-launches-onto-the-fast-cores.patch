@@ -1,0 +1,207 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Denys Vitali <denys@denv.it>
+Date: Thu, 10 Dec 2026 13:30:00 +0100
+Subject: [PATCH] mobileshell: boost app launches onto the fast cores
+
+A freshly forked app has no load history, so schedutil and energy-aware
+placement run its start-up (dynamic linking, QML compilation, the first
+frame) on a little core at a low clock until the load average catches
+up. On the DC-1 (6x A55 + 2x A76) the A55s are about 2.2x slower for
+this work.
+
+A forked task inherits the forking thread's utilization clamp. Raise
+uclamp.min of the GUI thread to 1024 around ShellUtil::launchApp, so the
+app starts on the A76s at full clock, drop it again once the launcher
+job finishes, and two seconds after the last launch clear the clamp on
+every task started since that still carries it. The boost is therefore
+bounded in time, and threads and children the app creates later start
+unboosted. Clamping one's own tasks needs no privilege; every failure
+leaves the launch unboosted.
+
+Warm first frame on the DC-1, p50 of three interleaved runs:
+qmlkonsole 1456 -> 1140 ms, plasma-settings 2055 -> 1521 ms,
+kcalc 412 -> 392 ms.
+---
+--- a/components/mobileshell/shellutil.cpp
++++ b/components/mobileshell/shellutil.cpp
+@@ -21,14 +21,170 @@
+ #include <QDebug>
+ #include <QFile>
+ #include <QProcess>
++#include <QTimer>
+ 
+ #include <QTextDocumentFragment>
+ #include <QtWaylandClient/private/qwaylandwindow_p.h>
+ #include <LayerShellQt/Window>
+ 
++#include <dirent.h>
++#include <fcntl.h>
++#include <sys/syscall.h>
++#include <time.h>
++#include <unistd.h>
+ 
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++
++
+ #define FORMAT24H "HH:mm:ss"
+ 
++namespace
++{
++// DC-1: start apps on the fast cores. A freshly forked app begins with no
++// load history, so schedutil and EAS run its start-up (dynamic linking, QML
++// compilation, the first frame) on an A55 at a low clock until PELT catches
++// up. A forked task inherits the forking thread's utilization clamp, so
++// raising this thread's uclamp.min to 1024 around the launch puts the app on
++// the A76 cores at full clock: first frame 1456 -> 1140 ms for qmlkonsole and
++// 2055 -> 1521 ms for plasma-settings. The inherited clamp never decays on
++// its own, so two seconds after the last launch every task started since
++// then that still carries the boost is reset; the app then runs unboosted.
++// Clamping one's own tasks needs no privilege. Every failure is ignored and
++// simply leaves the launch unboosted.
++struct LaunchSchedAttr {
++    quint32 size;
++    quint32 policy;
++    quint64 flags;
++    qint32 nice;
++    quint32 priority;
++    quint64 runtime;
++    quint64 deadline;
++    quint64 period;
++    quint32 utilMin;
++    quint32 utilMax;
++};
++constexpr quint64 launchKeepPolicy = 0x08; // SCHED_FLAG_KEEP_POLICY
++constexpr quint64 launchKeepParams = 0x10; // SCHED_FLAG_KEEP_PARAMS
++constexpr quint64 launchUtilClampMin = 0x20; // SCHED_FLAG_UTIL_CLAMP_MIN
++constexpr quint32 launchBoost = 1024;
++constexpr int launchBoostMs = 2000;
++quint64 launchBoostSince = 0; // boot time in clock ticks; 0 when idle
++quint64 launchBoostGeneration = 0;
++quint32 launchShellFloor = 0; // the GUI thread's own clamp before the boost
++
++bool setUtilMin(pid_t tid, quint32 value)
++{
++    LaunchSchedAttr attr = {};
++    attr.size = sizeof(attr);
++    attr.flags = launchKeepPolicy | launchKeepParams | launchUtilClampMin;
++    attr.utilMin = value;
++    return syscall(SYS_sched_setattr, tid, &attr, 0) == 0;
++}
++
++quint32 utilMin(pid_t tid)
++{
++    LaunchSchedAttr attr = {};
++    if (syscall(SYS_sched_getattr, tid, &attr, sizeof(attr), 0) != 0) {
++        return 0;
++    }
++    return attr.utilMin;
++}
++
++quint64 bootTicks()
++{
++    timespec now = {};
++    clock_gettime(CLOCK_BOOTTIME, &now);
++    const quint64 hz = sysconf(_SC_CLK_TCK);
++    return quint64(now.tv_sec) * hz + quint64(now.tv_nsec) * hz / 1000000000;
++}
++
++// Field 22 of /proc/PID[/task/TID]/stat: start time in clock ticks since boot.
++quint64 startTicks(const char *statPath)
++{
++    char stat[512];
++    const int fd = open(statPath, O_RDONLY | O_CLOEXEC);
++    if (fd < 0) {
++        return 0;
++    }
++    const ssize_t length = read(fd, stat, sizeof(stat) - 1);
++    close(fd);
++    if (length <= 0) {
++        return 0;
++    }
++    stat[length] = '\0';
++    const char *field = strrchr(stat, ')');
++    for (int i = 2; field && i < 22; ++i) {
++        field = strchr(field + 1, ' ');
++    }
++    return field ? strtoull(field + 1, nullptr, 10) : 0;
++}
++
++void endLaunchBoost()
++{
++    const quint64 since = launchBoostSince;
++    launchBoostSince = 0;
++    setUtilMin(0, launchShellFloor);
++    const long self = getpid();
++    DIR *proc = opendir("/proc");
++    if (!proc) {
++        return;
++    }
++    char path[64];
++    while (const dirent *process = readdir(proc)) {
++        const long pid = strtol(process->d_name, nullptr, 10);
++        if (pid <= 0) {
++            continue;
++        }
++        snprintf(path, sizeof(path), "/proc/%ld/stat", pid);
++        if (pid != self && startTicks(path) < since) {
++            continue;
++        }
++        snprintf(path, sizeof(path), "/proc/%ld/task", pid);
++        DIR *tasks = opendir(path);
++        if (!tasks) {
++            continue;
++        }
++        while (const dirent *task = readdir(tasks)) {
++            const long tid = strtol(task->d_name, nullptr, 10);
++            if (tid <= 0 || utilMin(tid) != launchBoost) {
++                continue;
++            }
++            snprintf(path, sizeof(path), "/proc/%ld/task/%ld/stat", pid, tid);
++            if (startTicks(path) >= since) {
++                setUtilMin(tid, 0);
++            }
++        }
++        closedir(tasks);
++    }
++    closedir(proc);
++}
++
++void beginLaunchBoost(KJob *job)
++{
++    const quint32 floor = utilMin(0);
++    if (!setUtilMin(0, launchBoost)) {
++        return;
++    }
++    if (launchBoostSince == 0) {
++        launchShellFloor = floor;
++        // One tick early: start times are truncated to whole ticks.
++        launchBoostSince = bootTicks() - 1;
++    }
++    // The fork has happened once the job finishes; stop boosting the shell.
++    QObject::connect(job, &KJob::finished, job, [] {
++        setUtilMin(0, launchShellFloor);
++    });
++    const quint64 generation = ++launchBoostGeneration;
++    QTimer::singleShot(launchBoostMs, [generation] {
++        if (generation == launchBoostGeneration) {
++            endLaunchBoost();
++        }
++    });
++}
++}
++
+ ShellUtil::ShellUtil(QObject *parent)
+     : QObject{parent}
+     , m_localeConfig{KSharedConfig::openConfig(QStringLiteral("kdeglobals"))}
+@@ -92,6 +248,7 @@
+ 
+     auto job = new KIO::ApplicationLauncherJob(service, this);
+     job->setUiDelegate(new KNotificationJobUiDelegate(KJobUiDelegate::AutoHandlingEnabled));
++    beginLaunchBoost(job);
+     job->start();
+ }
+ 
+-- 
+2.47.1
