@@ -95,6 +95,13 @@ Tap the keyboard icon to switch from the number pad to the full keyboard.
   `--session` bus on `/run/user/$UID/bus` and the at-spi bus, and
   `DBUS_SESSION_BUS_ADDRESS` in plasmashell's environment should be
   `unix:path=/run/user/$UID/bus`. Undo with the reverse commands.
+- The Wayland-only KWin shim starts KWin through `/usr/libexec/dc1-uclamp
+  384`, a utilization floor that KWin's threads and the keyboard it spawns
+  inherit. schedutil otherwise runs KWin's paint at the A55's lowest clocks:
+  measured CPU per frame fell from 5.3 ms to 3.6 ms (p50) with KWin still on
+  the A55s. The helper fails open: KWin starts unclamped if the kernel
+  refuses the clamp. Check it with
+  `grep uclamp.min /proc/$(pgrep -x kwin_wayland)/sched`.
 - `/etc/profile.d/dc1-powerdevil.sh` sets `POWERDEVIL_NO_DDCUTIL=1`. The DSI
   panel has no DDC/CI, and PowerDevil's ddcutil threads otherwise wake about
   twelve times a second.

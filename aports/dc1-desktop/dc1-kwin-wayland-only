@@ -7,6 +7,15 @@
 # shim, which execs the real wrapper with every other argument unchanged.
 # Without --xwayland KWin creates no X11 sockets and exports no DISPLAY, so
 # clients use Wayland and nothing blocks on a lazy X server.
+#
+# It also gives KWin a utilization floor (uclamp.min 384 of 1024). schedutil
+# otherwise settles KWin's bursty 60 Hz paint near the A55 cluster's lowest
+# clocks: a frame took 5.3 ms of CPU at p50, against 3.6 ms with the floor,
+# which still fits the A55s (capacity 525), so KWin is not pushed onto the
+# A76s the way 512 sometimes did. The floor applies only while KWin runs, and
+# kwin_wayland_wrapper, KWin's threads and the keyboard it spawns inherit it.
+# dc1-uclamp fails open: without it, or if the kernel refuses the clamp,
+# KWin starts unclamped.
 set -eu
 
 for arg do
@@ -14,4 +23,7 @@ for arg do
 	[ "$arg" = --xwayland ] && continue
 	set -- "$@" "$arg"
 done
+if [ -x /usr/libexec/dc1-uclamp ]; then
+	exec /usr/libexec/dc1-uclamp 384 /usr/bin/kwin_wayland_wrapper "$@"
+fi
 exec /usr/bin/kwin_wayland_wrapper "$@"

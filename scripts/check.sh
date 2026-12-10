@@ -129,7 +129,7 @@ for f in sys.argv[1:]:
 					"$device/$tool.c" "$device/dc1-misc.c"
 				printf 'compiled %s + dc1-misc.c\n' "$tool"
 			done
-			for tool in dc1-pwrkey dc1-mn29-probe; do
+			for tool in dc1-pwrkey dc1-mn29-probe dc1-uclamp; do
 				gcc -Wall -Wextra -Os -o "$scratch/$tool" "$device/$tool.c"
 				printf 'compiled %s\n' "$tool"
 			done
