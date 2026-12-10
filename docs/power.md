@@ -101,6 +101,12 @@ Wi-Fi reconnects after its known resume error. Hardware deep sleep and
 battery-current savings have not been established. See the
 [suspend record](hw/suspend.md) and [roadmap](roadmap.md).
 
+Since kernel `76fb6baa` (2026-12-10) idle CPUs skip the periodic tick, which
+cut idle timer interrupts from about 2200 to about 810 per second. The suspend
+cycle has not been repeated on that kernel, and neither that saving nor the
+cost of the compositor and app-launch CPU boosts has been measured as battery
+current; see the [performance reference](hw/performance.md).
+
 The packaged PMIC RTC now provides timed wake for controlled tests. The
 external RTC retains timekeeping; its faulty alarm route stays disabled.
 Identify the PMIC RTC and verify its clock, alarm and wake-enable state before

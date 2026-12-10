@@ -1,5 +1,8 @@
 # DC-1 performance measurements
 
+The current tuning contract, what must not regress and the measured
+baseline are in the [performance reference](../../docs/hw/performance.md).
+
 ## A/B toolkit
 
 Four Python 3 (stdlib only) tools for before/after comparisons on the
@@ -149,31 +152,33 @@ timer change. It measures 100 actual sleeps each at requested 20, 200, and
 1000 µs and reports median/p95/maximum latency, clock resolution, and the
 process's timer slack. It does not change scheduling or timer slack. Expect
 some slack and scheduler overhead; compare runs without concurrent builds.
-The pre-r57 kernel lacked `CONFIG_HIGH_RES_TIMERS`, so all three requests
-took approximately 4 ms. A nanosecond timestamp API alone does not establish
-nanosecond wake precision. Kernel r57 enables high-resolution timers without
-changing HZ=250, preemption, CPU/GPU clocks, or GPU autosuspend.
+A nanosecond timestamp API alone does not establish nanosecond wake
+precision. The kernel keeps high-resolution timers and `HZ=250`, and is
+tickless when idle (`NO_HZ_IDLE`, TEO governor); see the
+[performance reference](../../docs/hw/performance.md#kernel).
 
 Read each `/sys/devices/system/cpu/cpufreq/policy*/` directory's
-`scaling_governor`, `scaling_min_freq`, `scaling_max_freq`, and
-`scaling_cur_freq`. Idle clocks alone do not show a performance limit;
-verify that each cluster reaches its ceiling under a short load. Inspect the
-compositor's CPU affinity and cgroup restrictions before changing scheduling.
-`powerprofilesctl list` may report only a `placeholder` driver, so the GNOME
-profile label alone is insufficient evidence of CPU tuning.
-
-Read the compositor configuration without changing the display:
+`scaling_governor`, `scaling_min_freq`, `scaling_max_freq`,
+`scaling_cur_freq` and `stats/time_in_state`. Idle clocks alone do not show
+a performance limit; verify that each cluster reaches its ceiling under a
+short load. Utilization clamps change where and how fast a task runs, so
+record them before comparing compositor or launch numbers:
 
 ```sh
-gsettings get org.gnome.mutter experimental-features
-gdbus call --session --dest org.gnome.Mutter.DisplayConfig \
-  --object-path /org/gnome/Mutter/DisplayConfig \
-  --method org.gnome.Mutter.DisplayConfig.GetCurrentState
+grep uclamp /proc/$(pgrep -x kwin_wayland)/sched   # KWin floor: uclamp.min 384
 ```
 
-The advertised refresh rate is not measured presentation cadence. Preserve
-the [display invariants](../../docs/hw/display.md) and measure real frame
-presentation separately before changing refresh, rotation, or compositor policy.
+Read the output configuration without changing it, from the desktop
+session (`WAYLAND_DISPLAY` set):
+
+```sh
+kscreen-doctor -o
+```
+
+The advertised refresh rate is not measured presentation cadence; use
+`frame-pacing.py` for that. Preserve the
+[display invariants](../../docs/hw/display.md) before changing refresh,
+rotation, or compositor policy.
 
 ## WebGPU execution check
 

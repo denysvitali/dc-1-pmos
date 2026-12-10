@@ -22,9 +22,9 @@ GPIO, and no mmc host appeared. Fix enabled and pinned (kernel
 `sdcard-io` registers, msdc0 comes up as `mmc0`, and an inserted 119 GiB
 SDXC card enumerates as `mmcblk0` with its partition table. Closed.
 
-The kernel package's `sdcard.config` keeps the MMC block/MediaTek host,
-pin controller, PMIC and GPIO regulators, partition parsers, and ext4,
-VFAT and exFAT filesystems built in. FAT also needs codepage 437 and
+The kernel's `required.config` (storage section) keeps the MMC
+block/MediaTek host, pin controller, PMIC and GPIO regulators, partition
+parsers, and ext4, VFAT and exFAT filesystems built in. FAT also needs codepage 437 and
 ISO-8859-1; exFAT defaults to UTF-8. These character tables were missing
 from the pinned base config, which also disabled exFAT. Kernel pkgrel 56
 adds them and checks every requirement after `olddefconfig`. No separate

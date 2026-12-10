@@ -56,7 +56,11 @@ unity/value-10 pin recorded here before). **Channel swap** — the board
 wires HPL to the *right* speaker and HPR to the *left*, so the codec's
 downlink swap bit `AFE_DL_LR_SWAP` is set on the loudspeaker path
 (`586fc14`, pkgrel 20); the dead HPL re-mux alternative was reverted. The
-DAPM routing is applied at startup by `dc1-audio` via amixer.
+DAPM routing is applied at startup by `dc1-audio` via amixer. The OpenRC
+script (ordered before `display-manager`) runs `/usr/libexec/dc1-audio`, which
+applies all twelve settings with one `amixer -s` batch (about 20 ms), reads
+them back with one `scontents`, because batch mode ignores per-line errors,
+and runs `alsactl store` only when every setting reads back.
 
 **Gain-clobbering race root-caused from live evidence and fixed (device
 pkgrel=59):** an evening audit caught `Headphone`/`Lineout` sitting at

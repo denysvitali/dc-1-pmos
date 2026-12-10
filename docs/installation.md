@@ -192,6 +192,12 @@ reflashing is not needed for normal updates:
   `dc1-audio`, `plasma-nm`, `plasma-keyboard`, `plasma-mobile`, `dc1-desktop`)
   against the rolling release.
 - Opt out of automatic updates with `touch /var/lib/dc1/no-auto-update`.
+- Upgrades keep autologin. Provisioning writes your account into
+  `/etc/sddm.conf.d/10-dc1.conf`; `dc1-desktop` merges new packaged defaults
+  into that file, keeps your `User=` and removes `10-dc1.conf.apk-new`,
+  because SDDM reads every file in that directory. If an upgrade to
+  `dc1-desktop` r16 stopped at the greeter, upgrading to r17 or later
+  repairs it.
 
 ### Migrating from an older postmarketOS install (opt-in)
 

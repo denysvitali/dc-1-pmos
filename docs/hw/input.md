@@ -12,7 +12,14 @@ but the greeter ignored touch after logind restarted and GNOME lost access to
 its input devices. Restarting the greeter restored touch, confirmed by the
 owner; the touchscreen needed no reset or driver change. Uninterrupted desktop
 input after long sleep remains open. See the
-[suspend record](suspend.md#desktop-input-failure-after-the-long-cycle).
+[suspend record](suspend.md#timekeeping-and-desktop-input).
+
+Since kernel `76fb6baa` the ILITEK driver probes asynchronously, so its 1 s
+reset wait no longer blocks kernel init. The Wacom digitizer, which also
+reports `ABS_X`/`ABS_Y`, now registers first (pen `event3`, touch `event4`
+on that kernel). Event numbers are not stable: select touch by
+`ABS_MT_POSITION_X/Y` or by name (`ilitek_ts`). The installer does this; its
+finger-touch check on this kernel is open in the [roadmap](../roadmap.md#remaining-features).
 
 ## Buttons
 

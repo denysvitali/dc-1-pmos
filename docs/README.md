@@ -24,8 +24,7 @@ and the measurements supporting them. A successful build is not hardware validat
 | --- | --- |
 | [Building from pinned sources](building.md) | Host requirements, rootfs exports, boot images, and CI release assembly |
 | [Release versions and publication](releases.md) | Retained numbered builds, rolling `latest`, manual tags, and rerun behavior |
-| [Local kernel development](kernel-development.md) | Native kernel-only build, installation, and rollback workflow |
-| [Local compositor profiling](compositor-profiling.md) | Opt-in, non-deploying staging of a profiler-enabled Mutter build, capture runbook, and the frontlight readiness blocker |
+| [Local kernel development](kernel-development.md) | Native kernel package build, configuration checks, and how kernels reach the tablet |
 | [Contributing](../CONTRIBUTING.md) | Validation, package versioning, public-data rules, and review discipline |
 | [Operational instructions](../CLAUDE.md) | Build, boot, hardware, and CI invariants (`AGENTS.md` links to this file) |
 | [Roadmap](roadmap.md) | Open acceptance work and hardware-session runbooks |
@@ -47,6 +46,7 @@ Build revisions come from `scripts/versions.env`, not measurement dates.
 | Fuel gauge, chargers, PD, and RTC | [Power hardware](hw/power.md) |
 | Suspend and wake | [Suspend](hw/suspend.md) |
 | Service CPU, I/O and process limits | [Resource controls](hw/resource-control.md) |
+| Boot time, idle cost, compositor and launch tuning | [Performance](hw/performance.md) |
 | Thermal zones and cooling | [Thermal](hw/thermal.md) |
 | Accelerometer and other sensors | [Sensors](hw/sensors.md) |
 | UFS and microSD | [Storage](hw/storage.md) |
@@ -55,7 +55,7 @@ Build revisions come from `scripts/versions.env`, not measurement dates.
 
 | Directory | Purpose |
 | --- | --- |
-| [`pmaports/device/testing/`](../pmaports/device/testing/) | Device, kernel, and Mutter package overlays; `prepare.sh` stages Mutter into the upstream systemd extra repository |
+| [`aports/`](../aports/) | The seven Alpine recipes: kernel, device base, audio, desktop, and the patched Plasma packages |
 | [`scripts/`](../scripts/) | Source pins, checkout preparation, package/rootfs builds, exports, signing, and offline verification |
 | [`installer/`](../installer/README.md) | Installer and system initramfs, touch UI, USB host fallback, and offline tests |
 | [`boot/`](../boot/README.md) | DT swap payload and Android boot-image packing and verification |
@@ -68,7 +68,7 @@ Build revisions come from `scripts/versions.env`, not measurement dates.
 
 Kernel source lives in the public
 [`denysvitali/dc-1-linux-kernel`](https://github.com/denysvitali/dc-1-linux-kernel)
-repository, branch `jagar`. The exact revision used here is in
+repository, branch `jagar-v7.4`. The exact revision used here is in
 [`scripts/versions.env`](../scripts/versions.env). Private lab repositories,
 raw captures, credentials, and vendor downloads are not documentation inputs.
 

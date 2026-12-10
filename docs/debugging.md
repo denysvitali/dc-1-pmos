@@ -90,6 +90,12 @@ command line, and the toolkit mounts pstore itself on first use.
 > pstore result is the expected outcome today and is not by itself evidence
 > of a fault.
 
+**Early panel console** — with `CONFIG_JAGAR_FBCON=y` (the default) the kernel
+draws its log on the panel from early boot, so a boot that fails before the
+display driver binds still shows its last lines on screen. The same text is
+mirrored into the ramoops console zone until ramoops takes it over; the pstore
+warning above still applies to reading it back.
+
 ## Getting the files off the device
 
 The device listens on its USB network at `172.16.42.1`. The image carries
@@ -218,9 +224,9 @@ Units worth knowing (all from the device package unless noted):
 | Unit | Job |
 | --- | --- |
 | `dc1-update.timer` | Post-boot + weekly `apk upgrade`, convergence parity report |
-| `dc1-boot-sync` | Writes the inactive A/B slot with a new kernel/boot image, read-back verified (the OTA path) |
+| `dc1-boot-sync` | Writes the inactive A/B slot with a new kernel/boot image, read-back verified (the OTA path); starts after the display manager |
 | `dc1-usb-gadget` | Owns the UDC; completes the ACM+ECM gadget tree in place |
-| `dc1-audio` | Applies the known-good ALSA mixer state at boot, in the `sound.target` transaction |
+| `dc1-audio` | Applies and reads back the known-good ALSA mixer state in one batch, before the display manager |
 | `dc1-bluetooth` | Dmesg-gated unbind/bind repair for the BT firmware race |
 | `dc1-charging.target` + `dc1-charging-generator`/`-monitor` | Headless charging mode ([installation.md](installation.md#charging-mode)) |
 | `dc1-orientation` | User-level accelerometer→compositor orientation bridge |

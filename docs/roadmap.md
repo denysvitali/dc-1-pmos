@@ -36,7 +36,7 @@ subsystem runbooks rather than improvising register writes.
 1. Install one exact published release using its installer and checksums.
    Exercise account/Wi-Fi provisioning, first boot, first login and first
    automatic update. Installation erases userdata.
-2. Check installed versions against all four release APKs, boot-image/kernel
+2. Check installed versions against all eight runtime APKs, boot-image/kernel
    parity, repository trust and the A/B update/fallback path.
 3. Close or explicitly scope the hardware acceptance rows for that release.
 4. Only then mark the tested artifact set `hardware_verified=true`, with
@@ -46,11 +46,24 @@ A development unit upgraded over time does not replace fresh-rootfs acceptance.
 
 ## Remaining features
 
-- **Suspend/resume:** confirm physical relight/redraw and touch on the
-  build with verified RTC wake, then qualify owner power-key wake. Handle
-  Wi-Fi resume failures, test the owner opt-in screen-off cycle and measure
-  battery current.
+- **Suspend/resume:** repeat the opt-in s2idle cycle on the first tickless
+  kernel (`76fb6baa`, linux-dc1 7.4_rc6-r2); no suspend has run on it yet.
+  Then confirm physical relight/redraw and touch with verified RTC wake and
+  qualify owner power-key wake. Handle Wi-Fi resume failures, test the owner
+  opt-in screen-off cycle and measure battery current.
   Keep sleep masked by default. See [suspend](hw/suspend.md).
+- **Installer touch:** on `76fb6baa` the pen registers before the
+  touchscreen. Tap through the installer's touch UI with a finger (not the
+  pen) on an installer built for that kernel. See [input](hw/input.md#touchscreen).
+- **Battery cost of CPU boosts:** measure battery current at idle and during
+  animation with and without KWin's uclamp.min 384 floor and the 2 s app
+  launch boost, against the frame and launch gains recorded in
+  [performance](hw/performance.md).
+- **Held-back mt76 patches:** upstream `66a1eb247678` (SDIO interrupt mask
+  with CMD52) is not in `76fb6baa` because it is untested on the MT7902;
+  if it ignored byte writes, Wi-Fi would stall after association. Test it
+  with local or USB access, then measure the idle SDIO interrupt rate (about
+  3200/s on 2026-12-10). See [wireless](hw/wireless.md).
 - **Pack gauge:** establish live BQ78Z100 ACK and protocol before enabling it.
   Learned capacity and pack-temperature-informed charging depend on this.
   Mainline `bq27xxx_battery` already supports the part. Collect the

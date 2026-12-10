@@ -225,13 +225,15 @@ See the kernel documentation on
 [delay and sleep mechanisms](https://docs.kernel.org/timers/delay_sleep_functions.html).
 Raw traces remain local because they can include unrelated device state.
 
-Kernel **r57** adds `latency.config` with `CONFIG_HIGH_RES_TIMERS=y`, applied
-and checked after `olddefconfig` alongside the storage fragment. This also
+Kernel **r57** enabled `CONFIG_HIGH_RES_TIMERS=y`, now part of `jagar_defconfig`
+and checked after `olddefconfig` by `aports/linux-dc1/required.config`. This also
 selects `TICK_ONESHOT` and enables `SCHED_HRTICK` through its existing default.
 The change leaves HZ=250, preemption policy, GPU/CPU frequencies, regulator
 delays, autosuspend, and display timing alone. No driver polling loop is
 replaced with a busy wait. High-resolution timers also permit more precise
 compositor and userspace wakeups, but do not guarantee frame deadlines.
+Since kernel `76fb6baa` idle CPUs are tickless (`NO_HZ_IDLE`, TEO); see
+[performance](performance.md#kernel).
 
 **Post-boot measurements (2026-09-12):** r57 booted as build #58, with
 slot A marked successful and the previous slot retained as a proven fallback.
@@ -331,6 +333,25 @@ slider that writes only `warmth`. The device udev rule makes that attribute
 `wheel`. On a kernel without the paired driver, which still exposes two
 backlight devices, the extension falls back to its userspace two-channel
 mixer through logind's `Session.SetBrightness`.
+
+### Boot-time lighting
+
+The `dc1-frontlight` OpenRC service needs `dc1-display-gate`, orders after
+`sddm` and backgrounds `/usr/libexec/dc1-frontlight`. Every 0.1 s the helper
+checks for a compositor process (`kwin_wayland`, `sway`, `phoc`,
+`gnome-shell`) and for a DRM connector whose `enabled` attribute reads
+`enabled`. With `jagar_skip_drm_client` no in-kernel client modesets, so the
+connector is enabled only by the compositor's first commit. Once the
+compositor has run for 1 s and the connector has been enabled for 0.4 s, the
+helper writes brightness 10, but only if `lcd-backlight` still reads 0, so a
+level KWin restored from `kwinoutputconfig.json` is kept. `bl_power` and
+`warmth` are untouched. After 30 s without both signals it still lights a
+dark panel.
+
+A modeset connector is not proof of presentation. The 0.4 s grace covers the
+commit-to-glass time measured on one boot (0.32 s); no compositor exposes a
+trustworthy presentation signal for the session's first composed frame, so
+the grace stays until one does.
 
 Under Plasma Mobile, the **Warm Light** quick setting and the Frontlight &
 Warmth app write `warmth` through the same udev permissions. The app's
