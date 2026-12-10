@@ -58,10 +58,17 @@ The board-gated `jagar_wfi` driver now registers architectural
 `cpu_do_idle()` WFI on all eight CPUs, preserving interrupt masking. Its
 second state, `WFI-S2`, supplies `enter_s2idle` so the cpuidle core can freeze
 the tick and timekeeping; state zero is excluded from s2idle selection.
-`suspend.config` requires `CONFIG_CPU_IDLE=y` and
+The kernel recipe's `required.config` requires `CONFIG_CPU_IDLE=y` and
 `CONFIG_ARM_JAGAR_CPUIDLE=y`. No new PSCI state or device-tree change is
-needed. High-resolution timers, the periodic awake tick and service watchdogs
-are retained.
+needed. High-resolution timers and service watchdogs are retained.
+
+The kernel is tickless when idle (`CONFIG_NO_HZ_IDLE=y`, with TEO as the only
+cpuidle governor), so an idle CPU no longer takes the 250 Hz tick. Neither WFI
+state stops the local arch timer, so no broadcast timer is involved; the
+s2idle path (`enter_s2idle` and `tick_freeze()`) does not depend on the tick
+mode or the governor. A deeper PSCI idle state added later must declare
+`local-timer-stop`. The opt-in suspend acceptance cycle must be repeated on
+the first tickless kernel before sleep is considered validated.
 
 ## Current-build validation (2026-10-02)
 

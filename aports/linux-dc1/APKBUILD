@@ -1,7 +1,7 @@
 # Maintainer: Denys Vitali <denys@denv.it>
 pkgname=linux-dc1
 pkgver=7.4_rc6
-pkgrel=1
+pkgrel=2
 pkgdesc="Mainline-based Linux kernel for Daylight DC-1 (MediaTek MT8781/MT6789)"
 url="https://github.com/denysvitali/dc-1-linux-kernel"
 arch="aarch64"
@@ -35,7 +35,7 @@ makedepends="
 "
 
 _repository="dc-1-linux-kernel"
-_commit="6203b970a1123b48ac03c801671d2b903e187f16"
+_commit="76fb6baa2995ac20c257794349e073b3176522ca"
 # Cleanly rebased linear patch series on top of mainline v7.4-rc6 with all
 # DC-1 driver patches and Kconfig fragments unified into jagar_defconfig.
 source="
@@ -164,6 +164,6 @@ modules() {
 }
 
 sha512sums="
-ec6e116652442ece9c96ffdbdbb56d8d924ed34c98155cf90dd26947a15dd77b259edc830a409e84d270efe98f54b98f5231f4af1e9b3c76c74e18143b918cc8  linux-dc1-6203b970a1123b48ac03c801671d2b903e187f16.tar.gz
-e2e1bf5b033513b23bfc8ca583aeda00cd48f733edd97e2678d42fc4e64dc153dffac6927966cd756635cc4df181c2d601cf2a92bb433f9948d7615531a1dcba  required.config
+d0d16a4499b6f9a96de5b6d8859893da2528b69407654e1532469796b7424e33c8423f4872e3a707c7814b761fc662a5f84c62f452ebef6dc5a2057e7aba85e3  linux-dc1-76fb6baa2995ac20c257794349e073b3176522ca.tar.gz
+d9f683a34a29cdb8cb57d4264bf0129ac1420c384efe8f3fab053d9d85635763b07281afe47d6bfa3a19aec8ab6d42161e40f5b463dce77c9ee346b2344285fb  required.config
 "
