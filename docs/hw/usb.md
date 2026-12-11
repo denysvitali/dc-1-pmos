@@ -264,6 +264,12 @@ before configfs bound `g1`. `musb_gadget_start()` then called
 `A_WAIT_BCON`, cleared `DEVCTL.SESSION`: DEVCTL read `0x98` and nothing on
 the dock enumerated until a manual none -> host role change. r11
 (`522971e8`) skips `musb_start()` while the host is active.
+On the r11 boot the session survived (DEVCTL `0x5d`: A-device, host mode,
+device connected), but the dock attached its hub only after the DisplayPort
+configuration, when the idle controller had already runtime-suspended; the
+CONNECT interrupt was lost and waking the controller and root hub did not
+recover it. r12 (`4968158e`) holds a runtime-PM reference while the role
+is host.
 
 ## 2026-09-22 replacement hub (running kernel r60 / device r102)
 

@@ -65,14 +65,14 @@ A development unit upgraded over time does not replace fresh-rootfs acceptance.
   r5. Recheck PC gadget (cold and hot plug), 5/9 V-only PD chargers, an OTG
   flash drive, 20 fast replug cycles and charging mode. See [power](hw/power.md).
 - **Dock downstream USB:** a mouse on the Lenovo 40B0 works on hot plug
-  since r10 (DP alt mode, pin assignment C). r11 keeps the host session
-  when the gadget binds after the dock made the port host, which a dock
-  attached at boot needs; verify that boot. Open: MUSB runs out of
+  since r10 (DP alt mode, pin assignment C). A dock attached at boot also
+  needs r11 (host session kept when the gadget binds late) and r12
+  (controller kept awake while host); verify that boot. Open: MUSB runs out of
   interrupt endpoints (`int hwep alloc failed`) once the dock's audio and
-  the receiver's extra HID interfaces attach, and repeated hot plugs. One
-  r10 boot with the dock attached lost the root udevd main process at
-  2.7 s, so `udev-settle` waited 120 s and `typec_displayport` was not
-  autoloaded; the cause is unknown. The dock's monitor gets HPD but no
+  the receiver's extra HID interfaces attach, and repeated hot plugs. The
+  r10 and r11 boots with the dock attached each lost the root udevd main
+  process at about 2.5 s, so `udev-settle` waited 120 s and
+  `typec_displayport` was not autoloaded; the cause is unknown. The dock's monitor gets HPD but no
   picture: the DC-1 has no DisplayPort path. See [USB](hw/usb.md).
 - **Pack gauge:** establish live BQ78Z100 ACK and protocol before enabling it.
   Learned capacity and pack-temperature-informed charging depend on this.
