@@ -259,14 +259,22 @@ interface. The mouse interface was unaffected. The dock reports HPD through
 the Type-C status message, but the monitor stays dark. This is not evidence
 of an AUX transfer or link training.
 
-On r13 with the 40B0, the partner reported active mode `ff01`, assignment C
-and HPD high. DRM and Plasma exposed only DSI-1. The live device tree routes
-DSI0 to the internal panel; no DP controller or DSI-to-DP bridge was identified.
-The pinned kernel's `drivers/gpu/drm/mediatek/mtk_dp.c` matches MT8188 and
-MT8195, not MT6789. It needs mapped registers, a PHY and a valid display
-route. Do not substitute a different SoC's compatible or register addresses.
-The [AUX diagnostic](../../tools/usb/README.md#displayport-status) needs
-a registered controller. Its absence cannot establish physical lane wiring.
+On 7.4.0-rc6 r15 with the 40B0, the partner reported active mode `ff01`,
+assignment C and HPD high. DRM and Plasma exposed only DSI-1. With
+`CONFIG_DRM_DISPLAY_DP_AUX_CHARDEV=y`, the
+[AUX diagnostic](../../tools/usb/README.md#displayport-status) found no
+registered AUX channel, so DPCD communication remains untested. The dock
+enumerated at 480 Mbit/s and none of its USB interfaces matched the installed
+`udl` or `gud` drivers. [USB graphics](../usb-docking.md#experimental-usb-displays)
+requires a separate device with this dock.
+
+MediaTek's [MT8781 block diagram](https://www.mediatek.com/hubfs/Block-Diagram--MT-8781.png)
+shows MIPI DSI and USB 2.0 OTG. It lists no DP transmitter and cannot establish
+board wiring. The live device tree routes DSI0 to the internal panel and
+identifies no DP controller or DSI-to-DP bridge. The pinned kernel's
+`drivers/gpu/drm/mediatek/mtk_dp.c` matches MT8188 and MT8195, not MT6789.
+It needs mapped registers, a PHY and a valid display route. Do not substitute
+a different SoC's compatible or register addresses.
 
 With the dock attached at boot, the dock swaps the port to host around 3 s,
 before configfs binds `g1`. In OTG mode only the gadget bind reaches
