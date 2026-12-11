@@ -73,8 +73,20 @@ as_root() {
 	fi
 }
 
+# Phase timings for the CI annotation; not a release artifact.
+DC1_TIMING_FILE="$work_dir/build-timings.txt"
+export DC1_TIMING_FILE
+: >"$DC1_TIMING_FILE"
+timed() {
+	label=$1
+	shift
+	t0=$(date +%s)
+	"$@"
+	echo "$label $(( $(date +%s) - t0 ))s" >>"$DC1_TIMING_FILE"
+}
+
 if [ "$skip_build" = no ]; then
-	as_root sh "$script_dir/build-packages.sh" "$work_dir"
+	timed packages as_root sh "$script_dir/build-packages.sh" "$work_dir"
 fi
 
 bootstrap_dir="$work_dir/apk-bootstrap"
@@ -249,7 +261,7 @@ EOF
 }
 
 if [ "$(id -u)" -eq 0 ]; then
-	assemble_rootfs
+	timed rootfs-assemble assemble_rootfs
 else
 	# Re-invoke self as root for chroot assembly? Keep assembly in a sub-script
 	# or run directly when invoked via sudo in CI.
@@ -260,7 +272,7 @@ fi
 printf 'alpine=edge\nkernel=%s\nkernel_version=%s\n' \
 	"$KERNEL_COMMIT" "$KERNEL_VERSION" > "$work_dir/SOURCES"
 
-sh "$script_dir/export-artifacts.sh" \
+timed export sh "$script_dir/export-artifacts.sh" \
 	"$rootfs_dir" "$work_dir/packages" "$work_dir/SOURCES" "$output_dir"
 
 echo "wrote Vanilla Alpine rootfs, packages, and manifests to $output_dir"

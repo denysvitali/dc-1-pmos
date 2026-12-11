@@ -30,6 +30,16 @@ abuild_dir="$work_dir/config_abuild"
 
 mkdir -p "$pkg_dir/aports/aarch64" "$dist_dir" "$ccache_dir" "$apk_cache" "$abuild_dir"
 
+# Phase timings for CI (build-rootfs.sh truncates the file; read by the
+# workflow's timing annotation). Never part of a release artifact.
+timing_file="$work_dir/build-timings.txt"
+phase_start=$(date +%s)
+phase_done() {
+	now=$(date +%s)
+	echo "$1 $((now - phase_start))s" >>"$timing_file"
+	phase_start=$now
+}
+
 # Bootstrap verified apk.static from Alpine edge signed index.
 apk_static="$bootstrap_dir/apk.static"
 if [ ! -x "$apk_static" ]; then
@@ -89,6 +99,7 @@ EOF
 	add alpine-base alpine-sdk ccache sudo
 
 cp /etc/resolv.conf "$chroot_dir/etc/resolv.conf"
+phase_done chroot-bootstrap
 
 # Mount virtual filesystems and persistent caches into the chroot.
 cleanup_mounts() {
@@ -155,9 +166,19 @@ if ! grep -qxF '/home/builder/packages/aports' /etc/apk/repositories; then
 fi
 EOF
 
+phase_done chroot-setup
+
+as_builder() {
+	chroot "$chroot_dir" /usr/bin/env -i \
+		PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+		SHELL=/bin/sh \
+		su -s /bin/sh - builder -c "export CCACHE_DIR=/var/cache/ccache; $1"
+}
+
 # Build requested recipes in dependency order.
 for pkg in $to_build; do
 	echo "=== Building $pkg ==="
+	[ "$pkg" != linux-dc1 ] || as_builder 'ccache -z >/dev/null' || :
 	chroot "$chroot_dir" /usr/bin/env -i \
 		PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
 		SHELL=/bin/sh \
@@ -170,6 +191,14 @@ for pkg in $to_build; do
 			cd /home/builder/aports/$pkg
 			abuild -r
 		"
+	phase_done "build:$pkg"
+	if [ "$pkg" = linux-dc1 ]; then
+		as_builder 'ccache --print-stats' | awk '
+			$1 ~ /^(direct_cache_hit|preprocessed_cache_hit|cache_miss|files_in_cache|cache_size_kibibyte)$/ {
+				printf "%s%s=%s", sep, $1, $2; sep=" "
+			}
+			END { print "" }' | sed 's/^/ccache:linux-dc1 /' >>"$timing_file" || :
+	fi
 done
 
 cleanup_mounts

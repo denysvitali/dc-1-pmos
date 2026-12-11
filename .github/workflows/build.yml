@@ -193,6 +193,15 @@ jobs:
           fi
           sudo chown -R "$(id -u):$(id -g)" out
 
+      - name: Report build phase timings
+        if: always()
+        run: |
+          f=work/alpine/build-timings.txt
+          [ -s "$f" ] || exit 0
+          cat "$f"
+          printf '::notice title=Build phase timings::%s\n' \
+            "$(sed -e 's/%/%25/g' "$f" | sed -e ':a;N;$!ba;s/\n/%0A/g')"
+
       - name: Upload build-rootfs log on failure
         if: failure()
         uses: actions/upload-artifact@v4

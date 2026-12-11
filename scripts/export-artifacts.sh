@@ -48,11 +48,21 @@ reclaim_outputs() {
 
 magic() { od -An -v -tx1 -N"$2" "$1" | tr -d ' \n'; }
 
+# Optional phase timings (build-rootfs.sh sets DC1_TIMING_FILE).
+phase_start=$(date +%s)
+phase_done() {
+	now=$(date +%s)
+	[ -z "${DC1_TIMING_FILE:-}" ] ||
+		echo "export:$1 $((now - phase_start))s" >>"$DC1_TIMING_FILE"
+	phase_start=$now
+}
+
 as_root python3 "$script_dir/make-rootfs-archive.py" \
 	--source "$rootfs_dir" \
 	--archive "$output_dir/jagar-rootfs.tar.gz" \
 	--inventory "$output_dir/FILES.tsv" \
 	--epoch "$SOURCE_DATE_EPOCH"
+phase_done rootfs-tar-gz
 
 # Export kernel image and mainline DTB for dtbswap boot-image assembly.
 kernel_release_file="$rootfs_dir/usr/share/kernel/dc1/kernel.release"
@@ -73,6 +83,7 @@ ext4_result=$(as_root env SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH" \
 	sh "$script_dir/make-ext4-image.sh" \
 	"$rootfs_dir" "$output_dir/jagar-rootfs.ext4" jagar-root)
 echo "$ext4_result"
+phase_done ext4
 ext4_uuid=${ext4_result##*uuid=}
 case "$ext4_uuid" in
 	????????-????-????-????-????????????) : ;;
@@ -82,6 +93,7 @@ reclaim_outputs
 zstd -q -12 -T0 --rm "$output_dir/jagar-rootfs.ext4"
 [ -s "$output_dir/jagar-rootfs.ext4.zst" ] ||
 	fail "ext4 image compression produced nothing"
+phase_done ext4-zstd
 
 # Publish all eight Vanilla Alpine packages by exact pkgver-pkgrel and assert
 # parity with the installed database in the rootfs.
