@@ -42,9 +42,11 @@ input and charging-hub sink-host operation remain unverified. See the
 
 Device r103 listens for both Type-C partner creation and later identity
 changes. Linux publishes Discover Identity results through `KOBJ_CHANGE`;
-the earlier add-only rule could miss the hub classification. The helper
-rechecks `type=hub` and the active device role before requesting DR_SWAP on
-that partner's port. It never changes the power role or unbinds the gadget.
+the earlier add-only rule could miss the hub classification. That uevent
+arrives while TCPM is still discovering SVIDs and modes, so the helper waits
+one second, then rechecks `type=hub` and the active device role before
+requesting DR_SWAP on that partner's port; a dock that swapped roles itself
+is left alone. It never changes the power role or unbinds the gadget.
 Unknown partners and PCs are left to TCPM. The internal touchscreen's
 180-degree calibration also now matches only `ilitek_ts`, so it does not
 invert an external USB touchscreen.

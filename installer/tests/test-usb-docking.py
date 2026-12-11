@@ -25,7 +25,8 @@ class DockingTests(unittest.TestCase):
 
     def request(self, partner='port1-partner'):
         return subprocess.run(['sh', str(DEVICE / 'dc1-usb-host'), partner],
-                              env=dict(os.environ, DC1_TYPEC_SYSFS=str(self.root)),
+                              env=dict(os.environ, DC1_TYPEC_SYSFS=str(self.root),
+                                       DC1_USB_HOST_SETTLE='0'),
                               capture_output=True, text=True)
 
     def test_identity_discovered_after_add(self):

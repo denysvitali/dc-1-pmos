@@ -15,9 +15,20 @@ esac
 
 # Override only for offline tests against a synthetic sysfs tree.
 typec=${DC1_TYPEC_SYSFS:-/sys/class/typec}
-[ "$(cat "$typec/$partner/type" 2>/dev/null || :)" = hub ] || exit 0
 role=$typec/$port/data_role
-grep -qF '[device]' "$role" 2>/dev/null || exit 0
+eligible() {
+	[ "$(cat "$typec/$partner/type" 2>/dev/null || :)" = hub ] &&
+		grep -qF '[device]' "$role" 2>/dev/null
+}
+eligible || exit 0
+
+# The identity uevent arrives while TCPM is still discovering SVIDs and
+# modes. A DR_SWAP sent then collides with the partner's pending VDM reply:
+# TCPM soft-resets, and a Lenovo dock answered by dropping CC, so every
+# reattach repeated the loop about once a second. Let discovery finish,
+# then recheck: the partner may be gone or may have swapped roles itself.
+sleep "${DC1_USB_HOST_SETTLE:-1}"
+eligible || exit 0
 
 # The partner can disappear between the uevent and this helper. Opening an
 # existing sysfs attribute never recreates it; TCPM arbitrates a disconnect

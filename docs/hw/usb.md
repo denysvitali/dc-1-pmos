@@ -66,7 +66,14 @@ The T-PHY override is opt-in (`mediatek,force-vbus-valid`) and enabled only
 for jagar. The pinned kernel applies it in device mode too: VBUSVALID,
 AVALID and BVALID are asserted and SESSEND is cleared so MUSB can enumerate
 the bound gadget while TCPM validates VBUS. OTG mode clears the forced
-session inputs. Note its placement: the
+session inputs. Because device mode keeps a forced B session live, the
+MUSB glue must clear `DEVCTL.SESSION` before forcing ID low for host: MUSB
+samples ID only when a session starts, and without that step DEVCTL stays
+`0x99` (B-device) until `musb_set_host()` times out (`could not set host:
+99`). On linux-dc1 r4 that made a Lenovo dock's DR_SWAP fail and the dock
+drop CC about once a second; r5 (`2a6a97e3`) ends the session first, which
+gave A-device (`0x19`) within about 50 ms in live register tests. Note its
+placement: the
 property lives on the `usb-phy@0` child of the `t-phy@11f40000` node, not
 on the T-PHY parent — grepping only the parent looks like the property is
 missing.
