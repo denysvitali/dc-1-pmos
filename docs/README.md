@@ -55,7 +55,7 @@ Build revisions come from `scripts/versions.env`, not measurement dates.
 
 | Directory | Purpose |
 | --- | --- |
-| [`aports/`](../aports/) | The seven Alpine recipes: kernel, device base, audio, desktop, and the patched Plasma packages |
+| [`aports/`](../aports/) | The eight Alpine recipes: kernel, device base, audio, desktop, and the patched eudev and Plasma packages |
 | [`scripts/`](../scripts/) | Source pins, checkout preparation, package/rootfs builds, exports, signing, and offline verification |
 | [`installer/`](../installer/README.md) | Installer and system initramfs, touch UI, USB host fallback, and offline tests |
 | [`boot/`](../boot/README.md) | DT swap payload and Android boot-image packing and verification |

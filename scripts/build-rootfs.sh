@@ -42,7 +42,7 @@ for forbidden in wifi.conf wifi.txt authorized_keys id_rsa id_ed25519; do
 	fi
 done
 
-for pkg in linux-dc1 dc1-base dc1-audio plasma-nm plasma-keyboard plasma-mobile dc1-desktop; do
+for pkg in linux-dc1 eudev dc1-base dc1-audio plasma-nm plasma-keyboard plasma-mobile dc1-desktop; do
 	[ -f "$aports_dir/$pkg/APKBUILD" ] || {
 		echo "missing recipe: $aports_dir/$pkg/APKBUILD" >&2
 		exit 1
@@ -124,6 +124,7 @@ EOF
 		chrony-openrc \
 		sudo \
 		linux-dc1 \
+		eudev \
 		dc1-base \
 		dc1-audio \
 		plasma-nm \

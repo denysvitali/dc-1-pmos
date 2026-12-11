@@ -95,8 +95,10 @@ zstd -q -12 -T0 --rm "$output_dir/jagar-rootfs.ext4"
 	fail "ext4 image compression produced nothing"
 phase_done ext4-zstd
 
-# Publish all eight Vanilla Alpine packages by exact pkgver-pkgrel and assert
-# parity with the installed database in the rootfs.
+# Publish the runtime packages by exact pkgver-pkgrel and assert parity with
+# the installed database in the rootfs. eudev's runtime subpackages move with
+# the patched eudev: eudev-openrc and eudev-hwids install_if an exact eudev
+# version, so publishing eudev alone would let apk drop Alpine's copies.
 aports="$script_dir/../aports"
 apkbuild_field() {
 	awk -F= -v field="$2" '
@@ -110,10 +112,11 @@ as_root [ -s "$installed_db" ] ||
 
 mkdir "$output_dir/packages"
 package_provenance=""
-for package in linux-dc1 linux-dc1-modules dc1-base dc1-audio plasma-nm plasma-keyboard plasma-mobile dc1-desktop; do
+for package in linux-dc1 linux-dc1-modules dc1-base dc1-audio eudev eudev-libs eudev-openrc eudev-hwids plasma-nm plasma-keyboard plasma-mobile dc1-desktop; do
 	recipe=$package
 	case "$package" in
 		*-modules) recipe=${package%-modules} ;;
+		eudev-*) recipe=eudev ;;
 	esac
 	apkbuild="$aports/$recipe/APKBUILD"
 	[ -f "$apkbuild" ] || fail "missing recipe APKBUILD: $apkbuild"
@@ -149,6 +152,25 @@ for package in linux-dc1 linux-dc1-modules dc1-base dc1-audio plasma-nm plasma-k
 			"$output_dir/packages/$wanted" "$rootfs_dir" ||
 			fail "kernel modules APK and rootfs differ"
 	fi
+	key=$(printf '%s' "$package" | tr '-' '_')
+	package_provenance="${package_provenance}package_${key}=${wanted}
+"
+done
+
+# Published but not installed in the rootfs: eudev-dev pins eudev-libs to its
+# exact version, so a system with development headers could not upgrade to
+# the patched eudev-libs without the matching eudev-dev.
+for package in eudev-dev; do
+	apkbuild="$aports/eudev/APKBUILD"
+	pkgver=$(apkbuild_field "$apkbuild" pkgver)
+	pkgrel=$(apkbuild_field "$apkbuild" pkgrel)
+	[ -n "$pkgver" ] && [ -n "$pkgrel" ] ||
+		fail "could not read pkgver/pkgrel for $package"
+	wanted="$package-$pkgver-r$pkgrel.apk"
+	built=$(find "$packages_dir" -type f -name "$wanted" -print -quit)
+	[ -n "$built" ] ||
+		fail "no $wanted in the local package repository (stale cache?)"
+	cp -p "$built" "$output_dir/packages/$wanted"
 	key=$(printf '%s' "$package" | tr '-' '_')
 	package_provenance="${package_provenance}package_${key}=${wanted}
 "

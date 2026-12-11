@@ -1,10 +1,12 @@
 # Building from pinned sources
 
-This repository builds eight modular Vanilla Alpine APKs from seven recipes
-under `aports/`: `linux-dc1` (kernel + `linux-dc1-modules`), `dc1-base`,
+This repository builds modular Vanilla Alpine APKs from eight recipes under
+`aports/`: `linux-dc1` (kernel + `linux-dc1-modules`), `dc1-base`,
 `dc1-audio`, `dc1-desktop` (Plasma Mobile 6.8 on OpenRC + elogind), and patched
-`plasma-nm` (Wi-Fi settings switch fix), `plasma-keyboard` (compact floating
-panel) and `plasma-mobile` (greyscale quick settings). These produce a pure
+`eudev` (queued-event use-after-free fix; `eudev-libs`, `eudev-openrc`,
+`eudev-hwids` and `eudev-dev` move with it), `plasma-nm` (Wi-Fi settings switch
+fix), `plasma-keyboard` (compact floating panel) and `plasma-mobile` (greyscale
+quick settings). These produce a pure
 Alpine edge rootfs (zero postmarketOS / pmbootstrap dependencies) and both
 installer and system `dtbswap` boot images. The
 [build workflow](../.github/workflows/build.yml) is the complete release recipe.
@@ -65,13 +67,14 @@ sudo sh scripts/build-rootfs.sh work/alpine out
 
 The first command validates recipe syntax and checks for forbidden inputs
 offline. The second command bootstraps a verified Alpine `apk.static`, builds
-the seven recipes inside a clean native aarch64 Alpine `abuild` chroot, assembles
+the eight recipes inside a clean native aarch64 Alpine `abuild` chroot, assembles
 a pure Alpine edge + OpenRC + Plasma Mobile rootfs, and exports:
 
 - `jagar-rootfs.tar.gz` and `jagar-rootfs.ext4.zst` (ext4 label `jagar-root`);
-- exact-version copies of the eight DC-1 APKs (`linux-dc1`, `linux-dc1-modules`,
-  `dc1-base`, `dc1-audio`, `plasma-nm`, `plasma-keyboard`, `plasma-mobile`,
-  `dc1-desktop`);
+- exact-version copies of the DC-1 APKs (`linux-dc1`, `linux-dc1-modules`,
+  `dc1-base`, `dc1-audio`, `eudev`, `eudev-libs`, `eudev-openrc`,
+  `eudev-hwids`, `eudev-dev`, `plasma-nm`, `plasma-keyboard`, `plasma-mobile`,
+  `dc1-desktop`); all but `eudev-dev` must match the rootfs;
 - kernel and DTB inputs under `boot/`;
 - `FILES.tsv`, `PACKAGES.tsv`, `SOURCES`, `PROVENANCE`, and `SHA256SUMS`.
 

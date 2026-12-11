@@ -5,6 +5,7 @@ set -eu
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 aports_dir=$(CDPATH= cd -- "$script_dir/../aports" && pwd)
 kernel_dir="$aports_dir/linux-dc1"
+eudev_dir="$aports_dir/eudev"
 base_dir="$aports_dir/dc1-base"
 audio_dir="$aports_dir/dc1-audio"
 desktop_dir="$aports_dir/dc1-desktop"
@@ -21,6 +22,7 @@ for file in \
 	"$script_dir/versions.env" \
 	"$kernel_dir/APKBUILD" \
 	"$kernel_dir/required.config" \
+	"$eudev_dir/APKBUILD" \
 	"$base_dir/APKBUILD" \
 	"$audio_dir/APKBUILD" \
 	"$desktop_dir/APKBUILD" \
@@ -45,6 +47,7 @@ for s in \
 	"$script_dir/tests/test_repack_boot.sh" \
 	"$script_dir/tests/test_sign_apkindex.sh" \
 	"$kernel_dir/APKBUILD" \
+	"$eudev_dir/APKBUILD" \
 	"$base_dir/APKBUILD" \
 	"$audio_dir/APKBUILD" \
 	"$desktop_dir/APKBUILD" \
@@ -67,9 +70,9 @@ python3 "$script_dir/tests/test_verify_kernel_artifacts.py"
 python3 "$script_dir/tests/test_verify_kernel_modules.py"
 python3 "$script_dir/tests/test_kernel_config.py"
 
-# Positional source/sha512sums verification across all seven Alpine recipes.
-for dir in "$kernel_dir" "$base_dir" "$audio_dir" "$desktop_dir" "$plasma_nm_dir" \
-	"$plasma_keyboard_dir" "$plasma_mobile_dir"; do
+# Positional source/sha512sums verification across all eight Alpine recipes.
+for dir in "$kernel_dir" "$eudev_dir" "$base_dir" "$audio_dir" "$desktop_dir" \
+	"$plasma_nm_dir" "$plasma_keyboard_dir" "$plasma_mobile_dir"; do
 	(
 		cd "$dir" || exit 1
 		startdir=$(pwd)

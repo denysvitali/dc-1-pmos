@@ -28,6 +28,9 @@ kb_ver=$(apkbuild_field "$aports/plasma-keyboard/APKBUILD" pkgver)
 kb_rel=$(apkbuild_field "$aports/plasma-keyboard/APKBUILD" pkgrel)
 pm_ver=$(apkbuild_field "$aports/plasma-mobile/APKBUILD" pkgver)
 pm_rel=$(apkbuild_field "$aports/plasma-mobile/APKBUILD" pkgrel)
+eudev_ver=$(apkbuild_field "$aports/eudev/APKBUILD" pkgver)
+eudev_rel=$(apkbuild_field "$aports/eudev/APKBUILD" pkgrel)
+eudev_rootfs="eudev eudev-libs eudev-openrc eudev-hwids"
 
 root="$tmp/rootfs"
 mkdir -p "$root/sbin" "$root/etc" "$root/boot/dtbs/mediatek" \
@@ -52,6 +55,9 @@ write_installed_db() {
 	printf 'P:plasma-nm\nV:%s\nA:aarch64\n\n' "$nm_ver-r$nm_rel" >>"$r/lib/apk/db/installed"
 	printf 'P:plasma-keyboard\nV:%s\nA:aarch64\n\n' "$kb_ver-r$kb_rel" >>"$r/lib/apk/db/installed"
 	printf 'P:plasma-mobile\nV:%s\nA:aarch64\n\n' "$pm_ver-r$pm_rel" >>"$r/lib/apk/db/installed"
+	for p in $eudev_rootfs; do
+		printf 'P:%s\nV:%s\nA:aarch64\n\n' "$p" "$eudev_ver-r$eudev_rel" >>"$r/lib/apk/db/installed"
+	done
 	[ -z "$extra" ] || printf '%s\n\n' "$extra" >>"$r/lib/apk/db/installed"
 }
 
@@ -89,6 +95,9 @@ printf 'fake\n' >"$packages/$desktop_apk"
 printf 'fake\n' >"$packages/$nm_apk"
 printf 'fake\n' >"$packages/$kb_apk"
 printf 'fake\n' >"$packages/$pm_apk"
+for p in $eudev_rootfs eudev-dev; do
+	printf 'fake\n' >"$packages/$p-$eudev_ver-r$eudev_rel.apk"
+done
 printf 'stale\n' >"$packages/linux-dc1-0.1-r0.apk"
 printf 'alpine=edge\n' >"$tmp/SOURCES"
 
@@ -104,8 +113,11 @@ for f in jagar-rootfs.tar.gz jagar-rootfs.ext4.zst FILES.tsv PACKAGES.tsv SOURCE
 	"packages/$kb_apk" "packages/$pm_apk"; do
 	[ -s "$out/$f" ] || fail "missing or empty output: $f"
 done
-[ "$(find "$out/packages" -name '*.apk' | wc -l | tr -d ' ')" = 8 ] ||
-	fail "export did not publish exactly 8 APKs"
+for p in $eudev_rootfs eudev-dev; do
+	[ -s "$out/packages/$p-$eudev_ver-r$eudev_rel.apk" ] || fail "missing $p APK"
+done
+[ "$(find "$out/packages" -name '*.apk' | wc -l | tr -d ' ')" = 13 ] ||
+	fail "export did not publish exactly 13 APKs"
 (cd "$out" && sha256sum -c SHA256SUMS >/dev/null) ||
 	fail "SHA256SUMS verification failed"
 

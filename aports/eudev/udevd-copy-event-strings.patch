@@ -1,0 +1,82 @@
+From: DC-1 port maintainers
+Subject: [PATCH] udevd: keep copies of the device paths and the node of a
+ queued event
+
+Backport of eudev commit ff2eb096de (Boian Bonev, eudev 3.3.x) to 3.2.15.
+
+event_queue_insert() kept pointers to the devpath, the old devpath and
+the device node of the event's device, which is_devpath_busy() compares
+for every later event. They are strings of the device, so anything that
+changes the device frees them while the event is queued; udevd then
+reads freed memory. With musl's allocator the memory is often unmapped,
+and the main daemon crashes in strcmp() during coldplug, leaving
+udev-settle to wait out its 120 s timeout.
+
+Copy the three strings into the event and free them with it. 3.2.15 has
+no free_and_strdup(), so a local helper duplicates a possibly NULL string.
+---
+diff --git a/src/udev/udevd.c b/src/udev/udevd.c
+index 93d9466..2dc8db2 100644
+--- a/src/udev/udevd.c
++++ b/src/udev/udevd.c
+@@ -95,9 +95,11 @@ struct event {
+         enum event_state state;
+         unsigned long long int delaying_seqnum;
+         unsigned long long int seqnum;
+-        const char *devpath;
+-        const char *devpath_old;
+-        const char *devnode;
++        /* copies, so that nothing that changes the device, e.g. a getter that reads its uevent file, frees
++         * the strings that is_devpath_busy() compares */
++        char *devpath;
++        char *devpath_old;
++        char *devnode;
+         dev_t devnum;
+         int ifindex;
+         bool is_block;
+@@ -144,6 +146,9 @@ static void event_free(struct event *event) {
+         if (event->worker)
+                 event->worker->event = NULL;
+ 
++        free(event->devpath);
++        free(event->devpath_old);
++        free(event->devnode);
+         free(event);
+ }
+ 
+@@ -481,9 +486,22 @@ static void event_run(struct event *event) {
+         worker_spawn(event);
+ }
+ 
++static int dup_or_null(char **dest, const char *src) {
++        if (src == NULL)
++                return 0;
++        *dest = strdup(src);
++        return *dest == NULL ? -ENOMEM : 0;
++}
++
+ static int event_queue_insert(struct udev_device *dev) {
++        _cleanup_free_ char *devpath = NULL, *devpath_old = NULL, *devnode = NULL;
+         struct event *event;
+ 
++        if (dup_or_null(&devpath, udev_device_get_devpath(dev)) < 0 ||
++            dup_or_null(&devpath_old, udev_device_get_devpath_old(dev)) < 0 ||
++            dup_or_null(&devnode, udev_device_get_devnode(dev)) < 0)
++                return -1;
++
+         event = new0(struct event, 1);
+         if (event == NULL)
+                 return -1;
+@@ -493,9 +511,9 @@ static int event_queue_insert(struct udev_device *dev) {
+         event->dev_kernel = udev_device_shallow_clone(dev);
+         udev_device_copy_properties(event->dev_kernel, dev);
+         event->seqnum = udev_device_get_seqnum(dev);
+-        event->devpath = udev_device_get_devpath(dev);
+-        event->devpath_old = udev_device_get_devpath_old(dev);
+-        event->devnode = udev_device_get_devnode(dev);
++        event->devpath = TAKE_PTR(devpath);
++        event->devpath_old = TAKE_PTR(devpath_old);
++        event->devnode = TAKE_PTR(devnode);
+         event->devnum = udev_device_get_devnum(dev);
+         event->is_block = streq("block", udev_device_get_subsystem(dev));
+         event->ifindex = udev_device_get_ifindex(dev);

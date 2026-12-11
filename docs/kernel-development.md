@@ -15,7 +15,7 @@ edge chroot, the pinned kernel archive checked by
 `scripts/prefetch-kernel-distfile.sh`, and the shared ccache. The recipe
 builds in `$srcdir/linux`, not a commit-named directory: with debug info
 ccache hashes the working directory, so a per-commit path would miss on
-every kernel bump. Every one of the seven recipes whose `pkgver-pkgrel` APK
+every kernel bump. Every one of the eight recipes whose `pkgver-pkgrel` APK
 is not already cached is built, not only the kernel. Building never installs a package on the host or
 writes a boot slot.
 

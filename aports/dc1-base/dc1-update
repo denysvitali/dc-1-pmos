@@ -29,7 +29,7 @@
 #      A/B fallback.
 #   3. Best-effort parity report: fetch SHA256SUMS + APKINDEX.tar.gz from
 #      the rolling release, verify the index hash strictly, and compare the
-#      eight overlay packages installed-vs-candidate with `apk version -t`.
+#      overlay packages installed-vs-candidate with `apk version -t`.
 #      The summary lands in syslog and /var/lib/dc1/update-state.
 #
 # Library mode for the offline tests: DC1_UPDATE_LIB=1 sources this file for
@@ -45,8 +45,9 @@ VERSION_CMP=${DC1_VERSION_CMP:-apk version -t}
 LOCAL_KERNEL_PENDING=${DC1_LOCAL_KERNEL_PENDING:-$VAR_DIR/local-kernel/pending.json}
 
 # The overlay packages whose versions define "converged". Keep in step with
-# scripts/export-artifacts.sh, which publishes exactly these eight.
-OVERLAY_PACKAGES="linux-dc1 linux-dc1-modules dc1-base dc1-audio plasma-nm plasma-keyboard plasma-mobile dc1-desktop"
+# scripts/export-artifacts.sh, which publishes these (plus eudev-dev, which a
+# system need not have installed).
+OVERLAY_PACKAGES="linux-dc1 linux-dc1-modules dc1-base dc1-audio eudev eudev-libs eudev-openrc eudev-hwids plasma-nm plasma-keyboard plasma-mobile dc1-desktop"
 
 log() { echo "dc1-update: $*" >&2; }
 

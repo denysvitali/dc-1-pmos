@@ -65,7 +65,7 @@ floating branches. Kernel source is the public kernel repository's clean
 rebased linear series (`jagar-v7.4`) on mainline Linux at `KERNEL_COMMIT`,
 with `scripts/rebase-mainline.sh` for single-command mainline upgrades.
 
-Seven standard Alpine recipes under `aports/` produce eight runtime APKs (zero
+Eight standard Alpine recipes under `aports/` produce twelve runtime APKs (zero
 `pmaports` / `pmbootstrap` / `postmarketos-*` / `systemd` dependencies):
 
 | Recipe under `aports/` | Output |
@@ -73,6 +73,7 @@ Seven standard Alpine recipes under `aports/` produce eight runtime APKs (zero
 | `linux-dc1` | Kernel (`linux-dc1`) and modules (`linux-dc1-modules`) APKs |
 | `dc1-base` | Core hardware bring-up, A/B boot sync, OpenRC init scripts, udev/hwdb, `dc1-migrate`, signing key & repo config |
 | `dc1-audio` | ALSA UCM2 profile, WirePlumber fragment, and speaker mixer bring-up |
+| `eudev` | Alpine's `eudev` 3.2.15 (`eudev`, `eudev-libs`, `eudev-openrc`, `eudev-hwids`, plus published-only `eudev-dev`) plus a backport of upstream `ff2eb096`: queued events own copies of their devpath/devnode strings, because udevd otherwise compares freed strings and segfaults under musl during coldplug (then `udev-settle` stalls 120 s and late modules are not autoloaded). `pkgrel` >= 100; drop once Alpine ships eudev >= 3.3 |
 | `dc1-desktop` | Plasma Mobile 6.8 on OpenRC + elogind, SDDM Wayland autologin, the Vellum greyscale look, frontlight/GPU/charging settings apps |
 | `plasma-nm` | Alpine's `plasma-nm` plus one patch: the mobile Wi-Fi KCM switch toggles the radio only on a user tap (otherwise it toggles forever). `pkgrel` >= 100 so it beats Alpine; rebase when Alpine bumps `pkgver`, drop once upstream ships the fix |
 | `plasma-keyboard` | Alpine's `plasma-keyboard` plus one patch: a compact floating Breeze keyboard (25% of screen height capped at width / 4.2, an outlined card the user can drag and resize) instead of a 30%-of-height panel. `pkgrel` >= 100; rebase when Alpine bumps `pkgver` |
@@ -85,7 +86,7 @@ Seven standard Alpine recipes under `aports/` produce eight runtime APKs (zero
   a script requires another shell; retain `set -eu` and fail-closed validation.
 - `linux-dc1-modules` owns all of `/lib/modules`, including kmod indexes;
   `linux-dc1` depends on its exact version. Export, signing, installed-version
-  parity, and `dc1-update` cover all eight runtime APKs.
+  parity, and `dc1-update` cover all twelve runtime APKs.
 - Kernel C and host tools use LLVM 20 + Rust/bindgen (for Linux 7.4+ Rust
   Binder): `LLVM=/usr/lib/llvm20/bin/`, `LD=/usr/bin/ld.lld`,
   `HOSTLD=/usr/bin/ld.lld`, `CC="ccache clang-20"`, `HOSTCC="clang-20"`
@@ -200,7 +201,7 @@ and the LocalSearch musl `LD_LIBRARY_PATH` drop-in for confined extractors.
   streamer. Normal system initramfs boots start neither; physical USB rescue
   is reserved for failed boots and installer mode. Charging mode excludes
   USB networking and DHCP as well as remote login daemons.
-- Automatic updates and parity checks cover all eight runtime APKs. Respect
+- Automatic updates and parity checks cover all twelve runtime APKs. Respect
   `/var/lib/dc1/no-auto-update`. `crond` (default runlevel only, enabled
   once behind `/var/lib/dc1/crond-enabled`) runs the hourly `dc1-periodic`
   entries, which start `dc1-update --cron` and `dc1-fstrim` weekly; they never

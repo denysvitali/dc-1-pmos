@@ -2,9 +2,9 @@
 #
 # verify (ubuntu-24.04, x86, fast): offline packaging/installer/mkboot checks
 #   on every push and pull request.
-# build (ubuntu-24.04-arm, native aarch64, no qemu): builds the seven Vanilla
-#   Alpine recipes (linux-dc1, dc1-base, dc1-audio, plasma-nm, plasma-keyboard,
-#   plasma-mobile, dc1-desktop) with standard
+# build (ubuntu-24.04-arm, native aarch64, no qemu): builds the eight Vanilla
+#   Alpine recipes (linux-dc1, eudev, dc1-base, dc1-audio, plasma-nm,
+#   plasma-keyboard, plasma-mobile, dc1-desktop) with standard
 #   abuild, assembles an OpenRC + Plasma Mobile rootfs directly from official
 #   Alpine edge repositories, packs both dtbswap boot images, and publishes
 #   retained build-N releases + rolling latest on main.

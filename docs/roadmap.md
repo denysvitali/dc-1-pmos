@@ -36,7 +36,7 @@ subsystem runbooks rather than improvising register writes.
 1. Install one exact published release using its installer and checksums.
    Exercise account/Wi-Fi provisioning, first boot, first login and first
    automatic update. Installation erases userdata.
-2. Check installed versions against all eight runtime APKs, boot-image/kernel
+2. Check installed versions against all twelve runtime APKs, boot-image/kernel
    parity, repository trust and the A/B update/fallback path.
 3. Close or explicitly scope the hardware acceptance rows for that release.
 4. Only then mark the tested artifact set `hardware_verified=true`, with
@@ -69,13 +69,16 @@ A development unit upgraded over time does not replace fresh-rootfs acceptance.
   needs r13 (`musb_start()` keeps a live host session when the gadget binds
   late); verify that boot. Open: MUSB runs out of
   interrupt endpoints (`int hwep alloc failed`) once the dock's audio and
-  the receiver's extra HID interfaces attach, and repeated hot plugs.
-- **udevd crash:** eudev 3.2.15's main udevd segfaults in musl `strcmp`
-  during coldplug on some boots (with or without a dock), so `udev-settle`
-  waits 120 s and late modules such as `typec_displayport` are not
-  autoloaded. Repeated `udevadm trigger --type=devices --action=add`
-  reproduces it within a few rounds. The dock's monitor gets HPD but no
-  picture: the DC-1 has no DisplayPort path. See [USB](hw/usb.md).
+  the receiver's extra HID interfaces attach, and repeated hot plugs. The
+  dock's monitor gets HPD but no picture: the DC-1 has no DisplayPort path.
+  See [USB](hw/usb.md).
+- **udevd crash:** eudev 3.2.15's main udevd read freed device strings of
+  queued events and segfaulted in musl `strcmp` during coldplug on some
+  boots, so `udev-settle` waited 120 s and late modules such as
+  `typec_displayport` were not autoloaded. Repeated
+  `udevadm trigger --type=devices --action=add` reproduced it within a few
+  rounds. eudev 3.2.15-r100 carries the upstream fix; verify a run of
+  boots and triggers without a crash.
 - **Pack gauge:** establish live BQ78Z100 ACK and protocol before enabling it.
   Learned capacity and pack-temperature-informed charging depend on this.
   Mainline `bq27xxx_battery` already supports the part. Collect the

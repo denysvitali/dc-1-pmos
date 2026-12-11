@@ -194,9 +194,10 @@ reflashing is not needed for normal updates:
 - Kernel updates take effect on the next reboot, keeping the previous slot as
   fallback.
 - Summaries land in `/var/lib/dc1/update-state`, reporting version parity for
-  all eight DC-1 APKs (`linux-dc1`, `linux-dc1-modules`, `dc1-base`,
-  `dc1-audio`, `plasma-nm`, `plasma-keyboard`, `plasma-mobile`, `dc1-desktop`)
-  against the rolling release.
+  the twelve DC-1 runtime APKs (`linux-dc1`, `linux-dc1-modules`, `dc1-base`,
+  `dc1-audio`, `eudev`, `eudev-libs`, `eudev-openrc`, `eudev-hwids`,
+  `plasma-nm`, `plasma-keyboard`, `plasma-mobile`, `dc1-desktop`) against the
+  rolling release.
 - Opt out of automatic updates with `touch /var/lib/dc1/no-auto-update`.
   `sudo rc-update del crond default` stops all scheduled maintenance and
   stays in effect across upgrades.
