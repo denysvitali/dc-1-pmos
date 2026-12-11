@@ -20,7 +20,9 @@ is not already cached is built, not only the kernel. Building never installs a p
 writes a boot slot.
 
 The recipe starts from the source tree's `jagar_defconfig`, enables
-`DRM_UDL` and `DRM_GUD` as modules, then runs `olddefconfig`.
+`DRM_UDL` and `DRM_GUD` as modules and builds in `DRM_DISPLAY_DP_AUX_CHARDEV`
+for [AUX diagnostics](../tools/usb/README.md#displayport-status), then runs
+`olddefconfig`.
 `aports/linux-dc1/required.config` lists every `=y`/`=m`
 setting the port depends on (storage, high-resolution timers, cpuidle and
 suspend, USB host and gadget, cgroups, Waydroid, sensors, and the

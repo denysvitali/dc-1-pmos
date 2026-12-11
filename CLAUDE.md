@@ -96,7 +96,8 @@ Eight standard Alpine recipes under `aports/` produce twelve runtime APKs (zero
   Keep ccache positive-control verification and `aports/linux-dc1/required.config`
   checking after `olddefconfig` (preserving `CONFIG_HIGH_RES_TIMERS=y`,
   `CONFIG_MN29005=m`, `CONFIG_RUST=y`, `CONFIG_ANDROID_BINDER_IPC_RUST=y`,
-  `CONFIG_IKCONFIG_PROC=y`, and modular optional dock drivers).
+  `CONFIG_IKCONFIG_PROC=y`, `CONFIG_DRM_DISPLAY_DP_AUX_CHARDEV=y`, and modular
+  optional dock drivers). Keep AUX diagnostics read-only and opt-in for DPCD reads.
 - Resolve Alpine packages from the signed edge index via
   `scripts/bootstrap-alpine-apk.py` and committed Alpine keys in
   `scripts/alpine-keys/`; fail closed on untrusted keys or integrity failures.

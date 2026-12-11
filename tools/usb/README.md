@@ -1,4 +1,34 @@
-# Read-only USB hub and Billboard status
+# Read-only USB and display diagnostics
+
+## DisplayPort status
+
+With the dock attached, run from the repository root:
+
+```sh
+python3 tools/usb/dp-status.py
+```
+
+This lists Type-C DP partner status, DRM connectors and registered AUX
+interfaces without sending a DPCD request. HPD is reported by the partner;
+it does not mean Linux is transmitting pixels. An enabled
+`CONFIG_DRM_DISPLAY_DP_AUX_CHARDEV` exposes channels registered by drivers,
+not a controller of its own. Expect no AUX node on the current DC-1 tree.
+
+Only if a listed interface is known to belong to the external port, substitute
+its name here:
+
+```sh
+sudo python3 tools/usb/dp-status.py --read drm_dp_aux0
+```
+
+The kernel interface supports writes; this tool opens it read-only, verifies
+the device number against sysfs and requests just the three receiver capability
+bytes at DPCD 0x000–0x002. A valid response indicates AUX communication with
+that receiver (possibly the dock, not the monitor). It does not establish
+EDID access, trained lanes or a visible picture. No node means untested,
+not a failed transaction. Do not force a pin assignment or probe raw registers.
+
+## USB hub and Billboard status
 
 When a peripheral is absent from the USB tree, sysfs's port `state` records
 what Linux last observed. Read the hub's current status to distinguish a

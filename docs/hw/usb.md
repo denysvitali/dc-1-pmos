@@ -255,8 +255,18 @@ assignments C and E, so C is chosen without intervention.
 
 MUSB then ran out of hardware interrupt endpoints: `int hwep alloc failed`
 for the receiver's vendor HID interface, `hid-multitouch` and one dock audio
-interface. The mouse interface was unaffected. HPD reached the attached
-monitor, but the DC-1 has no DisplayPort path, so the screen stays dark.
+interface. The mouse interface was unaffected. The dock reports HPD through
+the Type-C status message, but the monitor stays dark. This is not evidence
+of an AUX transfer or link training.
+
+On r13 with the 40B0, the partner reported active mode `ff01`, assignment C
+and HPD high. DRM and Plasma exposed only DSI-1. The live device tree routes
+DSI0 to the internal panel; no DP controller or DSI-to-DP bridge was identified.
+The pinned kernel's `drivers/gpu/drm/mediatek/mtk_dp.c` matches MT8188 and
+MT8195, not MT6789. It needs mapped registers, a PHY and a valid display
+route. Do not substitute a different SoC's compatible or register addresses.
+The [AUX diagnostic](../../tools/usb/README.md#displayport-status) needs
+a registered controller. Its absence cannot establish physical lane wiring.
 
 With the dock attached at boot, the dock swaps the port to host around 3 s,
 before configfs binds `g1`. In OTG mode only the gadget bind reaches

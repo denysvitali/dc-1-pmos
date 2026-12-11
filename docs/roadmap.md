@@ -70,7 +70,8 @@ A development unit upgraded over time does not replace fresh-rootfs acceptance.
   late); verify that boot. Open: MUSB runs out of
   interrupt endpoints (`int hwep alloc failed`) once the dock's audio and
   the receiver's extra HID interfaces attach, and repeated hot plugs. The
-  dock's monitor gets HPD but no picture: the DC-1 has no DisplayPort path.
+  dock reports HPD but no picture. Identify a transmitter or bridge and
+  [test AUX](../tools/usb/README.md#displayport-status) before attempting link training.
   See [USB](hw/usb.md).
 - **udevd crash:** eudev 3.2.15's main udevd read freed device strings of
   queued events and segfaulted in musl `strcmp` during coldplug on some
