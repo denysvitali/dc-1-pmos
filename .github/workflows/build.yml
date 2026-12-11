@@ -180,6 +180,10 @@ jobs:
       - name: Build Vanilla Alpine packages and rootfs
         run: |
           set -o pipefail
+          # Cache save is skipped when nothing under the cached paths is
+          # newer than this stamp (restored files keep their archived mtimes).
+          mkdir -p work/alpine
+          touch work/alpine/.cache-restore-stamp
           if ! sudo env DC1_SOURCE_VERSION="${GITHUB_SHA:0:7}" \
               sh scripts/build-rootfs.sh work/alpine out 2>&1 \
               | tee build-rootfs.log; then
@@ -211,6 +215,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Prepare cache ownership for explicit save
+        id: cache-prep
         run: |
           runner_uid=$(id -u)
           runner_gid=$(id -g)
@@ -230,8 +235,22 @@ jobs:
             exit 1
           }
           tar -cf /dev/null "${cache_paths[@]}"
+          stamp=work/alpine/.cache-restore-stamp
+          if [ -e "$stamp" ]; then
+            changed=$(find "${cache_paths[@]}" -newer "$stamp" -print -quit)
+          else
+            changed="(no restore stamp)"
+          fi
+          if [ -n "$changed" ]; then
+            echo "cache changed (first: $changed); saving"
+            echo save=true >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice title=Cache unchanged::restored caches were not modified; skipping save"
+            echo save=false >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Save Alpine ccache, distfiles, and package caches
+        if: steps.cache-prep.outputs.save == 'true'
         uses: actions/cache/save@v4
         with:
           path: |

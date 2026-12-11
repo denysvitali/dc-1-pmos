@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Publish a retained build first, then advance the serialized rolling alias."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
@@ -81,10 +82,19 @@ class Publisher:
     def download(self, tag, name):
         return self.gh('release', 'download', tag, '--pattern', name, '--output', '-')
 
+    def upload_parallel(self, tag, paths, replace):
+        # One gh upload per asset streams a single file; the two ~1 GB rootfs
+        # images dominate publish time, so send several at once. Every
+        # upload must succeed (list() re-raises the first failure) before the
+        # caller commits the manifest.
+        flags = ['--clobber'] if replace else []
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            list(pool.map(lambda p: self.gh('release', 'upload', tag, p, *flags), paths))
+
     def upload(self, tag, replace):
         # Manifest is the commit point for the rolling asset set.
-        for p in sorted(self.assets, key=lambda p: p.name == 'SHA256SUMS'):
-            self.gh('release', 'upload', tag, p, *(['--clobber'] if replace else []))
+        self.upload_parallel(tag, [p for p in self.assets if p.name != 'SHA256SUMS'], replace)
+        self.gh('release', 'upload', tag, self.directory/'SHA256SUMS', *(['--clobber'] if replace else []))
 
     def prune(self, tag):
         for asset in self.api('releases/tags/'+tag)['assets']:
@@ -139,9 +149,7 @@ class Publisher:
                 print(check.stdout, end='')
                 require(check.returncode == 0, check.stderr.strip() or 'release identity check failed')
         # Prune after replacement assets exist, but before the final manifest.
-        for p in self.assets:
-            if p.name != 'SHA256SUMS':
-                self.gh('release', 'upload', rtag, p, '--clobber')
+        self.upload_parallel(rtag, [p for p in self.assets if p.name != 'SHA256SUMS'], replace=True)
         self.prune(rtag)
         self.gh('release', 'upload', rtag, self.directory/'SHA256SUMS', '--clobber')
         if self.api('git/ref/tags/' + rtag) is not None:
