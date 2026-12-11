@@ -12,9 +12,11 @@ This runs `scripts/build-packages.sh` (through sudo) on `work/alpine`, or on
 `DC1_KERNEL_WORK` when set, and leaves `linux-dc1` and `linux-dc1-modules`
 under `work/alpine/packages/aports/aarch64/`. The build uses a fresh Alpine
 edge chroot, the pinned kernel archive checked by
-`scripts/prefetch-kernel-distfile.sh`, and the shared ccache. Every one of
-the seven recipes whose `pkgver-pkgrel` APK is not already cached is built,
-not only the kernel. Building never installs a package on the host or
+`scripts/prefetch-kernel-distfile.sh`, and the shared ccache. The recipe
+builds in `$srcdir/linux`, not a commit-named directory: with debug info
+ccache hashes the working directory, so a per-commit path would miss on
+every kernel bump. Every one of the seven recipes whose `pkgver-pkgrel` APK
+is not already cached is built, not only the kernel. Building never installs a package on the host or
 writes a boot slot.
 
 The kernel configuration is the source tree's `jagar_defconfig` after

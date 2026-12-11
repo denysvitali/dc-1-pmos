@@ -1,7 +1,7 @@
 # Maintainer: Denys Vitali <denys@denv.it>
 pkgname=linux-dc1
 pkgver=7.4_rc6
-pkgrel=7
+pkgrel=8
 pkgdesc="Mainline-based Linux kernel for Daylight DC-1 (MediaTek MT8781/MT6789)"
 url="https://github.com/denysvitali/dc-1-linux-kernel"
 arch="aarch64"
@@ -42,7 +42,10 @@ source="
 	$pkgname-$_commit.tar.gz::https://github.com/denysvitali/$_repository/archive/$_commit.tar.gz
 	required.config
 "
-builddir="$srcdir/$_repository-$_commit"
+# A commit-independent build path: with debug info ccache hashes the
+# working directory, so a commit-named tree missed every object on each
+# kernel bump.
+builddir="$srcdir/linux"
 
 _check_kernel_config() {
 	local config=$1 setting
@@ -75,6 +78,9 @@ _check_kernel_config() {
 }
 
 prepare() {
+	rm -rf "$builddir"
+	mv "$srcdir/$_repository-$_commit" "$builddir"
+	cd "$builddir"
 	default_prepare
 	command -v clang-20 >/dev/null
 	command -v ld.lld >/dev/null
