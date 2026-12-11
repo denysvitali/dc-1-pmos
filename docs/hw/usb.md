@@ -258,6 +258,13 @@ for the receiver's vendor HID interface, `hid-multitouch` and one dock audio
 interface. The mouse interface was unaffected. HPD reached the attached
 monitor, but the DC-1 has no DisplayPort path, so the screen stays dark.
 
+With the dock attached at boot, r8 and r10 switched to host around 3 s,
+before configfs bound `g1`. `musb_gadget_start()` then called
+`musb_start()`, which, with dock VBUS valid and the OTG state not
+`A_WAIT_BCON`, cleared `DEVCTL.SESSION`: DEVCTL read `0x98` and nothing on
+the dock enumerated until a manual none -> host role change. r11
+(`522971e8`) skips `musb_start()` while the host is active.
+
 ## 2026-09-22 replacement hub (running kernel r60 / device r102)
 
 Replacing the Lenovo dock with a generic USB-C hub enumerated two four-port
