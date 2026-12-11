@@ -134,8 +134,10 @@ class Publisher:
             if release:
                 old_sums = Path(td)/'SHA256SUMS'
                 old_sums.write_text(self.download(rtag, 'SHA256SUMS'))
-                subprocess.run(['sh', str(Path(__file__).with_name('check-release-version-identity.sh')),
-                                str(self.directory), str(old_sums)], check=True)
+                check = subprocess.run(['sh', str(Path(__file__).with_name('check-release-version-identity.sh')),
+                                        str(self.directory), str(old_sums)], capture_output=True, text=True)
+                print(check.stdout, end='')
+                require(check.returncode == 0, check.stderr.strip() or 'release identity check failed')
         # Prune after replacement assets exist, but before the final manifest.
         for p in self.assets:
             if p.name != 'SHA256SUMS':
@@ -165,4 +167,11 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    try:
+        main()
+    except Exception as error:
+        # Job logs need authentication; an annotation is readable publicly.
+        message = (str(error) or type(error).__name__).replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+        if os.environ.get('GITHUB_ACTIONS') == 'true':
+            print(f'::error title=Publish failed::{message}', flush=True)
+        raise
