@@ -64,13 +64,12 @@ A development unit upgraded over time does not replace fresh-rootfs acceptance.
   register-reset fault after the vendor reset; the Lenovo dock attaches on
   r5. Recheck PC gadget (cold and hot plug), 5/9 V-only PD chargers, an OTG
   flash drive, 20 fast replug cycles and charging mode. See [power](hw/power.md).
-- **Dock downstream USB:** on the Lenovo 40B0 the internal hub's ports 3-5
-  stay powered with no connection, and the Billboard reports every mode as
-  not attempted. Since r7 the port declares a DisplayPort altmode and the
-  dock enters it (pin assignment D, HPD high on r8), but on r8 the USB side
-  never came back: a device -> host switch could not leave B-device. r9
-  fixes that switch; check whether a mouse on the dock then enumerates on a
-  hot plug and with the dock attached at boot. See [USB](hw/usb.md).
+- **Dock downstream USB:** a mouse on the Lenovo 40B0 works since r10 (DP
+  alt mode, pin assignment C). Open: MUSB runs out of interrupt endpoints
+  (`int hwep alloc failed`) once the dock's audio and the receiver's extra
+  HID interfaces attach; a boot with the dock attached and repeated hot
+  plugs are untested. The dock's monitor gets HPD but no picture: the DC-1
+  has no DisplayPort path. See [USB](hw/usb.md).
 - **Pack gauge:** establish live BQ78Z100 ACK and protocol before enabling it.
   Learned capacity and pack-temperature-informed charging depend on this.
   Mainline `bq27xxx_battery` already supports the part. Collect the

@@ -210,9 +210,8 @@ or proof of an active Thunderbolt link. No firmware update was attempted.
 
 This session still runs r60/r102: it does not validate the new r61 modules
 APK or r103 identity-change helper. The attached display has no supported
-DP/HDMI output path in this port: the board support implements neither
-DisplayPort Alt Mode nor Thunderbolt. This is separate from mouse support,
-and is not a physical board-wiring measurement. No dock reset, role forcing,
+DP/HDMI output path in this port; see the resolution below for the
+DisplayPort alternate mode that is now declared only to satisfy the dock. No dock reset, role forcing,
 gadget unbind, package install or reboot was used for these observations.
 
 ### Lenovo return attachment: PD and Billboard checks
@@ -236,19 +235,29 @@ resetting the dock. Infineon's public reference implementation also sets the
 that the measured charging contract failed, nor confirmation of Lenovo's
 internal firmware path.
 
-The [USB-IF functional test specification](https://www.usb.org/sites/default/files/USB%20Type%20C%20Functional%20Test%20Specification%202024%2003%2003.pdf),
-sections 5.5.2--5.5.3, describes downstream gating until upstream capabilities
-are known and explicit `Enter_USB` selection of USB 2.0. The running TCPM
-does not implement that message. This is an interoperability hypothesis,
-**not an established required fix**: USB 2.0 fallback does not inherently
-require an alternate mode or that explicit selection. A comparison with a
-known USB 2.0 data cable or USB 2.0-only upstream host path remains needed.
-Do not inject raw PD messages outside TCPM to test it.
+Neither `Enter_USB` nor a dock firmware update was needed; the dock was
+waiting for a DisplayPort configuration with pin assignment C (see below).
+The measured dock firmware is
+10.18 and was not flashed.
 
-Lenovo's [1.0.20 revision 2 release notes](https://download.lenovo.com/pccbbs/mobiles/tbt4dkfw1020_2.html)
-list display-related fixes and updater eligibility handling, without an
-explicit USB 2.0 fallback fix. The measured dock remains at 10.18; no firmware
-was flashed. Downstream mouse operation through the Lenovo is still unresolved.
+### Lenovo resolution: DP alt mode with pin assignment C (r10)
+
+Since r7 the MT6375 port declares a DisplayPort port alternate mode and the
+kernel builds `typec_displayport`, so TCPM enters DP on the dock; the
+Billboard then reports `ff01` as successful. The dock prefers
+multi-function pin assignment D (two DP lanes plus SuperSpeed USB) and in D
+routed its downstream hubs to the SuperSpeed pairs, which MUSB (USB 2.0
+only) never trains: hub ports 3--5 stayed `0x0100`. Writing `C` to the
+partner's `displayport/pin_assignment` on r9 made the dock connect its two
+VIA USB 2.0 hubs (`17ef:30b7`, `17ef:30b9`), its USB audio (`17ef:30bb`) and
+a Logitech receiver; the owner confirmed the pointer moves, and its event
+node produced about 1600 events in 25 s. r10 (`fbde9e1a`) offers only pin
+assignments C and E, so C is chosen without intervention.
+
+MUSB then ran out of hardware interrupt endpoints: `int hwep alloc failed`
+for the receiver's vendor HID interface, `hid-multitouch` and one dock audio
+interface. The mouse interface was unaffected. HPD reached the attached
+monitor, but the DC-1 has no DisplayPort path, so the screen stays dark.
 
 ## 2026-09-22 replacement hub (running kernel r60 / device r102)
 
