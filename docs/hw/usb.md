@@ -71,8 +71,9 @@ MUSB glue must clear `DEVCTL.SESSION` before forcing ID low for host: MUSB
 samples ID only when a session starts, and without that step DEVCTL stays
 `0x99` (B-device) until `musb_set_host()` times out (`could not set host:
 99`). On linux-dc1 r4 that made a Lenovo dock's DR_SWAP fail and the dock
-drop CC about once a second; r5 (`2a6a97e3`) ends the session first, which
-gave A-device (`0x19`) within about 50 ms in live register tests. Note its
+drop CC about once a second; r5 (`2a6a97e3`) ends the session first. On
+r5 the dock's own DR_SWAP made the tablet host on the first attach (12 V/3 A
+sink, hub, MCU and Billboard enumerated, no further PD events). Note its
 placement: the
 property lives on the `usb-phy@0` child of the `t-phy@11f40000` node, not
 on the T-PHY parent — grepping only the parent looks like the property is

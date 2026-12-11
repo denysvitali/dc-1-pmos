@@ -59,16 +59,11 @@ A development unit upgraded over time does not replace fresh-rootfs acceptance.
   animation with and without KWin's uclamp.min 384 floor and the 2 s app
   launch boost, against the frame and launch gains recorded in
   [performance](hw/performance.md).
-- **Wi-Fi CMD52 interrupt mask:** linux-dc1 r4 (`7236e630`) carries
-  upstream `66a1eb247678`, untested on the MT7902 before r4. If it ignored
-  byte writes, Wi-Fi would stall after association: drop it first. Confirm
-  association and traffic, then measure the SDIO host interrupt rate (about
-  8300/s at ~100 pkt/s each way on `76fb6baa`). See [wireless](hw/wireless.md).
 - **USB-C idle poll:** r4 slows the MT6375 alert poll to 100 ms on an empty,
-  quiet port and acknowledges the register-reset fault after the vendor
-  reset. Recheck PC gadget (cold and hot plug), 5/9/12 V PD contracts, a
-  powered hub, an OTG flash drive, 20 fast replug cycles and charging mode.
-  See [power](hw/power.md).
+  quiet port (i2c-5 150 -> 19 interrupts/s measured) and acknowledges the
+  register-reset fault after the vendor reset; the Lenovo dock attaches on
+  r5. Recheck PC gadget (cold and hot plug), 5/9 V-only PD chargers, an OTG
+  flash drive, 20 fast replug cycles and charging mode. See [power](hw/power.md).
 - **Pack gauge:** establish live BQ78Z100 ACK and protocol before enabling it.
   Learned capacity and pack-temperature-informed charging depend on this.
   Mainline `bq27xxx_battery` already supports the part. Collect the

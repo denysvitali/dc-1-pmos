@@ -42,6 +42,14 @@ and gateway RTT unchanged within noise. Check it with
 `grep Cpus_allowed_list /proc/$(pgrep -f mt76-sdio-txrx)/status`
 (should list the A55s, `0-5`).
 
+Since linux-dc1 r4 the SDIO worker masks and unmasks the card interrupt
+(WHLPCR) with CMD52 byte writes (upstream `66a1eb247678`) instead of 4-byte
+CMD53s. On the MT7902 it associates and passes traffic normally: on r4,
+`sdio_writel` dropped to zero (`sdio_writeb` about 220/s), MSDC IRQs went
+from about 1100/s to about 890/s at 15-20 pkt/s, and download speed and
+gateway loss were unchanged. If Wi-Fi ever stops passing traffic after
+association, revert this patch first.
+
 Known wart: mt7921s fails its resume callback with `-EIO` after suspend,
 then mac80211 re-authenticates by itself ~2.5 s later — see
 [suspend.md](suspend.md).
