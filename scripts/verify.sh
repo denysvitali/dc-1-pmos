@@ -233,6 +233,7 @@ done
 
 python3 "$script_dir/tests/test_gpu_settings_poll.py"
 sh "$script_dir/tests/test_device_trigger.sh"
+sh "$script_dir/tests/test_kwin_gpu.sh"
 sh "$script_dir/tests/test_repack_boot.sh"
 sh "$script_dir/tests/test_make_ext4_image.sh"
 sh "$script_dir/tests/test_export_artifacts.sh"

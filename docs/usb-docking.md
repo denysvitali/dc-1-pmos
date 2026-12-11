@@ -15,7 +15,7 @@ remaining advertised hardware to its subsystem records.
 
 ## Driver coverage
 
-Kernel r61 introduces `linux-postmarketos-mediatek-mt6789-modules`. The kernel
+The kernel modules package is `linux-dc1-modules`. The kernel
 APK depends on the **exact same version** of that subpackage, so normal APK
 updates install the pair together. Optional drivers are `.ko` files loaded by
 udev/kmod when their devices appear; they do not enlarge the built-in kernel
@@ -51,22 +51,43 @@ Unknown partners and PCs are left to TCPM. The internal touchscreen's
 180-degree calibration also now matches only `ilitek_ts`, so it does not
 invert an external USB touchscreen.
 
+## Experimental USB displays
+
+The Lenovo 40B0's HDMI and DP sockets need a video signal the DC-1 does
+not supply. Pin assignment C enables the dock's USB 2.0 hubs; even a high
+HPD signal only means the dock detected a monitor. See the
+[dock measurements](hw/usb.md). A passive USB-C video adapter cannot fix this.
+
+An alternative is a USB graphics device that sends pixels over USB 2.0:
+an adapter explicitly supported by Linux `udl` (not all DisplayLink products)
+or a `gud` display. This path is **not hardware verified**.
+
+1. Boot the matching kernel and modules with the adapter attached to a
+   powered USB data port and the monitor connected to the adapter, not
+   the dock's video socket. Attach before Plasma starts: KWin's device
+   list is set at login.
+2. Check `lsusb -t` for `udl` or `gud`, then `grep . /sys/class/drm/card*-*/status`
+   for a connected output beyond DSI. In a Plasma terminal,
+   `printenv KWIN_DRM_DEVICES` should list Panfrost, the internal display
+   card and then the USB card.
+3. Check `kscreen-doctor -o` and enable the output in Display Settings.
+   Start with a low resolution. Confirm a changing picture on the monitor,
+   responsive input and an intact internal display. All traffic shares
+   the USB 2.0 link; do not assume smooth video or session hotplug.
+
 ## Limits
 
 - Current board support exposes MUSB USB 2.0, with no implemented SuperSpeed,
-  USB4, Thunderbolt or DisplayPort Alt Mode path. The dock's HDMI/DP sockets
+  USB4, Thunderbolt or native DisplayPort video path. The dock's HDMI/DP sockets
   therefore have no supported video source in this port. Daylight's
   [public specification](https://support.daylightcomputer.com/daylight-dc-1-press-kit-1)
   lists Type-C with PD without specifying data speed or alt modes; that is
-  not a definitive board-wiring specification. USB graphics adapters would
-  need separate driver/compositor work and are not covered by this change.
+  not a definitive board-wiring specification.
 - **A USB mouse does not require Thunderbolt or DisplayPort.** USB 2.0 uses
   a separate data path from the high-speed lanes used for these transports;
   see the [USB-IF/VESA explanation, slides 21--23](https://www.usb.org/sites/default/files/D2T1-4%20-%20VESA%20DP%20Alt%20Mode%20over%20USB%20Type-C.pdf).
   USB 2.0 operation alone also does not establish that DP Alt Mode is absent.
-- The Lenovo 40B0 exposed its internal hub/MCU/Billboard, but no downstream
-  mouse, in the recorded sessions. Its USB-only peripheral compatibility
-  remains **unresolved**, not proven impossible. Lenovo's
+- The Lenovo 40B0 now passes mouse input with pin assignment C. Lenovo's
   [compatibility note](https://pcsupport.lenovo.com/gp/en/accessories/PD500503)
   lists USB-C Alt Mode or Thunderbolt hosts; this describes supported host
   configurations, without establishing which individual functions must fail

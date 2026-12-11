@@ -13,6 +13,20 @@ installer and system `dtbswap` boot images. The
 Local rootfs export is an intermediate output, not a complete installer release.
 For kernel-only work on the DC-1, use [local kernel development](kernel-development.md).
 
+## Fast feedback
+
+Watch the **verify** job for the first result. It runs the offline checks
+without waiting for earlier releases. Only the arm64 **build** jobs queue
+per ref. The five-minute target is for verification, not a guarantee for
+compilation, image assembly or publication. To check locally, run
+`sh scripts/check.sh syntax packaging installer c go` or select fewer groups.
+
+CI restores APKs, the matching local abuild configuration and Alpine package
+downloads together, keyed by the eight recipes. A partial hit supplies prior
+versions for the existing package reuse checks. Only a missing kernel or
+modules APK needs the separate compiler and distfile cache. A cold package
+cache first tries the previous combined cache to preserve published APK bytes.
+
 ## Host and dependencies
 
 For documentation and local regression checks, begin with

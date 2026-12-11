@@ -1,7 +1,7 @@
 # Maintainer: Denys Vitali <denys@denv.it>
 pkgname=linux-dc1
 pkgver=7.4_rc6
-pkgrel=13
+pkgrel=14
 pkgdesc="Mainline-based Linux kernel for Daylight DC-1 (MediaTek MT8781/MT6789)"
 url="https://github.com/denysvitali/dc-1-linux-kernel"
 arch="aarch64"
@@ -65,16 +65,13 @@ _check_kernel_config() {
 			return 1
 		}
 	done
-	while IFS= read -r setting; do
-		case "$setting" in
-			CONFIG_*=y|CONFIG_*=m)
-				grep -qxF "$setting" "$config" || {
-					error "required kernel support missing (required.config): $setting"
-					return 1
-				}
-				;;
-		esac
-	done < "$srcdir/required.config"
+	awk '
+		FILENAME == ARGV[1] { enabled[$0] = 1; next }
+		/^CONFIG_.*=[ym]$/ && !($0 in enabled) {
+			print "required kernel support missing (required.config): " $0 > "/dev/stderr"
+			exit 1
+		}
+	' "$config" "$srcdir/required.config" || return 1
 }
 
 prepare() {
@@ -89,6 +86,7 @@ prepare() {
 	make ARCH="$_carch" LLVM=/usr/lib/llvm20/bin/ \
 		LD=/usr/bin/ld.lld HOSTLD=/usr/bin/ld.lld rustavailable
 	cp "$builddir/arch/arm64/configs/jagar_defconfig" .config
+	scripts/config --module DRM_UDL --module DRM_GUD
 	make ARCH="$_carch" LLVM=/usr/lib/llvm20/bin/ \
 		LD=/usr/bin/ld.lld HOSTLD=/usr/bin/ld.lld olddefconfig
 	_check_kernel_config .config || return 1
@@ -171,5 +169,5 @@ modules() {
 
 sha512sums="
 201d4c8745f3c098368645d0e1c26a1dcfbebd24697fd159bd9e2e1b44f1faa959556b716665527730e83d3bac916b2fcc5674d416c4a8603e8fefc2f0f1ea55  linux-dc1-6a90685f235658dc02ca8e28dbe2fc362ea64014.tar.gz
-9382aac9b83661898d270f60eddaadf8bd93fcc07f9511390b0d99dd238147b09beab333ed93f5692b3d93e8a4f8cb9eaf00f3408e45e239e5051d79edaa3f1f  required.config
+a339906193aa6967196cdef16de81f569b44edbe1ef8ae3cfa3d8f146a242a33ceb7588ab012cb9ea6d2a385dc8561b77204129855aacb04100c775722b17c4f  required.config
 "

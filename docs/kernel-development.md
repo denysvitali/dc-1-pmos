@@ -19,8 +19,9 @@ every kernel bump. Every one of the eight recipes whose `pkgver-pkgrel` APK
 is not already cached is built, not only the kernel. Building never installs a package on the host or
 writes a boot slot.
 
-The kernel configuration is the source tree's `jagar_defconfig` after
-`olddefconfig`. `aports/linux-dc1/required.config` lists every `=y`/`=m`
+The recipe starts from the source tree's `jagar_defconfig`, enables
+`DRM_UDL` and `DRM_GUD` as modules, then runs `olddefconfig`.
+`aports/linux-dc1/required.config` lists every `=y`/`=m`
 setting the port depends on (storage, high-resolution timers, cpuidle and
 suspend, USB host and gadget, cgroups, Waydroid, sensors, and the
 [performance settings](hw/performance.md#kernel)); the recipe fails if

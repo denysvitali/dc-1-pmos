@@ -27,11 +27,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
-  queue: max
-
 defaults:
   run:
     shell: bash
@@ -116,6 +111,10 @@ jobs:
   build:
     runs-on: ubuntu-24.04-arm
     needs: verify
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}
+      cancel-in-progress: false
+      queue: max
     timeout-minutes: 360
     env:
       RELEASE_TAG: ${{ github.event_name == 'pull_request' && 'alpine-latest' || inputs.release_tag || format('alpine-build-{0}', github.run_number) }}
@@ -158,7 +157,19 @@ jobs:
           echo /usr/sbin >> "$GITHUB_PATH"
           echo /sbin >> "$GITHUB_PATH"
 
-      - name: Restore Alpine ccache, distfiles, and package caches
+      - name: Restore Alpine packages and local signing configuration
+        id: packages
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            work/alpine/cache_apk_aarch64
+            work/alpine/packages
+            work/alpine/config_abuild
+          key: apk2-${{ hashFiles('aports/*/APKBUILD') }}
+          restore-keys: apk2-
+
+      - name: Seed split caches from the previous combined cache
+        if: steps.packages.outputs.cache-matched-key == ''
         uses: actions/cache/restore@v4
         with:
           path: |
@@ -172,6 +183,26 @@ jobs:
             alpine1-${{ hashFiles('scripts/versions.env') }}-
             alpine1-
 
+      - name: Check for the exact kernel and modules pair
+        id: kernel
+        run: |
+          recipe=aports/linux-dc1/APKBUILD
+          version=$(sed -n 's/^pkgver=//p' "$recipe")-r$(sed -n 's/^pkgrel=//p' "$recipe")
+          repo=work/alpine/packages/aports/aarch64
+          if [[ ! -f "$repo/linux-dc1-$version.apk" || ! -f "$repo/linux-dc1-modules-$version.apk" ]]; then
+            echo build=true >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Restore compiler cache and distfiles for a kernel change
+        if: steps.packages.outputs.cache-matched-key != '' && steps.kernel.outputs.build == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            work/alpine/cache_ccache
+            work/alpine/cache_distfiles
+          key: compiler2-${{ hashFiles('aports/linux-dc1/APKBUILD') }}
+          restore-keys: compiler2-
+
       - uses: actions/setup-go@v5
         with:
           go-version: 1.23.9
@@ -180,10 +211,6 @@ jobs:
       - name: Build Vanilla Alpine packages and rootfs
         run: |
           set -o pipefail
-          # Cache save is skipped when nothing under the cached paths is
-          # newer than this stamp (restored files keep their archived mtimes).
-          mkdir -p work/alpine
-          touch work/alpine/.cache-restore-stamp
           if ! sudo env DC1_SOURCE_VERSION="${GITHUB_SHA:0:7}" \
               sh scripts/build-rootfs.sh work/alpine out 2>&1 \
               | tee build-rootfs.log; then
@@ -215,7 +242,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Prepare cache ownership for explicit save
-        id: cache-prep
+        if: steps.packages.outputs.cache-hit != 'true' || steps.kernel.outputs.build == 'true'
         run: |
           runner_uid=$(id -u)
           runner_gid=$(id -g)
@@ -235,31 +262,25 @@ jobs:
             exit 1
           }
           tar -cf /dev/null "${cache_paths[@]}"
-          stamp=work/alpine/.cache-restore-stamp
-          if [ -e "$stamp" ]; then
-            changed=$(find "${cache_paths[@]}" -newer "$stamp" -print -quit)
-          else
-            changed="(no restore stamp)"
-          fi
-          if [ -n "$changed" ]; then
-            echo "cache changed (first: $changed); saving"
-            echo save=true >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice title=Cache unchanged::restored caches were not modified; skipping save"
-            echo save=false >> "$GITHUB_OUTPUT"
-          fi
 
-      - name: Save Alpine ccache, distfiles, and package caches
-        if: steps.cache-prep.outputs.save == 'true'
+      - name: Save Alpine packages and local signing configuration
+        if: steps.packages.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            work/alpine/cache_apk_aarch64
+            work/alpine/packages
+            work/alpine/config_abuild
+          key: ${{ steps.packages.outputs.cache-primary-key }}
+
+      - name: Save compiler cache and distfiles
+        if: steps.packages.outputs.cache-matched-key == '' || steps.kernel.outputs.build == 'true'
         uses: actions/cache/save@v4
         with:
           path: |
             work/alpine/cache_ccache
             work/alpine/cache_distfiles
-            work/alpine/cache_apk_aarch64
-            work/alpine/packages
-            work/alpine/config_abuild
-          key: alpine1-${{ hashFiles('scripts/versions.env') }}-${{ github.run_id }}
+          key: compiler2-${{ hashFiles('aports/linux-dc1/APKBUILD') }}
 
       # The installer's firmware/regdb downloads are pinned by size and
       # SHA-256 in installer/build.sh (verified after every restore), so
