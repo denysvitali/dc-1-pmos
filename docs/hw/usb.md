@@ -258,18 +258,17 @@ for the receiver's vendor HID interface, `hid-multitouch` and one dock audio
 interface. The mouse interface was unaffected. HPD reached the attached
 monitor, but the DC-1 has no DisplayPort path, so the screen stays dark.
 
-With the dock attached at boot, r8 and r10 switched to host around 3 s,
-before configfs bound `g1`. `musb_gadget_start()` then called
-`musb_start()`, which, with dock VBUS valid and the OTG state not
-`A_WAIT_BCON`, cleared `DEVCTL.SESSION`: DEVCTL read `0x98` and nothing on
-the dock enumerated until a manual none -> host role change. r11
-(`522971e8`) skips `musb_start()` while the host is active.
-On the r11 boot the session survived (DEVCTL `0x5d`: A-device, host mode,
-device connected), but the dock attached its hub only after the DisplayPort
-configuration, when the idle controller had already runtime-suspended; the
-CONNECT interrupt was lost and waking the controller and root hub did not
-recover it. r12 (`4968158e`) holds a runtime-PM reference while the role
-is host.
+With the dock attached at boot, the dock swaps the port to host around 3 s,
+before configfs binds `g1`. In OTG mode only the gadget bind reaches
+`musb_start()` there (root-port power-on calls it only once a gadget
+exists), and `musb_start()` is what enables the USB interrupts and
+high-speed. With dock VBUS valid it also treated the port as a B-device and
+cleared `DEVCTL.SESSION` (`0x98`, nothing enumerated). Skipping it while
+host (r11) kept the session but left `INTRUSBE`/`INTRTXE`/`INTRRXE` at zero
+and `POWER.HSENAB` clear: DEVCTL showed a connected device (`0x5d`) but no
+CONNECT interrupt arrived. Enabling the interrupts by hand enumerated the
+whole dock. r13 (`6a90685f`) makes `musb_start()` keep the session while
+the host is active and drops r11's skip and r12's runtime-PM hold.
 
 ## 2026-09-22 replacement hub (running kernel r60 / device r102)
 
