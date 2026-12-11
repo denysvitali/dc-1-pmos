@@ -261,6 +261,16 @@ jobs:
             work/alpine/config_abuild
           key: alpine1-${{ hashFiles('scripts/versions.env') }}-${{ github.run_id }}
 
+      # The installer's firmware/regdb downloads are pinned by size and
+      # SHA-256 in installer/build.sh (verified after every restore), so
+      # cache them: a stalled kernel.org fetch otherwise costs minutes or
+      # fails the run.
+      - name: Cache installer firmware downloads
+        uses: actions/cache@v4
+        with:
+          path: installer/dl/firmware
+          key: installer-dl-${{ hashFiles('installer/build.sh') }}
+
       - name: Build installer and system boot images
         run: |
           moddir=$(sudo sh -c \

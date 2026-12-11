@@ -237,8 +237,7 @@ internal firmware path.
 
 Neither `Enter_USB` nor a dock firmware update was needed; the dock was
 waiting for a DisplayPort configuration with pin assignment C (see below).
-The measured dock firmware is
-10.18 and was not flashed.
+The measured dock firmware is 10.18 and was not flashed.
 
 ### Lenovo resolution: DP alt mode with pin assignment C (r10)
 
