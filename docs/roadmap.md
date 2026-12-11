@@ -66,9 +66,11 @@ A development unit upgraded over time does not replace fresh-rootfs acceptance.
   flash drive, 20 fast replug cycles and charging mode. See [power](hw/power.md).
 - **Dock downstream USB:** on the Lenovo 40B0 the internal hub's ports 3-5
   stay powered with no connection, and the Billboard reports every mode as
-  not attempted. linux-dc1 r7 declares a DisplayPort port altmode and builds
-  `typec_displayport` so the dock gets a mode entry; check whether a mouse
-  on the dock then enumerates. See [USB](hw/usb.md).
+  not attempted. Since r7 the port declares a DisplayPort altmode and the
+  dock enters it (pin assignment D, HPD high on r8), but on r8 the USB side
+  never came back: a device -> host switch could not leave B-device. r9
+  fixes that switch; check whether a mouse on the dock then enumerates on a
+  hot plug and with the dock attached at boot. See [USB](hw/usb.md).
 - **Pack gauge:** establish live BQ78Z100 ACK and protocol before enabling it.
   Learned capacity and pack-temperature-informed charging depend on this.
   Mainline `bq27xxx_battery` already supports the part. Collect the

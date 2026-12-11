@@ -66,16 +66,18 @@ The T-PHY override is opt-in (`mediatek,force-vbus-valid`) and enabled only
 for jagar. The pinned kernel applies it in device mode too: VBUSVALID,
 AVALID and BVALID are asserted and SESSEND is cleared so MUSB can enumerate
 the bound gadget while TCPM validates VBUS. OTG mode clears the forced
-session inputs. Because device mode keeps a forced B session live, the
-MUSB glue must clear `DEVCTL.SESSION` before forcing ID low for host: MUSB
-samples ID only when a session starts, and without that step DEVCTL stays
-`0x99` (B-device) until `musb_set_host()` times out (`could not set host:
-99`). On linux-dc1 r4 that made a Lenovo dock's DR_SWAP fail and the dock
-drop CC about once a second; r5 (`2a6a97e3`) ends the session first. On
-r5 the dock's own DR_SWAP made the tablet host on the first attach (12 V/3 A
-sink, hub, MCU and Billboard enumerated, no further PD events). Note its
-placement: the
-property lives on the `usb-phy@0` child of the `t-phy@11f40000` node, not
+session inputs. Because device mode keeps a forced B session live, leaving
+device mode for host must end the session the way a detach does: return the
+PHY to OTG mode and power-cycle it, which asserts SESSEND and drops the
+forced valid inputs. MUSB resamples ID only after it sees session end;
+clearing `DEVCTL.SESSION` alone (r5, `2a6a97e3`) still left DEVCTL at `0x99`
+(B-device) until `musb_set_host()` timed out (`could not set host: 99`), so
+a Lenovo dock's DR_SWAP failed and the dock dropped CC. On r8 a direct
+device -> host role switch failed every time while device -> none -> host
+succeeded 5/5; r9 (`b4cead6c`) power-cycles the PHY on that transition.
+On r5 the dock's first attach still made the tablet host (12 V/3 A sink,
+hub, MCU and Billboard enumerated, no further PD events), so that attach
+did not depend on a device -> host switch. Note its placement: the property lives on the `usb-phy@0` child of the `t-phy@11f40000` node, not
 on the T-PHY parent — grepping only the parent looks like the property is
 missing.
 
