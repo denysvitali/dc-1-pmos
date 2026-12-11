@@ -64,6 +64,11 @@ A development unit upgraded over time does not replace fresh-rootfs acceptance.
   register-reset fault after the vendor reset; the Lenovo dock attaches on
   r5. Recheck PC gadget (cold and hot plug), 5/9 V-only PD chargers, an OTG
   flash drive, 20 fast replug cycles and charging mode. See [power](hw/power.md).
+- **Dock downstream USB:** on the Lenovo 40B0 the internal hub's ports 3-5
+  stay powered with no connection, and the Billboard reports every mode as
+  not attempted. linux-dc1 r7 declares a DisplayPort port altmode and builds
+  `typec_displayport` so the dock gets a mode entry; check whether a mouse
+  on the dock then enumerates. See [USB](hw/usb.md).
 - **Pack gauge:** establish live BQ78Z100 ACK and protocol before enabling it.
   Learned capacity and pack-temperature-informed charging depend on this.
   Mainline `bq27xxx_battery` already supports the part. Collect the
