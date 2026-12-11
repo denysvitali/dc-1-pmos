@@ -241,6 +241,10 @@ and opening the keypad fades to plain paper rather than a black veil. PIN
 digits are wells that stamp to solid ink while pressed; Enter is a solid
 ink key. The status bar shows a compact date ("Wed 9 Dec") one step dimmer
 than the time, and the app drawer search field is an ink-on-paper pill.
+While the battery charges, the status bar draws an ink bolt beside the
+battery icon: Breeze's own charging mark is a PositiveText plug over the
+Text fill, and with Vellum both are dark ink, so it is invisible on this
+panel.
 The task switcher lays paper over the wallpaper instead of a black veil;
 captions and Close All are ink, previews carry a hairline edge, and side
 tasks fade towards paper. `plasma-keyboard` makes the keyboard 25% of the

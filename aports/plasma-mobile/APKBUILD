@@ -17,7 +17,7 @@
 # bumps pkgver.
 pkgname=plasma-mobile
 pkgver=6.8.4
-pkgrel=108
+pkgrel=109
 pkgdesc="Modules providing phone functionality for Plasma (DC-1 quick settings)"
 arch="aarch64"
 url="https://www.plasma-mobile.org/"
@@ -92,6 +92,7 @@ source="
 	0003-startplasmamobile-keep-XDG_CONFIG_DIRS-order.patch
 	0004-mobileshell-boost-app-launches-onto-the-fast-cores.patch
 	0005-lockscreen-build-the-keypad-after-the-first-frame.patch
+	0006-statusbar-draw-a-charging-bolt-in-the-text-ink.patch
 	"
 
 build() {
@@ -131,4 +132,5 @@ dfe9c7ede10dcd00a60e0e5b691cbeb2078b684f6905ad517445cb0a5a17e3bcfcdced617f59c8a7
 97b9a8dcc5e82f955e6f74cf1055c32f9faa91315fe0d0d690573382d68dc5929dbf26544296b921df15a04f8af5962fae351821e6b20f4f71fa81fcf12fd850  0003-startplasmamobile-keep-XDG_CONFIG_DIRS-order.patch
 58085e506b80deb85c36916a5cc23c0ce30f14b7e3a3f9e8a881f0a8585a41e0a88564f80f84edcac8d6b00e800f4ff8615358b552f1f334063dae97df3ec58b  0004-mobileshell-boost-app-launches-onto-the-fast-cores.patch
 6cc25bd400f7a75e0be7806ba180942324d32b4db04483d244de8fdf73968d45945146566494dc14512c1651d858b712453567d2eda6bd94789627df2d6a1b8a  0005-lockscreen-build-the-keypad-after-the-first-frame.patch
+da5acddcf2726ddc17a45c06fb8408373b26dc6e9e264335859ddecb79b41c9214a2856489ab5b27745aec3b115f829d6c3e99e11e6b8d135946740cb6e521c9  0006-statusbar-draw-a-charging-bolt-in-the-text-ink.patch
 "

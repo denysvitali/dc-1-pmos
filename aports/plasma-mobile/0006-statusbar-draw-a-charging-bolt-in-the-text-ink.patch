@@ -1,0 +1,57 @@
+From: Denys Vitali <denys@denv.it>
+Subject: [PATCH] statusbar: draw a charging bolt in the text ink
+
+Breeze's battery-NNN-charging icons draw their plug in
+ColorScheme-PositiveText on top of the ColorScheme-Text fill. With the
+Vellum scheme both are dark ink (54,96,70 against 20,19,18), so on the
+DC-1's greyscale panel the plug disappears and a charging tablet looks
+unplugged. Draw a bolt in the text colour beside the battery icon while
+the battery reports Charging, so the state reads by shape and luminance.
+
+---
+diff --git a/components/mobileshell/qml/statusbar/indicators/BatteryIndicator.qml b/components/mobileshell/qml/statusbar/indicators/BatteryIndicator.qml
+index 66aff7c..5de47e7 100644
+--- a/components/mobileshell/qml/statusbar/indicators/BatteryIndicator.qml
++++ b/components/mobileshell/qml/statusbar/indicators/BatteryIndicator.qml
+@@ -8,6 +8,7 @@
+ 
+ import QtQuick 2.6
+ import QtQuick.Layouts 1.4
++import QtQuick.Shapes
+ 
+ import org.kde.kirigami as Kirigami
+ import org.kde.kitemmodels
+@@ -63,6 +64,33 @@ RowLayout {
+                 pluggedIn: ChargeState === BatteryControlModel.Charging
+             }
+ 
++            // Breeze marks charging with a PositiveText plug drawn over the
++            // Text-coloured fill. On a greyscale panel both are dark ink, so
++            // the mark vanishes; draw a bolt in the text ink beside the icon.
++            Shape {
++                id: chargingBolt
++
++                Layout.alignment: Qt.AlignVCenter
++                Layout.preferredHeight: Math.round(battery.height * 0.55)
++                Layout.preferredWidth: Math.round(Layout.preferredHeight * 0.625)
++                visible: battery.pluggedIn
++                preferredRendererType: Shape.CurveRenderer
++
++                ShapePath {
++                    strokeWidth: -1
++                    fillColor: Kirigami.Theme.textColor
++
++                    startX: chargingBolt.width * 0.65
++                    startY: 0
++                    PathLine { x: 0; y: chargingBolt.height * 0.56 }
++                    PathLine { x: chargingBolt.width * 0.45; y: chargingBolt.height * 0.56 }
++                    PathLine { x: chargingBolt.width * 0.35; y: chargingBolt.height }
++                    PathLine { x: chargingBolt.width; y: chargingBolt.height * 0.38 }
++                    PathLine { x: chargingBolt.width * 0.55; y: chargingBolt.height * 0.38 }
++                    PathLine { x: chargingBolt.width * 0.65; y: 0 }
++                }
++            }
++
+             PlasmaComponents.Label {
+                 id: batteryLabel
+                 text: i18n("%1%", Percent)
