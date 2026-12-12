@@ -63,8 +63,18 @@ request bound to `wlan0` fetched the published build 520 provenance.
 In the [pinned SDIO driver](https://github.com/denysvitali/dc-1-linux-kernel/blob/6a90685f235658dc02ca8e28dbe2fc362ea64014/drivers/net/wireless/mediatek/mt76/mt7921/sdio_mcu.c#L100-L134),
 `mt7921s_mcu_drv_pmctrl` uses the same error message for the WHLPCR
 ownership poll and the running firmware's D2HRM3R mailbox poll. The
-observed log cannot identify which timed out. Distinguish the two polls
-and SDIO transfer errors before changing the power sequence.
+observed log cannot identify which timed out. Use the
+[filtered resume trace](../../tools/power/README.md#tracing-mt7902-resume)
+to separate the two waits from SDIO transfer errors before changing the
+power sequence. The trace uses the existing MMC and power tracepoints
+on the installed kernel.
+
+The running device reported both `runtime-pm` and `deep-sleep` as 0,
+consistent with the [MT7902 exclusion at registration](https://github.com/denysvitali/dc-1-linux-kernel/blob/6a90685f235658dc02ca8e28dbe2fc362ea64014/drivers/net/wireless/mediatek/mt76/mt7921/init.c#L210-L216).
+The [SDIO suspend callback](https://github.com/denysvitali/dc-1-linux-kernel/blob/6a90685f235658dc02ca8e28dbe2fc362ea64014/drivers/net/wireless/mediatek/mt76/mt7921/sdio.c#L225-L257)
+unconditionally requests radio deep sleep before handing control to
+firmware. The runtime settings alone therefore cannot rule out radio
+deep sleep during s2idle. Its role in the timeout remains unproven.
 
 ## Bluetooth
 

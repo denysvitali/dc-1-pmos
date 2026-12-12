@@ -1,5 +1,5 @@
 """Offline DC-1 RTC wake tests. All paths, clocks and suspend requests are fake."""
-from contextlib import ExitStack, redirect_stderr
+from contextlib import ExitStack, nullcontext, redirect_stderr
 import importlib.util
 import io
 from pathlib import Path
@@ -12,6 +12,46 @@ path = Path(__file__).resolve().parents[2] / "tools/power/suspend-check.py"
 spec = importlib.util.spec_from_file_location("suspend_check", path)
 check = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(check)
+
+
+class WifiTraceTests(unittest.TestCase):
+    begin = "device_pm_callback_start: mt7921s mmc1:0001:1, parent: mmc1:0001, bus [resume]"
+    end = "device_pm_callback_end: mt7921s mmc1:0001:1, err=-5"
+
+    @staticmethod
+    def access(arg, cmd=0, data=0, response=0x1000, size=4):
+        return [
+            f"mmc_request_start: mmc1: start struct mmc_request[abcd]: cmd_opcode=53 cmd_arg={arg:#x} cmd_flags=0x1b5",
+            f"mmc_request_done: mmc1: end struct mmc_request[abcd]: cmd_opcode=53 cmd_err={cmd} "
+            f"cmd_resp={response:#x} 0x0 0x0 0x0 bytes_xfered={size} data_err={data} tag=-1",
+        ]
+
+    def test_separates_ownership_polls_and_excludes_reset(self):
+        write = self.access(0x94000804)
+        pcr = self.access(0x14000804)
+        mailbox = self.access(0x1402e804)
+        for first, second in ((412, 0), (1, 419)):
+            trace = ([self.begin.replace("[resume]", "[suspend]")] + mailbox + [self.end, self.begin]
+                     + write + pcr * first + mailbox * second + [self.end] + write + pcr * 400)
+            result = check.wifi_summary(trace)
+            self.assertEqual(result, {"status": "complete", "callback_errno": -5, "whlpcr_write": 1,
+                                      "whlpcr_read": first, "d2hrm3r_read": second, "transfer_errors": 0,
+                                      "first_error": None})
+
+    def test_transfer_failure_details(self):
+        for fault in (dict(cmd=-110), dict(data=-84), dict(response=0x1800), dict(size=0)):
+            result = check.wifi_summary([self.begin] + self.access(0x94000804, **fault)
+                                        + self.access(0x14000804, data=-5) + [self.end])
+            self.assertEqual(result["transfer_errors"], 2)
+            self.assertEqual(result["first_error"]["access"], "whlpcr_write")
+            self.assertNotIn("abcd", str(result))
+
+    def test_incomplete_or_ambiguous_trace(self):
+        start, done = self.access(0x14000804)
+        for trace in ([], [self.begin], [self.begin, start, self.end],
+                      [self.begin, start, done.replace("abcd", "1234"), self.end],
+                      [self.begin, self.end] * 2):
+            self.assertEqual(check.wifi_summary(trace), {"status": "incomplete"})
 
 
 class SuspendTests(unittest.TestCase):
@@ -170,6 +210,68 @@ class SuspendTests(unittest.TestCase):
             self.assertEqual(exc.exception.code, 2)
         self.request.assert_not_called()
         self.assertEqual(list((self.root / "run").iterdir()), [])
+
+    def test_trace_only_with_explicit_unpaired_suspend(self):
+        for args in ((), ("--baseline", "30"), ("--awake-alarm", "20"), ("--suspend", "30", "--compare")):
+            with self.assertRaises(SystemExit):
+                self.cli("--trace-wifi", *args)
+        with self.assertRaises(FileNotFoundError):
+            self.cli("--trace-wifi", "--suspend", "30")
+        self.request.assert_not_called()
+        self.assertFalse(self.alarm.read_text())
+
+    def test_trace_setup_failure_cleans_only_its_instance_before_alarm(self):
+        card = self.root / "sys/bus/sdio/devices/mmc1:0001:1"
+        self.put(card / "vendor", "0x037a")
+        self.put(card / "device", "0x7902")
+        (card / "driver").symlink_to("../../drivers/mt7921s")
+        (self.root / "sys/class/net/wlan0/device").symlink_to(card)
+        folder = self.root / "sys/kernel/tracing/instances"
+        folder.mkdir(parents=True)
+        original = Path.write_text
+
+        def denied(path, data, **kwargs):
+            if path.name == "tracing_on":
+                raise PermissionError("tracefs")
+            return original(path, data, **kwargs)
+
+        with patch.object(Path, "write_text", denied):
+            with self.assertRaisesRegex(PermissionError, "tracefs"):
+                self.cli("--trace-wifi", "--suspend", "30")
+        self.assertEqual(list(folder.iterdir()), [])
+        existing = folder / f"dc1-wifi-{check.os.getpid()}"
+        existing.mkdir()
+        with self.assertRaises(FileExistsError):
+            self.cli("--trace-wifi", "--suspend", "30")
+        self.assertTrue(existing.is_dir())
+        self.request.assert_not_called()
+        self.assertFalse(self.alarm.read_text())
+
+    def test_trace_loss_preserves_wake_report_and_fails_cycle(self):
+        trace = self.root / "instance"
+        self.put(trace / "per_cpu/cpu0/stats", "overrun: 0\ndropped events: 2\n")
+        with patch.object(check, "wifi_trace", return_value=nullcontext(trace)):
+            with self.assertRaisesRegex(RuntimeError, "resume checks"):
+                self.cli("--trace-wifi", "--suspend", "30")
+        result = self.report.call_args.kwargs
+        self.assertTrue(result["rtc_wake_ok"])
+        self.assertFalse(result["cycle_ok"])
+        self.assertEqual(result["wifi_resume"], {"status": "overflow"})
+        self.assertFalse(self.alarm.read_text())
+
+    def test_completed_trace_in_cycle_report(self):
+        trace = self.root / "instance"
+        self.put(trace / "per_cpu/cpu0/stats", "overrun: 0\ndropped events: 0\n")
+        self.put(trace / "trace", "\n".join([WifiTraceTests.begin] + WifiTraceTests.access(0x94000804)
+                                           + WifiTraceTests.access(0x14000804)
+                                           + WifiTraceTests.access(0x1402e804)
+                                           + [WifiTraceTests.end.replace("-5", "0")]))
+        with patch.object(check, "wifi_trace", return_value=nullcontext(trace)):
+            self.cli("--trace-wifi", "--suspend", "30")
+        result = self.report.call_args.kwargs
+        self.assertTrue(result["cycle_ok"])
+        self.assertEqual(result["wifi_resume"]["d2hrm3r_read"], 1)
+        self.assertEqual((trace / "tracing_on").read_text(), "0\n")
 
     def run_awake(self, fault=None):
         self.resume = None

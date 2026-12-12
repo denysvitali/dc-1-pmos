@@ -2,7 +2,7 @@
 """Read-only DC-1 preflight by default. Test a PMIC alarm awake or in s2idle."""
 
 import argparse
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 import fcntl
 import json
 import os
@@ -19,6 +19,14 @@ LOGINCTL = "/usr/bin/loginctl"
 RESUME_FAILURES = ("failed_resume", "failed_resume_early", "failed_resume_noirq")
 STATS = ("success", "fail", *RESUME_FAILURES)
 SERVICES = ("elogind", "NetworkManager", "sddm", "kwin_wayland", "plasmashell")
+
+# CMD53, function 1, incrementing byte mode, four bytes. The high bit
+# distinguishes a write. mt7921s_mcu_drv_pmctrl claims the host throughout.
+OWNERSHIP = {
+    0x94000804: "whlpcr_write",
+    0x14000804: "whlpcr_read",
+    0x1402e804: "d2hrm3r_read",
+}
 
 
 def require(condition, message):
@@ -119,6 +127,104 @@ def wifi_carrier():
     except OSError:
         # A disabled interface may reject carrier reads.
         return False
+
+
+@contextmanager
+def wifi_trace():
+    """Trace only this card in a new tracefs instance. Never alter the global tracer."""
+    card = ROOT / "sys/bus/sdio/devices/mmc1:0001:1"
+    require(read(card / "vendor") == "0x037a" and read(card / "device") == "0x7902"
+            and (card / "driver").readlink().name == "mt7921s"
+            and (ROOT / "sys/class/net/wlan0/device").samefile(card), "expected MT7902 on mmc1")
+    pm = 'device == "mmc1:0001:1" && driver == "mt7921s"'
+    cmd = 'name == "mmc1" && cmd_opcode == 53'
+    args = " || ".join(f"cmd_arg == {arg:#x}" for arg in OWNERSHIP)
+    # The completion event lacks cmd_arg. Pair it by request ID when reading.
+    filters = {
+        "power/device_pm_callback_start": pm,
+        "power/device_pm_callback_end": pm,
+        "mmc/mmc_request_start": f"{cmd} && ({args})",
+        "mmc/mmc_request_done": f"{cmd} && (bytes_xfered <= 4 || cmd_err != 0 || data_err != 0)",
+    }
+    instance = ROOT / f"sys/kernel/tracing/instances/dc1-wifi-{os.getpid()}"
+    instance.mkdir()
+    try:
+        (instance / "tracing_on").write_text("0\n")
+        (instance / "trace_clock").write_text("mono\n")
+        (instance / "buffer_size_kb").write_text("512\n")
+        for event, rule in filters.items():
+            path = instance / "events" / event
+            (path / "filter").write_text(rule + "\n")
+            (path / "enable").write_text("1\n")
+        # If the connection dies and the process is killed during suspend,
+        # let the kernel stop recording on close even without Python cleanup.
+        (instance / "options/disable_on_free").write_text("1\n")
+        with (instance / "free_buffer").open("w"):
+            (instance / "tracing_on").write_text("1\n")
+            require(read(instance / "tracing_on") == "1", "could not start Wi-Fi trace")
+            yield instance
+    finally:
+        instance.rmdir()  # tracefs disables all events and disposes of the buffer.
+
+
+def wifi_summary(lines):
+    """Count completed register accesses inside the normal bus resume callback only."""
+    active = False
+    pending = None
+    result = None
+    counts = dict.fromkeys(OWNERSHIP.values(), 0)
+    errors = 0
+    first_error = None
+    incomplete = {"status": "incomplete"}
+    for line in lines:
+        if "device_pm_callback_start: mt7921s mmc1:0001:1," in line:
+            if active:
+                return incomplete
+            if line.rstrip().endswith(", bus [resume]"):
+                if result is not None:
+                    return incomplete
+                active = True
+        if not active:
+            continue
+        if "device_pm_callback_end: mt7921s mmc1:0001:1," in line:
+            end = re.search(r", err=(-?\d+)\s*$", line)
+            if pending or not end:
+                return incomplete
+            result = dict(status="complete", callback_errno=int(end[1]),
+                          transfer_errors=errors, first_error=first_error, **counts)
+            active = False
+        elif "mmc_request_start: mmc1:" in line:
+            start = re.search(r"mmc_request\[([0-9a-f]+)\]: cmd_opcode=53 cmd_arg=(0x[0-9a-f]+) ", line)
+            if pending or not start or int(start[2], 16) not in OWNERSHIP:
+                return incomplete
+            pending = start[1], OWNERSHIP[int(start[2], 16)]
+        elif pending and "mmc_request_done: mmc1:" in line:
+            done = re.search(r"mmc_request\[([0-9a-f]+)\]: cmd_opcode=53 cmd_err=(-?\d+) "
+                             r"cmd_resp=(0x[0-9a-f]+) .* bytes_xfered=(\d+) data_err=(-?\d+)", line)
+            if not done or done[1] != pending[0]:
+                return incomplete
+            counts[pending[1]] += 1
+            # mmc_io_rw_extended checks command, data and R5 errors.
+            cmd, data, r5, size = int(done[2]), int(done[5]), int(done[3], 16) & 0xb00, int(done[4])
+            if cmd or data or r5 or size != 4:
+                errors += 1
+                if first_error is None:
+                    first_error = dict(access=pending[1], cmd_errno=cmd, data_errno=data,
+                                       r5_errors=r5, transferred=size)
+            pending = None
+    return result or incomplete
+
+
+def finish_wifi_trace(instance):
+    (instance / "tracing_on").write_text("0\n")
+    stats_files = list((instance / "per_cpu").glob("cpu*/stats"))
+    if not stats_files:
+        return {"status": "unavailable"}
+    for stats in stats_files:
+        if re.search(r"^(?:overrun|commit overrun|dropped events):\s*[1-9]", read(stats), re.M):
+            return {"status": "overflow"}
+    with (instance / "trace").open(encoding="ascii", errors="replace") as lines:
+        return wifi_summary(lines)
 
 
 def battery():
@@ -257,7 +363,7 @@ def awake_alarm(rtc, delay):
     require(passed, "awake alarm check failed, do not attempt timed suspend")
 
 
-def cycle(rtc, delay, reference):
+def cycle(rtc, delay, reference, trace=None):
     before = counters()
     parent, irqs = interrupts()
     pids = services()
@@ -308,6 +414,12 @@ def cycle(rtc, delay, reference):
         wake_irq = int(read("sys/power/pm_wakeup_irq"))
     except (OSError, ValueError):
         wake_irq = None
+    wifi_result = None
+    if trace is not None:
+        try:
+            wifi_result = finish_wifi_trace(trace)
+        except OSError:
+            wifi_result = {"status": "unavailable"}
     time.sleep(8)  # Allow userspace and Wi-Fi to recover before checking them.
     now = services()
     changed = [name for name in SERVICES if sorted(pids[name]) != sorted(now[name])]
@@ -315,13 +427,16 @@ def cycle(rtc, delay, reference):
     current = average(start, end, elapsed)
     wake_ok = (delta["success"] == 1 and delta["fail"] == 0
                and delay - 15 <= slept <= delay + 2 and rtc_irqs == 1 and wake_irq == parent == controller)
-    passed = (wake_ok and not any(delta[k] for k in RESUME_FAILURES)
+    trace_ok = (wifi_result is None or
+                (wifi_result["status"] == "complete" and not wifi_result["callback_errno"]
+                 and not wifi_result["transfer_errors"]))
+    passed = (wake_ok and trace_ok and not any(delta[k] for k in RESUME_FAILURES)
               and not changed and (not wifi or wifi_after))
     report(cycle_ok=passed, rtc_wake_ok=wake_ok, last_resume_error=resume_error,
            stats=delta, slept_s=round(slept, 3), monotonic_s=round(running, 3),
            boottime_s=round(elapsed, 3), pmic_irq=parent, wake_irq=wake_irq, rtc_irqs=rtc_irqs,
            changed_processes=changed, wifi_carrier=[wifi, wifi_after],
-           wifi_carrier_at_resume=wifi_at_resume, cycle_ma=current,
+           wifi_carrier_at_resume=wifi_at_resume, wifi_resume=wifi_result, cycle_ma=current,
            used_uah=start - end if start is not None and end is not None else None)
     print("Check the panel physically. Wake it if blank, confirm redraw, unlock and test touch. "
           "Verify Wi-Fi traffic separately.", file=sys.stderr)
@@ -339,9 +454,12 @@ def main():
     mode.add_argument("--awake-alarm", type=int, metavar="SECONDS", help="test a PMIC alarm while awake (10–60 s)")
     mode.add_argument("--suspend", type=int, metavar="SECONDS", help="arm PMIC wake and suspend (30–300 s)")
     parser.add_argument("--compare", action="store_true", help="measure a matching screen-off awake baseline")
+    parser.add_argument("--trace-wifi", action="store_true", help="trace MT7902 ownership during --suspend")
     args = parser.parse_args()
     if args.compare and args.suspend is None:
         parser.error("--compare requires --suspend")
+    if args.trace_wifi and (args.suspend is None or args.compare):
+        parser.error("--trace-wifi requires --suspend without --compare")
     if args.baseline is not None:
         if not 30 <= args.baseline <= 300:
             parser.error("baseline must be 30–300 seconds")
@@ -371,7 +489,8 @@ def main():
         if args.awake_alarm:
             awake_alarm(rtc, delay)
         else:
-            cycle(rtc, delay, reference)
+            trace = locks.enter_context(wifi_trace()) if args.trace_wifi else None
+            cycle(rtc, delay, reference, trace)
 
 
 if __name__ == "__main__":

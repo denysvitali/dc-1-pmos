@@ -46,9 +46,9 @@ A development unit upgraded over time does not replace fresh-rootfs acceptance.
 
 ## Remaining features
 
-- Diagnose the [MT7902 resume error](hw/wireless.md#sdio-resume). Repeat the
-  [timed suspend check](../tools/power/README.md#timed-suspend-and-battery-comparison)
-  with local recovery and require clean resume counters. Confirm physical
+- Identify the failed [MT7902 ownership poll](hw/wireless.md#sdio-resume)
+  with a [traced suspend](../tools/power/README.md#tracing-mt7902-resume)
+  and local recovery. Require clean resume counters. Confirm physical
   redraw, unlock, touch, Wi-Fi and power-key wake. After a clean short
   cycle, compare battery drain against an equally long screen-off awake
   interval and exercise the owner opt-in. Keep [automatic sleep](hw/suspend.md)

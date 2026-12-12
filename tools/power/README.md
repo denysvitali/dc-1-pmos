@@ -101,6 +101,43 @@ average current. Repeat under similar conditions before drawing conclusions.
 Missing discharge, a changed display or charger state or a failed wake
 prevents a comparison.
 
+### Tracing MT7902 resume
+
+To investigate the [SDIO resume failure](../../docs/hw/wireless.md#sdio-resume)
+on the installed kernel, run one short cycle with tracing. Use the same
+awake alarm check, external power and local recovery precautions as above.
+Tracing adds work during resume, so it cannot be combined with `--compare`.
+
+```sh
+sudo python3 tools/power/suspend-check.py --suspend 30 --trace-wifi
+```
+
+Before arming the alarm, the tool verifies that `wlan0` uses the MT7902 on
+`mmc1:0001:1` and creates a separate tracefs instance under
+`/sys/kernel/tracing/instances`. It filters power callbacks and SDIO CMD53
+events, stops recording after wake and removes the instance on normal
+exit or a handled error. If the process is killed, the kernel stops
+recording when the trace descriptor closes. An inactive instance can
+remain until reboot. The global tracer stays untouched. Only the summary
+goes to stdout.
+
+Read `wifi_resume` alongside `rtc_wake_ok` and `cycle_ok`. The summary
+counts four-byte transfers inside the normal `mt7921s` bus resume callback.
+It excludes the firmware reset that can follow a failure. With
+`status=complete`, `callback_errno=-5` and a matching `driver own failed`
+message, use the following checks in order.
+
+| Observation | Interpretation |
+| --- | --- |
+| Nonzero `transfer_errors` | Inspect `first_error` for the access, command or data error, SDIO R5 error bits or short transfer. |
+| A `whlpcr_write`, repeated `whlpcr_read`, zero `d2hrm3r_read` | The driver kept polling WHLPCR for ownership. |
+| Repeated `d2hrm3r_read` | The driver reached the firmware mailbox acknowledgement poll. |
+
+The trace records requests and completions. It cannot show the register
+values or explain why firmware failed to respond. Missing or ambiguous
+callbacks, lost events and transfer errors fail the traced cycle even
+if Wi-Fi recovers. The usual wake and service checks still apply.
+
 ## Charging measurements
 
 `charge-monitor.py` emits JSON lines with calibrated pack current, the
