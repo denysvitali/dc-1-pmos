@@ -1,7 +1,5 @@
 #!/bin/sh
-# Offline tests for installer/src/netinstall.sh pure functions: SHA256SUMS
-# parsing (fail closed on anything ambiguous) and HTTP Date parsing for the
-# clock bootstrap.
+# Offline tests for release selection, download checks and boot preflight.
 set -eu
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -15,27 +13,35 @@ bad() { failn=$((failn + 1)); echo "  FAIL: $*"; }
 
 export DC1_PARTLIB="$HERE/../src/partlib.sh"
 export DC1_WRITELIB="$HERE/../src/writelib.sh"
-say() { :; }
-fail() { echo "fail: $*" >&2; exit 99; }
+export DC1_RELEASELIB="$HERE/../src/release-tag.sh"
+DC1_RELEASE_TAG_FILE="$TMP/release-tag"
+unset DC1_URL_BASE DC1_BOOT_DEV
 DC1_LIB=1
 . "$HERE/../src/netinstall.sh"
+# Override the real progress and error handlers after sourcing so rejected
+# test images can never write the host's installer status file or /dev/kmsg.
+say() { :; }
+fail() { echo "fail: $*" >&2; exit 99; }
 
 echo "== release selection =="
 # Re-source in subshells: no downloads or device writes in library mode.
 selected_url() (
- DC1_RELEASE_TAG_FILE="$TMP/release-tag"
  . "$HERE/../src/netinstall.sh"
  printf '%s\n' "$URL_BASE"
 )
 [ "$(selected_url)" = 'https://github.com/denysvitali/dc-1-pmos/releases/download/alpine-latest' ] \
  && ok "unstamped installer uses alpine-latest" || bad "default release changed"
-printf '%s\n' build-123 > "$TMP/release-tag"
-[ "$(selected_url)" = 'https://github.com/denysvitali/dc-1-pmos/releases/download/build-123' ] \
- && ok "numbered installer selects its own release" || bad "numbered release ignored"
+for tag in alpine-latest alpine-build-123 dc1-v1.2-rc1 pmos-v3; do
+	printf '%s\n' "$tag" > "$TMP/release-tag"
+	[ "$(selected_url)" = "https://github.com/denysvitali/dc-1-pmos/releases/download/$tag" ] \
+		&& ok "installer selects $tag" || bad "installer ignored $tag"
+done
 [ "$(DC1_URL_BASE=https://example.invalid/override selected_url)" = 'https://example.invalid/override' ] \
  && ok "explicit URL override preserved" || bad "override lost"
-printf '%s\n' '../wrong' > "$TMP/release-tag"
-if selected_url >/dev/null 2>&1; then bad "invalid tag accepted"; else ok "invalid tag rejected"; fi
+for tag in '' latest build-123 alpine-build-0 alpine-build-3a dc1-v dc1-v1..0 '../wrong'; do
+	printf '%s\n' "$tag" > "$TMP/release-tag"
+	if selected_url >/dev/null 2>&1; then bad "accepted '$tag'"; else ok "rejected '$tag'"; fi
+done
 rm "$TMP/release-tag"
 
 echo "== sums_digest =="
@@ -170,6 +176,50 @@ open(sys.argv[1], 'wb').write(hdr + b'\0' * (4096 - 1584) + gz)
 PY
 ! (assert_dtbswap "$TMP/badtab.img") 2>/dev/null \
 	&& ok "inconsistent payload table refused" || bad "inconsistent payload table accepted"
+
+echo "== boot preflight before userdata =="
+
+# Start immediately after both downloads have passed their digest checks.
+# Stop at the very first call to the userdata path, even in the success case.
+NET_DIR="$TMP/net"
+SYSBLOCK="$TMP/sys"
+mkdir -p "$NET_DIR" "$SYSBLOCK"
+wr_open_target() { echo open > "$TMP/userdata"; exit 0; }
+wr_scrub() { echo scrub > "$TMP/userdata"; exit 1; }
+expect_preflight_failure() {
+	rm -f "$TMP/userdata"
+	if (net_install_verified "$TMP/answers") 2>"$TMP/error" ||
+		[ -e "$TMP/userdata" ] || ! grep -qF "$1" "$TMP/error"; then
+		bad "$2"
+		cat "$TMP/error"
+	else
+		ok "$2"
+	fi
+}
+
+cp "$TMP/plain.img" "$NET_DIR/$BOOTIMG_NAME"
+expect_preflight_failure "not a dtbswap payload" "plain kernel rejected before userdata"
+cp "$TMP/dtbswap.img" "$NET_DIR/$BOOTIMG_NAME"
+expect_preflight_failure "cannot resolve boot_a" "absent boot_a rejected before userdata"
+for name in dc1fixture1 dc1fixture2; do
+	mkdir "$SYSBLOCK/$name"
+	echo PARTNAME=boot_a > "$SYSBLOCK/$name/uevent"
+	echo 16384 > "$SYSBLOCK/$name/size"
+done
+expect_preflight_failure "found 2" "duplicate boot_a rejected before userdata"
+rm "$SYSBLOCK/dc1fixture2/uevent"
+expect_preflight_failure "not a block device" "missing boot_a node rejected before userdata"
+truncate -s 8388609 "$NET_DIR/$BOOTIMG_NAME"
+expect_preflight_failure "larger than boot_a" "oversized image rejected before userdata"
+
+cp "$TMP/dtbswap.img" "$NET_DIR/$BOOTIMG_NAME"
+DC1_BOOT_DEV="$TMP/boot_a"
+: > "$DC1_BOOT_DEV"
+if (net_install_verified "$TMP/answers") && [ "$(cat "$TMP/userdata")" = open ]; then
+	ok "valid image proceeds to userdata"
+else
+	bad "valid image failed boot preflight"
+fi
 
 echo
 echo "test-netinstall: $pass ok, $failn failed"

@@ -9,16 +9,15 @@
 #   1. fetch SHA256SUMS from the release -- over verified TLS (curl + the
 #      staged CA bundle); the expected digests for everything else come from
 #      this file.
-#   2. download jagar-rootfs.ext4.zst to tmpfs with resume+retry, then
-#      verify its SHA-256 IN FULL before a single byte hits the disk.
+#   2. download jagar-rootfs.ext4.zst and jagar-boot.img to tmpfs with
+#      resume+retry. Verify both digests, dtbswap and the boot_a target
+#      before erasing userdata.
 #   3. decompress-stream it into writelib.sh: superblock held back, written
 #      only after the zstd stream ended cleanly -- an aborted download or
 #      truncated decompress can never leave a mountable jagar-root.
 #   4. resize + provision (shared wr_finalize / provision.sh).
-#   5. download jagar-boot.img, verify its SHA-256, prove it is a dtbswap
-#      payload (its kernel slot must carry our device tree -- see
-#      assert_dtbswap below), write it to boot_a (the slot the user flashed
-#      the installer to), read it back and compare.
+#   5. recheck dtbswap and boot_a (the slot the user flashed the installer
+#      to), write jagar-boot.img, read it back and compare.
 #      This is what makes the install computer-free: after reboot the device
 #      boots the real system instead of the installer.
 #   6. reboot.
@@ -31,13 +30,12 @@
 # Offline-testable: DC1_LIB=1 sources only the pure functions.
 
 STATUS_FILE=${DC1_STATUS_FILE:-/tmp/installer-status}
-release_tag=alpine-latest
+. "${DC1_RELEASELIB:-/etc/installer/release-tag.sh}"
+release_tag=$default_release_tag
 release_tag_file=${DC1_RELEASE_TAG_FILE:-/etc/dc1-release-tag}
 if [ -f "$release_tag_file" ]; then
-	release_tag=$(cat "$release_tag_file")
-	case "$release_tag" in
-		''|*[!A-Za-z0-9._-]*) echo "invalid embedded release tag" >&2; exit 1 ;;
-	esac
+	release_tag=$(cat "$release_tag_file") || exit 1
+	valid_release_tag "$release_tag" || { echo "invalid embedded release tag" >&2; exit 1; }
 fi
 URL_BASE=${DC1_URL_BASE:-https://github.com/denysvitali/dc-1-pmos/releases/download/$release_tag}
 NET_DIR=${DC1_NET_DIR:-/tmp/net}
@@ -241,21 +239,28 @@ assert_dtbswap() {
 	[ "$ok" = 1 ] || fail "$BOOTIMG_NAME is not a dtbswap payload (would boot the device's stock device tree); refusing to install it"
 }
 
-# net_write_boot_a IMG -- write the verified boot image to boot_a and read it
-# back. boot_a is the slot the installer itself was flashed to, so this is
-# the same write the fastboot step performed -- no other partition is ever
-# touched (preloader / lk / dtbo / vendor_boot stay out of reach).
-net_write_boot_a() {
-	img=$1
-	assert_dtbswap "$img"
-	img_bytes=$(wc -c < "$img" | tr -d ' ')
-	img_sha=$(sha256sum "$img" | cut -d' ' -f1)
+# Check before the first userdata write and again just before flashing.
+# Sets bdev and img_bytes. DC1_BOOT_DEV selects a regular file in tests.
+net_check_boot_a() {
+	assert_dtbswap "$1"
+	img_bytes=$(wc -c < "$1") || fail "cannot read $BOOTIMG_NAME size"
 	bdev=${DC1_BOOT_DEV:-$(resolve_named_part boot_a \
 		"$BOOTA_MIN_SECTORS" "$BOOTA_MAX_SECTORS")} \
 		|| fail "cannot resolve boot_a partition"
-	bsectors=$(cat "$SYSBLOCK/$(basename "$bdev")/size" 2>/dev/null || echo 0)
-	[ -n "${DC1_BOOT_DEV:-}" ] || [ "$img_bytes" -le $((bsectors * 512)) ] \
-		|| fail "$BOOTIMG_NAME ($img_bytes bytes) larger than boot_a"
+	if [ -z "${DC1_BOOT_DEV:-}" ]; then
+		bsectors=$(cat "$SYSBLOCK/${bdev##*/}/size") || fail "cannot read boot_a size"
+		case "$bsectors" in ''|*[!0-9]*) fail "invalid boot_a size" ;; esac
+		[ "$img_bytes" -le $((bsectors * 512)) ] \
+			|| fail "$BOOTIMG_NAME ($img_bytes bytes) larger than boot_a"
+		[ -b "$bdev" ] || fail "$bdev is not a block device"
+	fi
+}
+
+# Write the verified boot image to boot_a and read it back.
+net_write_boot_a() {
+	img=$1
+	net_check_boot_a "$img"
+	img_sha=$(sha256sum "$img" | cut -d' ' -f1)
 	wstat="$SYSBLOCK/$(basename "$bdev")/stat"
 	for attempt in 1 2; do
 		say "WRITING BOOT IMAGE TO $bdev"
@@ -314,6 +319,12 @@ net_install() {
 	blen=$(net_content_length "$BOOTIMG_NAME")
 	net_get_verified "$BOOTIMG_NAME" "$NET_DIR/$BOOTIMG_NAME" "$blen"
 
+	net_install_verified "$answers"
+}
+
+net_install_verified() {
+	answers=$1
+	net_check_boot_a "$NET_DIR/$BOOTIMG_NAME"
 	wr_open_target
 	wr_scrub
 	say "WRITING ROOT FILESYSTEM"
@@ -357,7 +368,7 @@ net_install() {
 	wr_unlock
 
 	say "INSTALL COMPLETE ($WR_RESIZE_NOTE)
-REBOOTING INTO POSTMARKETOS"
+REBOOTING INTO ALPINE LINUX"
 	echo "[netinstall] install complete; rebooting" > /dev/kmsg 2>/dev/null
 	sleep 3
 	reboot -f

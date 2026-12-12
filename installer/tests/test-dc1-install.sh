@@ -1,8 +1,5 @@
 #!/bin/sh
-# Offline tests for installer/host/dc1-install.sh pure functions. The host
-# script is meant to be sourced with DC1_INSTALL_LIB=1; here we exercise
-# require_dtbswap -- the fastboot-side gate that refuses to flash a boot
-# image whose kernel slot does not carry our device tree.
+# Offline tests for the host installer's boot image and rootfs preflight.
 set -eu
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -89,6 +86,53 @@ manual_seq=$(sed -n '/done -- now flash the real boot image/,/fastboot reboot/p'
 printf '%s\n' "$manual_seq" | grep -q 'fastboot set_active a' \
 	&& ok "manual completion selects slot A" \
 	|| bad "manual completion omits slot A selection"
+
+# Exercise the real CLI up to a fake fastboot that stops on the first flash.
+mkdir "$TMP/bin"
+for tool in ip ping nc sudo zstd; do
+	printf '#!/bin/sh\nexit 1\n' > "$TMP/bin/$tool"
+done
+cat > "$TMP/bin/fastboot" <<'EOF'
+#!/bin/sh
+echo "$1" >> "$FASTBOOT_LOG"
+[ "$1" = devices ] || exit 1
+echo mock
+EOF
+chmod +x "$TMP/bin/"*
+run_install() {
+	DC1_INSTALL_LIB= PATH="$TMP/bin:$PATH" FASTBOOT_LOG="$TMP/fastboot.log" \
+		sh "$SCRIPT" --rootfs "$1" --installer-boot "$TMP/dtbswap.img" \
+		--skip-provision > "$TMP/install.log" 2>&1
+}
+refuse_before_fastboot() {
+	if run_install "$1" || [ -f "$TMP/fastboot.log" ] || ! grep -qF "$2" "$TMP/install.log"; then
+		cat "$TMP/install.log"
+		bad "preflight: $2"
+	else
+		ok "refused before fastboot: $2"
+	fi
+}
+
+printf 'bad archive' > "$TMP/rootfs.zst"
+refuse_before_fastboot "$TMP/rootfs.zst" "cannot decompress"
+refuse_before_fastboot "$TMP/garbage.img" "smaller than 8 MiB"
+mkfs.ext4 -q -F -L jagar-root-old "$TMP/wrong-label" 8M
+refuse_before_fastboot "$TMP/wrong-label" "must be labelled jagar-root"
+mkfs.ext4 -q -F -t ext2 -L jagar-root "$TMP/wrong-type" 8M
+refuse_before_fastboot "$TMP/wrong-type" "must be ext4"
+mkfs.ext4 -q -F -L jagar-root "$TMP/root image" 8M
+# A pipeline ending in cut would mask a failed sha256sum.
+printf '#!/bin/sh\nprintf "%%064d  -\\n" 0\nexit 1\n' > "$TMP/bin/sha256sum"
+chmod +x "$TMP/bin/sha256sum"
+refuse_before_fastboot "$TMP/root image" "cannot hash"
+mv "$TMP/bin/sha256sum" "$TMP/failed-hash"
+if ! run_install "$TMP/root image" && grep -qx flash "$TMP/fastboot.log" && \
+	grep -q "^dc1-install: sha256 $(sha256sum < "$TMP/root image" | cut -d' ' -f1)$" "$TMP/install.log"; then
+	ok "valid labelled ext4 hashed before fastboot"
+else
+	cat "$TMP/install.log"
+	bad "valid rootfs did not reach fake fastboot"
+fi
 
 echo
 echo "test-dc1-install: $pass ok, $failn failed"

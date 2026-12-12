@@ -65,6 +65,12 @@ fatal() {
 	exit 1
 }
 
+# Check before any downloads. Published installers stay pinned to their
+# release, while local builds and PRs use the Alpine rolling channel.
+. "$SRC/release-tag.sh"
+release_tag=${DC1_RELEASE_TAG:-$default_release_tag}
+valid_release_tag "$release_tag" || fatal "invalid DC1_RELEASE_TAG"
+
 command -v "$CC" >/dev/null || fatal "no compiler: $CC"
 command -v lz4 >/dev/null || fatal "need lz4 (legacy-frame ramdisk is mandatory)"
 command -v cpio >/dev/null || fatal "need cpio"
@@ -319,12 +325,7 @@ install -m 0755 "$SRC/rc.sh" "$d/etc/rc.sh"
 install -m 0755 "$SRC/finalize.sh" "$d/etc/installer/finalize.sh"
 install -m 0755 "$SRC/provision.sh" "$d/etc/installer/provision.sh"
 install -m 0755 "$SRC/netinstall.sh" "$d/etc/installer/netinstall.sh"
-# A downloaded numbered installer must fetch its own payloads, even after
-# latest advances. Local/PR builds retain the traditional latest default.
-release_tag=${DC1_RELEASE_TAG:-latest}
-case "$release_tag" in
-	''|*[!A-Za-z0-9._-]*) fatal "invalid DC1_RELEASE_TAG" ;;
-esac
+install -m 0644 "$SRC/release-tag.sh" "$d/etc/installer/release-tag.sh"
 printf '%s\n' "$release_tag" > "$d/etc/dc1-release-tag"
 install -m 0755 "$SRC/tui.sh" "$d/etc/installer/tui.sh"
 install -m 0644 "$SRC/partlib.sh" "$d/etc/installer/partlib.sh"

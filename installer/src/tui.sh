@@ -22,7 +22,8 @@ PATH=/bin:/sbin:/usr/bin:/usr/sbin
 export PATH
 
 STATUS_FILE=${DC1_STATUS_FILE:-/tmp/installer-status}
-ANSWERS=/tmp/answers
+# The USB daemon owns /tmp/answers and can receive a request at any time.
+ANSWERS=/tmp/touch-answers
 
 . "${DC1_WIFI_LIB:-/etc/installer/wifi.sh}"
 
@@ -86,15 +87,10 @@ make_answers() {
 			echo "DC1_WIFI_SSID_B64="
 			echo "DC1_WIFI_PSK_B64="
 		fi
-	} > "$1"
+	} > "$1" || { umask 022; return 1; }
 	umask 022
 	chmod 600 "$1"
 }
-
-# Library mode for offline tests: stop before any side effect.
-if [ -n "${DC1_LIB:-}" ]; then
-	return 0 2>/dev/null || exit 0
-fi
 
 # -------------------------------------------------------------------- screens
 # ask MODE ARGS... -> dc1-ask, which forwards the request to PID 1's dialog
@@ -145,7 +141,11 @@ pick_wifi() {
 	done
 }
 
-net_flow() {
+run_netinstall() {
+	sh /etc/installer/netinstall.sh "$1"
+}
+
+net_flow() (
 	status "STARTING WI-FI"
 	if ! wifi_wait_iface; then
 		ask info "NO WI-FI HARDWARE" \
@@ -234,27 +234,43 @@ net_flow() {
 	}
 	A_PASS=""
 
-	make_answers "$ANSWERS" "$A_USER" "$A_HASH" "$A_HOSTNAME" "$A_TZ" \
-		"$SSID" "$PSK"
-	PSK=""
+	# OK sits below the menu rows. A repeated tap on a timezone or on OK
+	# cannot land on the erase button on the next screen.
+	ask info "REVIEW INSTALLATION" \
+		"Account: $A_USER" "Hostname: $A_HOSTNAME" "Timezone: $A_TZ" "" \
+		"Installing Alpine erases all files and apps" \
+		"on userdata, including Android data." \
+		"Back up your files before continuing." "" \
+		"Tap OK to review the erase confirmation." >/dev/null || return 1
+	choice=$(ask menu "ERASE ALL USER DATA?" \
+		"Cancel" "Erase userdata and install Alpine") || return 1
+	[ "$choice" = 1 ] || return 1
 
-	choice=$(ask menu "READY TO INSTALL" \
-		"Install now (ERASES the Linux data partition)" \
-		"Cancel") || return 1
-	[ "$choice" = 0 ] || return 1
+	trap 'rm -f "$ANSWERS"' EXIT
+	make_answers "$ANSWERS" "$A_USER" "$A_HASH" "$A_HOSTNAME" "$A_TZ" \
+		"$SSID" "$PSK" || {
+		ask info "INSTALL FAILED" "Could not save installation answers." >/dev/null
+		return 1
+	}
+	PSK=""
 
 	# Hand the panel back to the status screen for the long phase; the
 	# install ends in a reboot, so reaching the line after netinstall.sh
 	# means it FAILED.
 	status "STARTING NETWORK INSTALL"
-	sh /etc/installer/netinstall.sh "$ANSWERS"
+	run_netinstall "$ANSWERS"
+	rm -f "$ANSWERS"
 	ask info "INSTALL FAILED" \
 		"$(head -2 "$STATUS_FILE" 2>/dev/null)" \
 		"Full log: debug shell, /tmp + dmesg." > /dev/null
 	return 1
-}
+)
 
 # ---------------------------------------------------------------------- main
+
+if [ -n "${DC1_LIB:-}" ]; then
+	return 0 2>/dev/null || exit 0
+fi
 
 # Give the panel + touchscreen + rc.sh a moment to settle.
 sleep 3

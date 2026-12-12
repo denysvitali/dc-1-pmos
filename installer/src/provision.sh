@@ -21,10 +21,9 @@
 #   DC1_WIFI_SSID_B64=...       base64; optional (empty = no Wi-Fi config)
 #   DC1_WIFI_PSK_B64=...        base64; required iff SSID is set; 8..63 chars
 #
-# User handling: postmarketOS images ship with one pre-created login user. If
-# DC1_USER matches an existing user, only the password is set; if exactly one
-# regular user (1000 <= uid < 65534) exists, it is RENAMED (preserving uid and
-# every group membership); otherwise a fresh user is created.
+# User handling: keep or rename the image's dc1 account, preserving its uid,
+# gid, home contents and supplementary groups. Check for collisions before
+# making any changes to the mounted rootfs.
 #
 # Wi-Fi handling adapts to whatever network stack the image carries:
 #   /etc/NetworkManager present  -> NetworkManager keyfile (mode 0600)
@@ -153,56 +152,48 @@ set_password() {
 	grep -q "^$A_USER:" "$ROOT/etc/shadow" || die "user missing from shadow after edit"
 }
 
-apply_user() {
+check_owner() {
 	passwd="$ROOT/etc/passwd"
 	shadow="$ROOT/etc/shadow"
 	group="$ROOT/etc/group"
 	[ -f "$passwd" ] && [ -f "$shadow" ] && [ -f "$group" ] || \
 		die "rootfs has no passwd/shadow/group"
 
-	if grep -q "^$A_USER:" "$passwd"; then
-		set_password
-		return
-	fi
+	# Both Alpine (uid 1000) and earlier DC-1 images (uid 10000) have
+	# a named placeholder. Never guess based on the number of users.
+	awk -F: '
+		$1 == "dc1" {
+			count++
+			valid = ($3 ~ /^[0-9]+$/ && $3 >= 1000 && $3 < 65534 && $6 == "/home/dc1")
+		}
+		END { exit !(count == 1 && valid) }
+	' "$passwd" || die "expected one regular dc1 account with home /home/dc1"
+	awk -F: '$1 == "dc1" { count++ } END { exit count != 1 }' "$shadow" || \
+		die "expected one dc1 shadow entry"
+	[ -d "$ROOT/home/dc1" ] && [ ! -L "$ROOT/home/dc1" ] || \
+		die "expected a dc1 home directory"
 
-	# Exactly one regular user -> rename it, preserving uid/gid and groups.
-	existing=$(awk -F: '$3 >= 1000 && $3 < 65534 { print $1 }' "$passwd")
-	count=$(printf '%s\n' "$existing" | grep -c . || true)
-	if [ "$count" -eq 1 ]; then
-		old=$existing
-		awk -F: -v OFS=: -v old="$old" -v new="$A_USER" \
-			'$1 == old { $1 = new; $6 = "/home/" new } { print }' \
+	[ "$A_USER" != dc1 ] || return 0
+	awk -F: -v u="$A_USER" '$1 == u { exit 1 }' "$passwd" "$shadow" "$group" || \
+		die "username or group already in use: $A_USER"
+	if [ -e "$ROOT/home/$A_USER" ] || [ -L "$ROOT/home/$A_USER" ]; then
+		die "home path already in use: /home/$A_USER"
+	fi
+}
+
+apply_user() {
+	if [ "$A_USER" != dc1 ]; then
+		awk -F: -v OFS=: -v new="$A_USER" \
+			'$1 == "dc1" { $1 = new; $6 = "/home/" new } { print }' \
 			"$passwd" > "$passwd.tmp"
 		cat "$passwd.tmp" > "$passwd"; rm -f "$passwd.tmp"
-		awk -F: -v OFS=: -v old="$old" -v new="$A_USER" \
-			'$1 == old { $1 = new } { print }' \
+		awk -F: -v OFS=: -v new="$A_USER" \
+			'$1 == "dc1" { $1 = new } { print }' \
 			"$shadow" > "$shadow.tmp"
 		cat "$shadow.tmp" > "$shadow"; rm -f "$shadow.tmp"
-		rename_in_group "$group" "$old" "$A_USER"
-		if [ -d "$ROOT/home/$old" ] && [ "$old" != "$A_USER" ]; then
-			mv "$ROOT/home/$old" "$ROOT/home/$A_USER"
-		fi
-		set_password
-		return
+		rename_in_group "$group" dc1 "$A_USER"
+		mv "$ROOT/home/dc1" "$ROOT/home/$A_USER"
 	fi
-
-	# No regular user in the image: create one, first free uid from 10000
-	# (the uid postmarketOS gives its primary user).
-	uid=10000
-	while grep -q "^[^:]*:[^:]*:$uid:" "$passwd"; do uid=$((uid + 1)); done
-	echo "$A_USER:x:$uid:$uid::/home/$A_USER:/bin/sh" >> "$passwd"
-	echo "$A_USER:x:$uid:" >> "$group"
-	echo "$A_USER:!::0:::::" >> "$shadow"
-	for g in wheel audio video input netdev plugdev; do
-		grep -q "^$g:" "$group" || continue
-		awk -F: -v OFS=: -v g="$g" -v u="$A_USER" '
-			$1 == g { $4 = ($4 == "" ? u : $4 "," u) } { print }' \
-			"$group" > "$group.tmp"
-		cat "$group.tmp" > "$group"; rm -f "$group.tmp"
-	done
-	mkdir -p "$ROOT/home/$A_USER"
-	chown "$uid:$uid" "$ROOT/home/$A_USER" 2>/dev/null || true
-	chmod 700 "$ROOT/home/$A_USER"
 	set_password
 }
 
@@ -418,6 +409,7 @@ ROOT=$1
 [ -d "$ROOT/etc" ] || die "not a rootfs (no /etc): $ROOT"
 parse_answers "$2"
 validate_answers
+check_owner
 
 apply_hostname
 apply_timezone

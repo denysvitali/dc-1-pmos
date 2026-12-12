@@ -83,16 +83,7 @@ fi
 
 echo "== touch UI =="
 
-# ask() is defined after tui.sh's library-mode return, so it is extracted
-# rather than sourced. It is now a thin forwarding wrapper: /bin/dc1-ask is
-# PID 1's dialog client, and the old DC1_TOUCH_UI gate (which kept the broken
-# local paint path off) is gone. The discriminator is exact -- /bin/dc1-ask is
-# absent on this host, so a forwarding ask() returns 127 (command not found),
-# not the gate's 2.
-sed -n '/^ask() {/,/^}/p' "$HERE/../src/tui.sh" > "$TMP/ask.sh"
-[ -s "$TMP/ask.sh" ] || bad "could not extract ask() from tui.sh"
-. "$TMP/ask.sh"
-
+# PID 1's dialog client is absent on the host. A forwarding ask() returns 127.
 rc=0
 ask menu "T" "a" >/dev/null 2>&1 || rc=$?
 case "$rc" in
@@ -102,6 +93,49 @@ esac
 
 [ ! -e /tmp/ui-active ] ||
 	bad "ask() left /tmp/ui-active behind, which would gate PID 1's painting off"
+
+echo "== review and erase confirmation =="
+
+[ "$ANSWERS" != /tmp/answers ] || bad "touch and USB installers share answers"
+ANSWERS=$TMP/touch-answers
+STATUS_FILE=$TMP/status
+wifi_wait_iface() { :; }
+pick_wifi() { SSID=fixture; }
+wifi_connect() { :; }
+wifi_dhcp() { :; }
+hash_password() { echo "$HASH"; }
+ask() {
+	case "$2" in
+		"PASSPHRASE FOR "*|"PASSWORD "*) echo testfixture ;;
+		USERNAME|HOSTNAME) echo "$3" ;;
+		TIMEZONE) echo 0 ;;
+		"REVIEW INSTALLATION")
+			[ ! -e "$ANSWERS" ] && [ "$response" != review-failure ] || return 2
+			: > "$TMP/reviewed" ;;
+		"ERASE ALL USER DATA?")
+			[ -f "$TMP/reviewed" ] && [ "$3" = Cancel ] &&
+				[ "$4" = "Erase userdata and install Alpine" ] || return 2
+			[ "$response" != failure ] || return 2
+			echo "$response" ;;
+		*) return 2 ;;
+	esac
+}
+run_netinstall() {
+	[ "$1" = "$ANSWERS" ] &&
+		sh "$HERE/../src/provision.sh" --validate "$1" >/dev/null &&
+		: > "$TMP/started"
+	return 1
+}
+for response in review-failure failure 0 2 garbage 1; do
+	rm -f "$TMP/reviewed" "$TMP/started"
+	net_flow || :
+	if [ "$response" = 1 ]; then
+		[ -e "$TMP/started" ] || bad "explicit consent did not start installation"
+	else
+		[ ! -e "$TMP/started" ] || bad "installation started on $response"
+	fi
+	[ ! -e "$ANSWERS" ] || bad "answers remain after $response"
+done
 
 echo "== debug menu wiring =="
 

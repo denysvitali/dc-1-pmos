@@ -11,7 +11,10 @@
 #                  [--answers FILE] [--device-ip IP] [--host-ip IP]
 #
 # Flow:
-#   1. (--installer-boot) put the device into installation mode:
+#   1. Prepare and check the raw rootfs, then ask username / password /
+#      hostname / timezone / optional Wi-Fi. The password is hashed HERE
+#      (crypt sha512); cleartext never leaves this machine.
+#   2. (--installer-boot) put the device into installation mode:
 #        fastboot flash boot_a installer-boot.img
 #        fastboot set_active a
 #        fastboot reboot
@@ -20,9 +23,6 @@
 #      and the real boot image is flashed over it at the end. Without
 #      --installer-boot, the device is assumed to be in installation mode
 #      already.
-#   2. Ask username / password / hostname / timezone / optional Wi-Fi.
-#      The password is hashed HERE (crypt sha512); cleartext never leaves
-#      this machine.
 #   3. Wait for the installer's USB network (CDC-ECM, host-side MAC
 #      02:1a:11:00:00:01), address it 172.16.42.2/24.
 #   4. Stream the raw ext4 rootfs + SHA-256 + answers to the device on TCP
@@ -33,12 +33,12 @@
 #      slot carries OUR device tree -- a plain image would boot LK's signed
 #      stock tree), fastboot-flash it to boot_a, and reboot into the
 #      installed system. The --installer-boot image gets the same dtbswap
-#      check before step 1: the stock tree black-screens installation mode
+#      check before step 2: the stock tree black-screens installation mode
 #      on some units (issue #1). vendor_boot is never written: LK ignores
 #      its DTB (it builds the tree from its signed lk_main_dtb + dtbo), so
 #      the dtbswap stub in the boot image is the only DT delivery channel.
 #
-# Needs: fastboot (for steps 1/5), zstd (if the rootfs is .zst), ip, nc,
+# Needs: fastboot (for steps 2/5), zstd (if the rootfs is .zst), blkid, ip, ping, nc,
 # sha256sum, and one of mkpasswd / openssl / busybox for password hashing.
 # Run as root, or with sudo available for the `ip` calls.
 
@@ -225,11 +225,47 @@ done
 # would boot the stock tree on every unit. dtbswap-only, no exceptions.
 [ -z "$INSTALLER_BOOT" ] || require_dtbswap "$INSTALLER_BOOT"
 [ -z "$BOOT_IMAGE" ] || require_dtbswap "$BOOT_IMAGE"
-command -v nc >/dev/null || die "need nc"
-command -v sha256sum >/dev/null || die "need sha256sum"
+# Non-root Linux hosts may keep blkid and ip outside the default PATH.
+PATH="$PATH:/usr/sbin:/sbin"
+for tool in nc ip ping blkid sha256sum base64; do
+	command -v "$tool" >/dev/null || die "need $tool"
+done
+if [ -n "$INSTALLER_BOOT$BOOT_IMAGE" ]; then
+	command -v fastboot >/dev/null || die "need fastboot for boot images"
+fi
+if [ "$(id -u)" -ne 0 ]; then
+	command -v sudo >/dev/null || die "need sudo for USB network setup"
+fi
 
 TMPDIR_INSTALL=$(mktemp -d)
 trap 'rm -rf "$TMPDIR_INSTALL"' EXIT
+
+# Catch bad input and insufficient temporary space before overwriting boot_a.
+# The USB transfer digest alone would also verify an unrelated filesystem.
+RAW="$ROOTFS"
+case "$ROOTFS" in
+	*.zst)
+		command -v zstd >/dev/null || die "need zstd for $ROOTFS"
+		RAW="$TMPDIR_INSTALL/rootfs.ext4"
+		msg "decompressing $ROOTFS (the device receives the raw image)..."
+		zstd -d -o "$RAW" -- "$ROOTFS" || die "cannot decompress $ROOTFS"
+		;;
+	-*) RAW="./$ROOTFS" ;;
+esac
+SIZE=$(wc -c < "$RAW") || die "cannot measure $RAW"
+# Same minimum as the DC1-INSTALL-V1 receiver.
+[ "$SIZE" -ge 8388608 ] || die "rootfs smaller than 8 MiB"
+# Both BusyBox and util-linux accept a regular file and print quoted tags.
+fs=$(blkid "$RAW") || die "cannot identify rootfs filesystem"
+fs=${fs#"$RAW":}
+case " $fs " in *' TYPE="ext4" '*) ;; *) die "rootfs must be ext4" ;; esac
+case " $fs " in *' LABEL="jagar-root" '*) ;; *) die "rootfs must be labelled jagar-root" ;; esac
+msg "hashing $RAW ($SIZE bytes)..."
+SHA=$(sha256sum < "$RAW") || die "cannot hash $RAW"
+SHA=${SHA%% *}
+case "$SHA" in *[!0-9a-f]*) die "invalid SHA-256 output" ;; esac
+[ "${#SHA}" -eq 64 ] || die "invalid SHA-256 output"
+msg "sha256 $SHA"
 
 # ------------------------------------------------------------- 1. answers
 # Collected FIRST so the user is not typing against a timeout while the
@@ -290,7 +326,6 @@ fi
 
 # -------------------------------------------------- 2. installation mode
 if [ -n "$INSTALLER_BOOT" ]; then
-	command -v fastboot >/dev/null || die "need fastboot for --installer-boot"
 	msg "waiting for a fastboot device (put the DC-1 in fastboot mode)..."
 	while ! fastboot devices | grep -q .; do sleep 1; done
 	# `fastboot boot` (tethered, no flash) is unverified on this LK; flash
@@ -324,20 +359,6 @@ while ! ping -c 1 -W 1 "$DEVICE_IP" >/dev/null 2>&1; do
 done
 
 # -------------------------------------------------- 4. stream the image
-RAW="$ROOTFS"
-case "$ROOTFS" in
-	*.zst)
-		command -v zstd >/dev/null || die "need zstd for $ROOTFS"
-		RAW="$TMPDIR_INSTALL/rootfs.ext4"
-		msg "decompressing $ROOTFS (the device receives the raw image)..."
-		zstd -d -o "$RAW" "$ROOTFS"
-		;;
-esac
-SIZE=$(wc -c < "$RAW" | tr -d ' ')
-msg "hashing $RAW ($SIZE bytes)..."
-SHA=$(sha256sum "$RAW" | cut -d' ' -f1)
-msg "sha256 $SHA"
-
 msg "sending to $DEVICE_IP:$PORT (this takes a few minutes)..."
 SESSION="$TMPDIR_INSTALL/session.log"
 {
@@ -359,8 +380,6 @@ msg "device reports install OK; it is rebooting into LK fastboot"
 
 # ------------------------------------------------- 5. real boot image
 if [ -n "$BOOT_IMAGE" ]; then
-	command -v fastboot >/dev/null || die "need fastboot for --boot-image"
-
 	msg "waiting for fastboot (device rebooting)..."
 	n=0
 	while ! fastboot devices | grep -q .; do

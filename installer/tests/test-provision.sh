@@ -286,24 +286,59 @@ printf '/usr/local/lib\n/lib\n/usr/lib\n' \
 	&& ok "ld-musl path: exactly /usr/local/lib, /lib, /usr/lib" \
 	|| bad "ld-musl path content wrong"
 
-# ------------------------------------------------- apply: sshd fallbacks
-echo "== apply: sshd on an OpenRC-only rootfs =="
-R="$TMP/root6"
+# ------------------------------------------------- apply: Alpine
+echo "== apply: Alpine, OpenRC and SDDM =="
+R="$TMP/alpine"
 make_rootfs "$R"
 rm "$R/usr/lib/systemd/system/sshd.service"
-mkdir -p "$R/etc/init.d" "$R/etc/runlevels/default"
-touch "$R/etc/init.d/sshd"
-sh "$PROV" "$R" "$TMP/ans3" >/dev/null || bad "provision run failed"
+mkdir -p "$R/etc/init.d" "$R/etc/runlevels/default" "$R/etc/sddm.conf.d" "$R/etc/NetworkManager"
+touch "$R/etc/init.d/sshd" "$R/home/dc1/.profile"
+cp "$HERE/../../aports/dc1-desktop/sddm-dc1.conf" "$R/etc/sddm.conf.d/10-dc1.conf"
+sed -i 's/10000/1000/g; s,/bin/ash,/bin/sh,' "$R/etc/passwd" "$R/etc/group"
+echo 'bob:x:1001:1001::/home/bob:/bin/sh' >> "$R/etc/passwd"
+echo 'bob:!::0:::::' >> "$R/etc/shadow"
+echo 'seat:x:30:bob,dc1' >> "$R/etc/group"
+
+# Owner preflight runs before even hostname or timezone edits.
+for case_name in daemon bob wheel shadow home symlink missing-owner missing-shadow missing-home \
+	system-owner duplicate-owner duplicate-shadow; do
+	root="$TMP/reject-$case_name"
+	cp -a "$R" "$root"
+	user=alice
+	case "$case_name" in
+		daemon|bob|wheel) user=$case_name ;;
+		shadow) echo 'alice:!::0:::::' >> "$root/etc/shadow" ;;
+		home) mkdir "$root/home/alice" ;;
+		symlink) ln -s missing "$root/home/alice" ;;
+		missing-owner) sed -i '/^dc1:/d' "$root/etc/passwd" ;;
+		missing-shadow) sed -i '/^dc1:/d' "$root/etc/shadow" ;;
+		missing-home) mv "$root/home/dc1" "$root/home/old" ;;
+		system-owner) sed -i 's/^dc1:x:1000:/dc1:x:50:/' "$root/etc/passwd" ;;
+		duplicate-owner) echo 'dc1:x:1002:1002::/home/dc1:/bin/sh' >> "$root/etc/passwd" ;;
+		duplicate-shadow) echo 'dc1:!::0:::::' >> "$root/etc/shadow" ;;
+	esac
+	sed "s/^DC1_USER=.*/DC1_USER=$user/" "$TMP/good" > "$TMP/a"
+	tar -cf "$TMP/before.tar" -C "$root" .
+	if sh "$PROV" "$root" "$TMP/a" >/dev/null 2>&1; then
+		bad "accepted $case_name"
+	else
+		tar -cf "$TMP/after.tar" -C "$root" .
+		cmp -s "$TMP/before.tar" "$TMP/after.tar" \
+			&& ok "refused $case_name without edits" || bad "edited rootfs for $case_name"
+	fi
+done
+
+sh "$PROV" "$R" "$TMP/ans" >/dev/null || bad "provision run failed"
+grep -q '^alice:x:1000:1000:.*:/home/alice:/bin/sh$' "$R/etc/passwd" &&
+	grep -qx 'alice:x:1000:' "$R/etc/group" &&
+	grep -qx 'seat:x:30:bob,alice' "$R/etc/group" &&
+	grep -qx 'wheel:x:10:alice' "$R/etc/group" &&
+	grep -qx 'bob:!::0:::::' "$R/etc/shadow" &&
+	[ -f "$R/home/alice/.profile" ] \
+	&& ok "only dc1 renamed with home and groups" || bad "owner rename wrong"
 [ -L "$R/etc/runlevels/default/sshd" ] \
 	&& ok "sshd enabled in openrc default runlevel" \
 	|| bad "openrc sshd symlink missing"
-
-echo "== apply: sddm autologin follows the rename =="
-R="$TMP/rootsddm"
-make_rootfs "$R"
-mkdir -p "$R/etc/sddm.conf.d"
-printf '[Autologin]\nUser=dc1\nSession=plasma-mobile\n' > "$R/etc/sddm.conf.d/10-dc1.conf"
-sh "$PROV" "$R" "$TMP/ans3" >/dev/null || bad "provision run failed"
 grep -q '^User=alice$' "$R/etc/sddm.conf.d/10-dc1.conf" \
 	&& ok "sddm autologin rewritten to the renamed user" \
 	|| bad "sddm autologin not rewritten"
