@@ -50,9 +50,21 @@ from about 1100/s to about 890/s at 15-20 pkt/s, and download speed and
 gateway loss were unchanged. If Wi-Fi ever stops passing traffic after
 association, revert this patch first.
 
-Known wart: mt7921s fails its resume callback with `-EIO` after suspend,
-then mac80211 re-authenticates by itself ~2.5 s later — see
-[suspend.md](suspend.md).
+### SDIO resume
+
+During the [Alpine timed wake](suspend.md#alpine-timed-wake-2026-12-12)
+on `linux-dc1` 7.4_rc6-r15, the kernel recorded one failure at the
+`resume` step on `mmc1:0001:1`, the `mt7921s` function backing `wlan0`.
+The driver reported `driver own failed` and returned `-EIO`. A second
+ownership failure followed about a second later, then the driver reloaded
+firmware. Wi-Fi reassociated 3.50 s after suspend exit. A subsequent HTTPS
+request bound to `wlan0` fetched the published build 520 provenance.
+
+In the [pinned SDIO driver](https://github.com/denysvitali/dc-1-linux-kernel/blob/6a90685f235658dc02ca8e28dbe2fc362ea64014/drivers/net/wireless/mediatek/mt76/mt7921/sdio_mcu.c#L100-L134),
+`mt7921s_mcu_drv_pmctrl` uses the same error message for the WHLPCR
+ownership poll and the running firmware's D2HRM3R mailbox poll. The
+observed log cannot identify which timed out. Distinguish the two polls
+and SDIO transfer errors before changing the power sequence.
 
 ## Bluetooth
 

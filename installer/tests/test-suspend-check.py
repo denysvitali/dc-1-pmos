@@ -257,6 +257,9 @@ class SuspendTests(unittest.TestCase):
         reports = [call.kwargs for call in self.report.call_args_list]
         self.assertEqual(reports[0]["awake_ma"], 360)
         self.assertEqual(reports[-2]["slept_s"], 27)
+        self.assertTrue(reports[-2]["rtc_wake_ok"])
+        self.assertTrue(reports[-2]["cycle_ok"])
+        self.assertIsNone(reports[-2]["last_resume_error"])
         self.assertEqual(reports[-1]["awake_minus_cycle_ma"], 241)
         self.assertEqual(check.read("sys/class/rtc/rtc0/wakealarm"), "untouched")
         self.assertFalse(self.alarm.read_text())
@@ -303,6 +306,57 @@ class SuspendTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "resume checks"):
             self.cli("--suspend", "30")
         self.assertFalse(self.report.call_args.kwargs["cycle_ok"])
+        self.assertTrue(self.report.call_args.kwargs["rtc_wake_ok"])
+        self.assertIsNone(self.report.call_args.kwargs["last_resume_error"])
+
+    def test_wifi_resume_error_survives_reconnection(self):
+        def failed():
+            self.success()
+            self.put("sys/power/suspend_stats/failed_resume", 1)
+            self.put("sys/power/suspend_stats/last_failed_step", "resume")
+            self.put("sys/power/suspend_stats/last_failed_dev", "mmc1:0001:1")
+            dev = self.root / "sys/bus/sdio/devices/mmc1:0001:1"
+            dev.mkdir(parents=True)
+            (dev / "driver").symlink_to("../../drivers/mt7921s")
+            self.put("sys/class/net/wlan0/carrier", 0)
+
+        def reconnect(seconds):
+            self.sleep(seconds)
+            if seconds == 8:
+                self.put("sys/class/net/wlan0/carrier", 1)
+
+        self.resume = failed
+        with patch.object(check.time, "sleep", reconnect), self.assertRaisesRegex(
+                RuntimeError, "RTC wake confirmed, resume checks failed"):
+            self.cli("--suspend", "30", "--compare")
+        result = self.report.call_args.kwargs
+        self.assertTrue(result["rtc_wake_ok"])
+        self.assertFalse(result["cycle_ok"])
+        self.assertEqual(result["wifi_carrier"], [True, True])
+        self.assertFalse(result["wifi_carrier_at_resume"])
+        self.assertEqual(result["last_resume_error"],
+                         {"step": "resume", "sdio_device": "mmc1:0001:1", "driver": "mt7921s"})
+        self.assertFalse(any("awake_minus_cycle_ma" in c.kwargs for c in self.report.call_args_list))
+
+    def test_stale_failure_is_not_attributed_to_new_cycle(self):
+        self.put("sys/power/suspend_stats/failed_resume", 1)
+        self.put("sys/power/suspend_stats/last_failed_step", "resume")
+        self.put("sys/power/suspend_stats/last_failed_dev", "mmc1:0001:1")
+        self.cli("--suspend", "30")
+        self.assertTrue(self.report.call_args.kwargs["cycle_ok"])
+        self.assertIsNone(self.report.call_args.kwargs["last_resume_error"])
+
+    def test_failure_details_are_optional_and_do_not_echo_arbitrary_device_names(self):
+        delta = dict.fromkeys(check.STATS, 0)
+        delta["failed_resume_early"] = 1
+        self.put("sys/power/suspend_stats/last_failed_step", "resume")
+        self.put("sys/power/suspend_stats/last_failed_dev", "mmc1:0001:1")
+        self.assertIsNone(check.last_resume_error(delta))
+        self.put("sys/power/suspend_stats/last_failed_step", "resume_early")
+        self.assertEqual(check.last_resume_error(delta),
+                         {"step": "resume_early", "sdio_device": "mmc1:0001:1"})
+        self.put("sys/power/suspend_stats/last_failed_dev", "other-device-name")
+        self.assertEqual(check.last_resume_error(delta), {"step": "resume_early"})
 
     def test_wake_path_and_session_continuity(self):
         def failed():
@@ -311,12 +365,13 @@ class SuspendTests(unittest.TestCase):
             self.put("sys/class/net/wlan0/carrier", 0)
             self.put("proc/1/comm", "replaced")
         self.resume = failed
-        with self.assertRaisesRegex(RuntimeError, "resume checks"):
+        with self.assertRaisesRegex(RuntimeError, "RTC wake checks"):
             self.cli("--suspend", "30", "--compare")
         result = self.report.call_args.kwargs
         self.assertEqual(result["changed_processes"], ["elogind"])
         self.assertEqual(result["wifi_carrier"], [True, False])
         self.assertNotEqual(result["pmic_irq"], result["wake_irq"])
+        self.assertFalse(result["rtc_wake_ok"])
         self.assertFalse(result["cycle_ok"])
 
 

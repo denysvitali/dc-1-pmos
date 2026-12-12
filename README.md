@@ -65,7 +65,7 @@ model and records sourced board specifications.
 | Storage & microSD | ✅ | UFS internal storage; microSD slot works |
 | Battery & charging | 🟡 | USB-C PD negotiates (12 V PDO verified); Charging Profile selects 3.15 A or 2.00 A; charge % is restored only after a valid clean reboot within ten minutes; pack-temperature control is unavailable |
 | USB-C data | 🟡 | USB 2.0 ACM serial works; ECM is configured device-side but host Ethernet/SSH remains unverified, and host mode is partial. No implemented SuperSpeed, video Alt Mode, or Thunderbolt path |
-| Suspend/sleep | 🚧 | RTC wake was demonstrated on an earlier kernel. Current-build display, touch and wake tests remain open. Hardware deep sleep is unavailable; automatic sleep stays disabled |
+| Suspend/sleep | 🚧 | [Timed wake worked on Alpine](docs/hw/suspend.md#alpine-timed-wake-2026-12-12). Wi-Fi recovered after a driver error. Display, touch and power-key wake still need confirmation. Only s2idle is available. Automatic sleep stays off |
 | Ambient light / proximity sensor | 🟡 | Native IIO raw ambient-light readings and DT discovery work; lux calibration and proximity remain open |
 | Gyro, magnetometer, cellular, GPS, onboard cameras | ❌ | Not fitted/exposed on this hardware |
 

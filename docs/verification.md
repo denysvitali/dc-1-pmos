@@ -73,6 +73,7 @@ device revision pairs refer to `linux-postmarketos-mediatek-mt6789` and
 | `rtc-s35390a` log storm observed (~24 k lines/boot) | running r37 | 2026-08-26 | [hw/power.md](hw/power.md) |
 | `rtc-s35390a` IRQ storm removed; timekeeping retained | linux r48 (`8f0bfe8f8a4c`) | 2026-08-28 | [hw/power.md](hw/power.md) |
 | OpenRC synchronized the PMIC after a service restart. One awake RTC alarm fired and disarmed | linux-dc1 7.4_rc6-r15, dc1-base 2.0.0-r14, dc1-desktop 2.0.0-r24, build 515 boot image | 2026-12-12 | [RTC](hw/power.md#rtc) and [awake alarm](hw/suspend.md#alpine-preflight-2026-12-12) |
+| PMIC woke Alpine from 27.961 s of s2idle. Wi-Fi recovered after one kernel resume error | linux-dc1 7.4_rc6-r15, dc1-base 2.0.0-r14, dc1-desktop 2.0.0-r24, build 515 boot image | 2026-12-12 | [Timed wake](hw/suspend.md#alpine-timed-wake-2026-12-12) and [SDIO resume](hw/wireless.md#sdio-resume) |
 | r51/r53 log-noise and desktop fixes: signatures absent, features live | linux r54 / device r90 | 2026-08-29 | [roadmap.md](roadmap.md) |
 
 ## Owed hardware sessions
@@ -96,7 +97,7 @@ record; each open check and the claim it gates are called out explicitly here.
 | MN29 register protocol identification | Ambient-light/proximity sensor |
 | One-time `speaker-test` probe | Audio: physical speaker path (needs explicit permission — the speakers are loud) |
 | Bluetooth pairing + A/V streaming session; fresh-boot firmware-race check | Bluetooth verdict |
-| Full `s2idle` cycle on the current build (`suspend_stats` success > 0) with wake-path evidence | Suspend/resume |
+| Clean `s2idle` resume with no new driver errors, physical display and touch checks, power-key wake and paired battery measurements | Suspend/resume and battery savings |
 
 Record the date and measurements under `docs/hw/` and summarize the
 verified claim here. Check versions with `apk list --installed linux-dc1

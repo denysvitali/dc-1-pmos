@@ -60,11 +60,24 @@ immediately. It clears only its own matching alarm. If a request may still
 be queued after an interruption, the alarm remains armed until expiry.
 Avoid concurrent RTC operations or other suspend requests.
 
-JSON output shows time asleep from the difference between elapsed
-`CLOCK_BOOTTIME` and `CLOCK_MONOTONIC`, suspend and resume error counters,
-the RTC interrupt delta and the wake IRQ. A successful check requires one
-completed sleep within 15 seconds of the target, a matching PMIC wake,
-unchanged desktop and service PIDs and no loss of existing WLAN carrier.
+The JSON report separates the wake source from the rest of resume.
+
+- `rtc_wake_ok` requires exactly one successful suspend, no failed
+  suspend, sleep between 15 seconds short of the target and 2 seconds
+  over it, one alarm interrupt and a matching PMIC wake IRQ.
+  Sleep time is the difference between elapsed
+  `CLOCK_BOOTTIME` and `CLOCK_MONOTONIC`.
+- `cycle_ok` also requires no new kernel resume errors, unchanged desktop
+  and service PIDs and recovery of any existing Wi-Fi carrier. A false
+  result exits with an error and suppresses the battery comparison.
+- `last_resume_error` reports a matching kernel step only when its error
+  counter increased. For SDIO, it includes the function address and
+  driver when available. The kernel retains old failure details across
+  later successful cycles.
+- `wifi_carrier_at_resume` samples the link when userspace first observes
+  completion. `wifi_carrier` gives the samples before sleep and after an
+  eight-second recovery interval. Carrier alone cannot verify traffic.
+
 Inspect the panel, wake it if blank, confirm redraw, unlock and test touch.
 Check Wi-Fi traffic separately. Record observations with the kernel and APK
 versions as in the [suspend guide](../../docs/hw/suspend.md).

@@ -16,7 +16,8 @@ import time
 ROOT = Path("/")
 PMIC = "mt6397-rtc mt6358-rtc"
 LOGINCTL = "/usr/bin/loginctl"
-STATS = ("success", "fail", "failed_resume", "failed_resume_early", "failed_resume_noirq")
+RESUME_FAILURES = ("failed_resume", "failed_resume_early", "failed_resume_noirq")
+STATS = ("success", "fail", *RESUME_FAILURES)
 SERVICES = ("elogind", "NetworkManager", "sddm", "kwin_wayland", "plasmashell")
 
 
@@ -57,6 +58,30 @@ def counters():
     values = {key: int(read(f"sys/power/suspend_stats/{key}")) for key in STATS}
     require(min(values.values()) >= 0, "invalid suspend counters")
     return values
+
+
+def last_resume_error(delta):
+    """The kernel keeps the previous failure even after a successful cycle."""
+    if not any(delta[k] > 0 for k in RESUME_FAILURES):
+        return None
+    try:
+        step = read("sys/power/suspend_stats/last_failed_step")
+        counter = "failed_" + step
+        if counter not in RESUME_FAILURES or delta[counter] <= 0:
+            return None
+        device = read("sys/power/suspend_stats/last_failed_dev")
+    except (OSError, UnicodeError):
+        return None
+    # Only include SDIO bus addresses. Other device names can contain serials.
+    result = {"step": step}
+    if re.fullmatch(r"mmc[0-9]+:[0-9a-fA-F]{4}:[1-7]", device):
+        result["sdio_device"] = device
+        try:
+            link = ROOT / "sys/bus/sdio/devices" / device / "driver"
+            result["driver"] = link.readlink().name
+        except OSError:
+            pass  # The driver may still be recovering.
+    return result
 
 
 def interrupts():
@@ -275,6 +300,8 @@ def cycle(rtc, delay, reference):
 
     delta = {key: after[key] - before[key] for key in STATS}
     slept = elapsed - running
+    resume_error = last_resume_error(delta)
+    wifi_at_resume = wifi_carrier()
     controller, count = interrupts()
     rtc_irqs = count - irqs
     try:
@@ -286,16 +313,20 @@ def cycle(rtc, delay, reference):
     changed = [name for name in SERVICES if sorted(pids[name]) != sorted(now[name])]
     wifi_after = wifi_carrier()
     current = average(start, end, elapsed)
-    passed = (delta["success"] == 1 and not any(delta[k] for k in STATS[1:])
-              and delay - 15 <= slept <= delay + 2 and rtc_irqs == 1 and wake_irq == parent == controller
+    wake_ok = (delta["success"] == 1 and delta["fail"] == 0
+               and delay - 15 <= slept <= delay + 2 and rtc_irqs == 1 and wake_irq == parent == controller)
+    passed = (wake_ok and not any(delta[k] for k in RESUME_FAILURES)
               and not changed and (not wifi or wifi_after))
-    report(cycle_ok=passed, stats=delta, slept_s=round(slept, 3), monotonic_s=round(running, 3),
+    report(cycle_ok=passed, rtc_wake_ok=wake_ok, last_resume_error=resume_error,
+           stats=delta, slept_s=round(slept, 3), monotonic_s=round(running, 3),
            boottime_s=round(elapsed, 3), pmic_irq=parent, wake_irq=wake_irq, rtc_irqs=rtc_irqs,
-           changed_processes=changed, wifi_carrier=[wifi, wifi_after], cycle_ma=current,
+           changed_processes=changed, wifi_carrier=[wifi, wifi_after],
+           wifi_carrier_at_resume=wifi_at_resume, cycle_ma=current,
            used_uah=start - end if start is not None and end is not None else None)
     print("Check the panel physically. Wake it if blank, confirm redraw, unlock and test touch. "
           "Verify Wi-Fi traffic separately.", file=sys.stderr)
-    require(passed, "RTC wake or resume checks failed")
+    require(wake_ok, "RTC wake checks failed")
+    require(passed, "RTC wake confirmed, resume checks failed")
     if reference is not None:
         require(stayed_off and current is not None, "incomparable display or discharge state")
         report(awake_minus_cycle_ma=round(reference - current, 1))

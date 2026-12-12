@@ -7,19 +7,15 @@ Current constraints and measurements for the *Suspend/sleep* row in
 
 ## Current status
 
-The earlier postmarketOS kernel r65 (`#66-postmarketos-mediatek-mt6789`, 7.2.0-rc5)
-passed automatic-return display tests and two systemd-managed s2idle cycles
-on 2026-10-02. The packaged MT6358 RTC alarm woke both cycles automatically.
-The longer cycle recorded 237.2 seconds asleep with timekeeping frozen,
-unchanged logind/journald/GDM processes and retained GNOME input access.
-Physical display and touch acceptance remains open. The current Alpine
-image still needs a full suspend and wake test with elogind and Plasma.
+The MT6358 RTC woke an Alpine system running elogind and Plasma Mobile.
+The [timed wake test](#alpine-timed-wake-2026-12-12) failed its overall
+resume check because the Wi-Fi driver returned `-EIO`. Wi-Fi recovered
+automatically. Physical display, touch and power-key wake remain open.
 
 Only `[s2idle]` is exposed in `/sys/power/mem_sleep`; hardware `deep` suspend
 is unavailable. Battery-current savings have not been measured. Automatic
 sleep remains opt-in. Fresh installs disable PowerDevil's idle suspend in
 every profile and leave the OpenRC sleep watcher out of the default runlevel.
-Wi-Fi reported resume `-EIO` and recovered during the earlier tests.
 
 ### Alpine preflight (2026-12-12)
 
@@ -37,13 +33,37 @@ Preflight initially refused the PMIC clock skew. After the
 `--awake-alarm 20` observed exactly one MT6358 RTC interrupt after
 19.446 seconds. The RTC uses whole-second deadlines. The alarm disarmed
 itself, both elapsed clocks read 20.448 seconds after the duplicate check,
-and all suspend counters stayed unchanged. This establishes alarm delivery
-while awake. Wake from s2idle still needs a supervised test.
+and all suspend counters stayed unchanged.
 
 With the screen off and the tablet awake on battery, the gauge recorded
 6,463 µAh over 120.01 seconds (193.9 mA average). Three earlier two-minute
 samples before the upgrade averaged 189.5, 189.9 and 191.2 mA. These
 unpaired samples cannot establish an upgrade effect or suspend savings.
+
+### Alpine timed wake (2026-12-12)
+
+On the same upgraded tablet, the active boot image matched build 515
+(`jagar-boot.img` SHA-256
+`7b3924bbe4b42cc36775a36d58ef18b81bb8c68292b7386173f7aee637e51d4c`).
+All twelve runtime versions matched build 520. A second awake check
+delivered one interrupt after 19.702 seconds and disarmed. With external
+power connected, the USB gadget bound and automatic sleep off,
+`--suspend 30` requested one s2idle cycle through elogind.
+
+| Observation | Result |
+| --- | --- |
+| Elapsed boottime / monotonic time | 33.142 s / 5.181 s, giving 27.961 s asleep |
+| Wake | One RTC interrupt, wake IRQ 151 matching the PMIC parent, alarm cleared |
+| Kernel counter changes | `success` +1, `fail` +0, `failed_resume` +1, early and noirq resume errors unchanged |
+| Session | elogind, NetworkManager, SDDM, KWin and plasmashell retained their PIDs |
+| Wi-Fi | [MT7902 driver error](wireless.md#sdio-resume), automatic reassociation and successful HTTPS over `wlan0` |
+
+The screen was blank before suspend. After resume DRM still reported
+`Off` and the frontlight reported `bl_power=4`. These readings cannot
+establish physical redraw or touch response. The powered cycle provides
+no battery comparison.
+
+### Repeating the test
 
 Run the [preflight and timed comparison](../../tools/power/README.md#timed-suspend-and-battery-comparison)
 with local recovery. Start with `--awake-alarm 20` and verify that the
@@ -100,8 +120,9 @@ cpuidle governor), so an idle CPU no longer takes the 250 Hz tick. Neither WFI
 state stops the local arch timer, so no broadcast timer is involved; the
 s2idle path (`enter_s2idle` and `tick_freeze()`) does not depend on the tick
 mode or the governor. A deeper PSCI idle state added later must declare
-`local-timer-stop`. The opt-in suspend acceptance cycle must be repeated on
-the first tickless kernel before sleep is considered validated.
+`local-timer-stop`. The [timed wake](#alpine-timed-wake-2026-12-12) ran on
+this tickless kernel. A clean resume and the owner opt-in cycle remain
+unverified.
 
 ## PostmarketOS validation (2026-10-02)
 

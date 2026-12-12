@@ -98,22 +98,18 @@ disable that gauge node, so it cannot register.
 
 ## Battery life today
 
-Automatic suspend is disabled by default. On Alpine, the PMIC alarm fired
-and disarmed while the tablet was awake. Wake from sleep with Plasma and
-elogind still needs verification. The earlier r65 kernel passed two
-systemd-managed s2idle cycles with automatic PMIC RTC wake. The longer cycle
-recorded 237.2 seconds asleep with timekeeping frozen, no logind/journald/GDM
-restart and retained GNOME input access. Panel TE and the display memory path
-recovered. Physical display/touch confirmation on this build is still needed.
-Wi-Fi reconnects after its known resume error. Hardware deep sleep and
-battery-current savings have not been established. See the
-[suspend record](hw/suspend.md) and [roadmap](roadmap.md).
+Automatic suspend is disabled by default. In a supervised
+[Alpine test](hw/suspend.md#alpine-timed-wake-2026-12-12), the PMIC
+alarm woke the tablet after about 28 seconds asleep. The Wi-Fi driver
+reported a resume error and recovered automatically. The desktop
+processes stayed running. Physical redraw, touch and power-key wake
+still need confirmation. Only s2idle is available. The test used
+external power, so battery savings remain unmeasured.
 
 Since kernel `76fb6baa` (2026-12-10) idle CPUs skip the periodic tick, which
-cut idle timer interrupts from about 2200 to about 810 per second. The suspend
-cycle has not been repeated on that kernel, and neither that saving nor the
-cost of the compositor and app-launch CPU boosts has been measured as battery
-current; see the [performance reference](hw/performance.md).
+cut idle timer interrupts from about 2200 to about 810 per second. The
+battery cost of those interrupts and the compositor and app-launch CPU
+boosts remains unmeasured. See the [performance reference](hw/performance.md).
 
 Run `python3 tools/power/suspend-check.py` from the repository for a
 read-only check of the PMIC alarm clock and sleep prerequisites.

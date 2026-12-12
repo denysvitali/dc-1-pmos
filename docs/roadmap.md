@@ -46,11 +46,13 @@ A development unit upgraded over time does not replace fresh-rootfs acceptance.
 
 ## Remaining features
 
-- Run the [timed suspend check](../tools/power/README.md#timed-suspend-and-battery-comparison)
-  on the current Alpine release with local recovery. Confirm physical
-  redraw, unlock, touch, Wi-Fi and power-key wake. Compare battery drain
-  against an equally long screen-off awake interval and exercise the owner
-  opt-in. Keep [automatic sleep](hw/suspend.md) disabled by default.
+- Diagnose the [MT7902 resume error](hw/wireless.md#sdio-resume). Repeat the
+  [timed suspend check](../tools/power/README.md#timed-suspend-and-battery-comparison)
+  with local recovery and require clean resume counters. Confirm physical
+  redraw, unlock, touch, Wi-Fi and power-key wake. After a clean short
+  cycle, compare battery drain against an equally long screen-off awake
+  interval and exercise the owner opt-in. Keep [automatic sleep](hw/suspend.md)
+  disabled by default.
 - **Installer touch:** on `76fb6baa` the pen registers before the
   touchscreen. Tap through the installer's touch UI with a finger (not the
   pen) on an installer built for that kernel. See [input](hw/input.md#touchscreen).
