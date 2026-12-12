@@ -7,10 +7,11 @@ Current constraints and measurements for the *Suspend/sleep* row in
 
 ## Current status
 
-The MT6358 RTC woke an Alpine system running elogind and Plasma Mobile.
-The [timed wake test](#alpine-timed-wake-2026-12-12) failed its overall
-resume check because the Wi-Fi driver returned `-EIO`. Wi-Fi recovered
-automatically. Physical display, touch and power-key wake remain open.
+The MT6358 RTC woke an Alpine system running elogind and Plasma Mobile
+twice on `linux-dc1` 7.4_rc6-r15. Both [timed tests](#alpine-timed-wake-2026-12-12)
+failed the overall resume check because Wi-Fi returned `-EIO` before
+recovering automatically. The [r16 Wi-Fi change](wireless.md#sdio-resume),
+physical display, touch and power-key wake still need hardware checks.
 
 Only `[s2idle]` is exposed in `/sys/power/mem_sleep`; hardware `deep` suspend
 is unavailable. Battery-current savings have not been measured. Automatic
@@ -58,10 +59,20 @@ power connected, the USB gadget bound and automatic sleep off,
 | Session | elogind, NetworkManager, SDDM, KWin and plasmashell retained their PIDs |
 | Wi-Fi | [MT7902 driver error](wireless.md#sdio-resume), automatic reassociation and successful HTTPS over `wlan0` |
 
-The screen was blank before suspend. After resume DRM still reported
-`Off` and the frontlight reported `bl_power=4`. These readings cannot
-establish physical redraw or touch response. The powered cycle provides
-no battery comparison.
+The second supervised cycle used the same boot image and kernel, with
+all twelve runtime versions matching build 522. The awake alarm fired
+once after 19.956 s and cleared. With `--suspend 30 --trace-wifi`, the
+tablet slept for 28.904 s. One PMIC interrupt woke it on IRQ 151 and
+the alarm cleared. The kernel again recorded one success and one
+`failed_resume`. The desktop and service PIDs were unchanged. Wi-Fi
+carrier was down at resume and back eight seconds later. The
+[SDIO trace](wireless.md#sdio-resume) isolated a mailbox timeout.
+
+The display was blank before both tests. It still reported `Off` after
+the first. After the second, DRM reported `On` and the frontlight
+reported `bl_power=0`. Software state alone cannot establish redraw,
+unlock or touch response. Both wakes were timed and externally powered.
+Power-key wake and battery savings require separate tests.
 
 ### Repeating the test
 
@@ -213,7 +224,7 @@ blank period counts as a manual sleep. After that or any automatic
 request, including a failed or timed-out one, the watcher waits for a
 connector to report `On` before it can make another attempt.
 
-Next confirm physical relight/redraw and touch, handle or explicitly scope
-Wi-Fi's resume failure, then test the owner opt-in screen-off cycle and
+Next confirm physical relight/redraw and touch, verify clean Wi-Fi resume
+on r16, then test the owner opt-in screen-off cycle and
 measure battery current while asleep. RTC wake and frozen timekeeping do not
 establish hardware deep sleep or power savings.

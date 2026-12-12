@@ -53,6 +53,16 @@ class WifiTraceTests(unittest.TestCase):
                       [self.begin, self.end] * 2):
             self.assertEqual(check.wifi_summary(trace), {"status": "incomplete"})
 
+    def test_retained_ownership_needs_a_complete_successful_callback(self):
+        # HIF messages still run. A completion without a selected register
+        # request must not count as an ownership exchange.
+        unrelated = self.access(0x14004004)[1]
+        result = check.wifi_summary([self.begin, unrelated, self.end.replace("-5", "0")])
+        self.assertEqual(result, {"status": "complete", "callback_errno": 0,
+                                  "whlpcr_write": 0, "whlpcr_read": 0, "d2hrm3r_read": 0,
+                                  "transfer_errors": 0, "first_error": None})
+        self.assertEqual(check.wifi_summary([unrelated]), {"status": "incomplete"})
+
 
 class SuspendTests(unittest.TestCase):
     def put(self, path, text):

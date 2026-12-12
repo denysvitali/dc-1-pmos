@@ -73,7 +73,7 @@ device revision pairs refer to `linux-postmarketos-mediatek-mt6789` and
 | `rtc-s35390a` log storm observed (~24 k lines/boot) | running r37 | 2026-08-26 | [hw/power.md](hw/power.md) |
 | `rtc-s35390a` IRQ storm removed; timekeeping retained | linux r48 (`8f0bfe8f8a4c`) | 2026-08-28 | [hw/power.md](hw/power.md) |
 | OpenRC synchronized the PMIC after a service restart. One awake RTC alarm fired and disarmed | linux-dc1 7.4_rc6-r15, dc1-base 2.0.0-r14, dc1-desktop 2.0.0-r24, build 515 boot image | 2026-12-12 | [RTC](hw/power.md#rtc) and [awake alarm](hw/suspend.md#alpine-preflight-2026-12-12) |
-| PMIC woke Alpine from 27.961 s of s2idle. Wi-Fi recovered after one kernel resume error | linux-dc1 7.4_rc6-r15, dc1-base 2.0.0-r14, dc1-desktop 2.0.0-r24, build 515 boot image | 2026-12-12 | [Timed wake](hw/suspend.md#alpine-timed-wake-2026-12-12) and [SDIO resume](hw/wireless.md#sdio-resume) |
+| PMIC woke Alpine from 27.961 s and 28.904 s of s2idle. Both cycles had one Wi-Fi resume error. Tracing isolated the firmware mailbox timeout on the second | linux-dc1 7.4_rc6-r15, dc1-base 2.0.0-r14, dc1-desktop 2.0.0-r24, build 515 boot image | 2026-12-12 | [Timed wake](hw/suspend.md#alpine-timed-wake-2026-12-12) and [SDIO resume](hw/wireless.md#sdio-resume) |
 | r51/r53 log-noise and desktop fixes: signatures absent, features live | linux r54 / device r90 | 2026-08-29 | [roadmap.md](roadmap.md) |
 
 ## Owed hardware sessions

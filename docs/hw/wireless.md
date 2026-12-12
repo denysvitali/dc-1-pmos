@@ -52,29 +52,33 @@ association, revert this patch first.
 
 ### SDIO resume
 
-During the [Alpine timed wake](suspend.md#alpine-timed-wake-2026-12-12)
-on `linux-dc1` 7.4_rc6-r15, the kernel recorded one failure at the
-`resume` step on `mmc1:0001:1`, the `mt7921s` function backing `wlan0`.
-The driver reported `driver own failed` and returned `-EIO`. A second
-ownership failure followed about a second later, then the driver reloaded
-firmware. Wi-Fi reassociated 3.50 s after suspend exit. A subsequent HTTPS
-request bound to `wlan0` fetched the published build 520 provenance.
+Both [Alpine timed wakes](suspend.md#alpine-timed-wake-2026-12-12) on
+`linux-dc1` 7.4_rc6-r15 recorded `driver own failed` and `-EIO` in the
+`mt7921s` resume callback for `mmc1:0001:1`. Firmware reloaded and Wi-Fi
+reassociated 3.50 s and 3.48 s after suspend exit respectively. HTTPS
+requests bound to `wlan0` succeeded after recovery.
 
-In the [pinned SDIO driver](https://github.com/denysvitali/dc-1-linux-kernel/blob/6a90685f235658dc02ca8e28dbe2fc362ea64014/drivers/net/wireless/mediatek/mt76/mt7921/sdio_mcu.c#L100-L134),
-`mt7921s_mcu_drv_pmctrl` uses the same error message for the WHLPCR
-ownership poll and the running firmware's D2HRM3R mailbox poll. The
-observed log cannot identify which timed out. Use the
-[filtered resume trace](../../tools/power/README.md#tracing-mt7902-resume)
-to separate the two waits from SDIO transfer errors before changing the
-power sequence. The trace uses the existing MMC and power tracepoints
-on the installed kernel.
+The second cycle's [filtered trace](../../tools/power/README.md#tracing-mt7902-resume)
+captured one WHLPCR write, three WHLPCR reads and 502 D2HRM3R reads
+inside the callback, with no SDIO transfer errors. The
+[driver](https://github.com/denysvitali/dc-1-linux-kernel/blob/6a90685f235658dc02ca8e28dbe2fc362ea64014/drivers/net/wireless/mediatek/mt76/mt7921/sdio_mcu.c#L100-L134)
+only polls D2HRM3R after WHLPCR returns ownership. The firmware mailbox
+acknowledgement timed out. The trace excludes the later reset and cannot
+establish why firmware failed to acknowledge.
 
-The running device reported both `runtime-pm` and `deep-sleep` as 0,
-consistent with the [MT7902 exclusion at registration](https://github.com/denysvitali/dc-1-linux-kernel/blob/6a90685f235658dc02ca8e28dbe2fc362ea64014/drivers/net/wireless/mediatek/mt76/mt7921/init.c#L210-L216).
-The [SDIO suspend callback](https://github.com/denysvitali/dc-1-linux-kernel/blob/6a90685f235658dc02ca8e28dbe2fc362ea64014/drivers/net/wireless/mediatek/mt76/mt7921/sdio.c#L225-L257)
-unconditionally requests radio deep sleep before handing control to
-firmware. The runtime settings alone therefore cannot rule out radio
-deep sleep during s2idle. Its role in the timeout remains unproven.
+The MT7902 had both `runtime-pm` and `deep-sleep` off. Despite those
+settings, r15 forced radio deep sleep and handed ownership to firmware
+on suspend. The [r16 driver](https://github.com/denysvitali/dc-1-linux-kernel/blob/63bba94ad209f17e528bc2db732337b82ec7caf7/drivers/net/wireless/mediatek/mt76/mt7921/sdio.c#L227-L269)
+keeps driver ownership for MT7902 in s2idle when both settings are off
+and the host supports `MMC_PM_KEEP_POWER`. It still suspends the host
+interface, stops workers and requires the host to retain power. The
+usual ownership checks remain in place for actual handoffs.
+
+Hardware validation is pending. Check for a successful resume callback,
+no ownership polls, no firmware reload, clean kernel counters and working
+traffic. Retaining ownership may increase sleep current. Measure it
+against a matching screen-off awake interval before enabling automatic
+sleep.
 
 ## Bluetooth
 

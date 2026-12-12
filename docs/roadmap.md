@@ -46,9 +46,10 @@ A development unit upgraded over time does not replace fresh-rootfs acceptance.
 
 ## Remaining features
 
-- Identify the failed [MT7902 ownership poll](hw/wireless.md#sdio-resume)
-  with a [traced suspend](../tools/power/README.md#tracing-mt7902-resume)
-  and local recovery. Require clean resume counters. Confirm physical
+- Verify the [MT7902 ownership change](hw/wireless.md#sdio-resume) on
+  r16 with a [traced suspend](../tools/power/README.md#tracing-mt7902-resume)
+  and local recovery. Require clean resume counters, no firmware reload
+  and successful Wi-Fi traffic after resume. Confirm physical
   redraw, unlock, touch, Wi-Fi and power-key wake. After a clean short
   cycle, compare battery drain against an equally long screen-off awake
   interval and exercise the owner opt-in. Keep [automatic sleep](hw/suspend.md)

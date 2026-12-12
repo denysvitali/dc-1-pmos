@@ -133,6 +133,12 @@ message, use the following checks in order.
 | A `whlpcr_write`, repeated `whlpcr_read`, zero `d2hrm3r_read` | The driver kept polling WHLPCR for ownership. |
 | Repeated `d2hrm3r_read` | The driver reached the firmware mailbox acknowledgement poll. |
 
+For the [r16 MT7902 change](../../docs/hw/wireless.md#sdio-resume), expect
+`status=complete`, `callback_errno=0`, no transfer errors and zero for
+all three access counts when the driver retains ownership. A missing
+callback gives `status=incomplete`. Confirm there was no firmware reload
+and check Wi-Fi traffic after wake.
+
 The trace records requests and completions. It cannot show the register
 values or explain why firmware failed to respond. Missing or ambiguous
 callbacks, lost events and transfer errors fail the traced cycle even
