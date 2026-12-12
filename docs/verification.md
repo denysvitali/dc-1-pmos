@@ -2,11 +2,10 @@
 
 Fine print behind `hardware_verified`: which subsystem claim was verified
 on hardware, at which package version, on which date. The linked record
-page is authoritative; this ledger summarizes. Versions are the
-linux-postmarketos-mediatek-mt6789 (kernel) / device-daylight-jagar
-(device) pkgrels of the build that was actually running when the
-measurement was made. "Pending" items live in
-[roadmap.md](roadmap.md).
+page holds the measurements. Alpine results identify the installed
+`linux-dc1`, `dc1-base` and relevant desktop packages. Older kernel and
+device revision pairs refer to `linux-postmarketos-mediatek-mt6789` and
+`device-daylight-jagar`. Open tests live in the [roadmap](roadmap.md).
 
 | Claim | Verified at | Date | Record |
 | --- | --- | --- | --- |
@@ -73,6 +72,7 @@ measurement was made. "Pending" items live in
 | usb0 gadget interface set survives boot (no host attached) | running r37/r76 | 2026-08-26 | [hw/usb.md](hw/usb.md) |
 | `rtc-s35390a` log storm observed (~24 k lines/boot) | running r37 | 2026-08-26 | [hw/power.md](hw/power.md) |
 | `rtc-s35390a` IRQ storm removed; timekeeping retained | linux r48 (`8f0bfe8f8a4c`) | 2026-08-28 | [hw/power.md](hw/power.md) |
+| OpenRC synchronized the PMIC after a service restart. One awake RTC alarm fired and disarmed | linux-dc1 7.4_rc6-r15, dc1-base 2.0.0-r14, dc1-desktop 2.0.0-r24, build 515 boot image | 2026-12-12 | [RTC](hw/power.md#rtc) and [awake alarm](hw/suspend.md#alpine-preflight-2026-12-12) |
 | r51/r53 log-noise and desktop fixes: signatures absent, features live | linux r54 / device r90 | 2026-08-29 | [roadmap.md](roadmap.md) |
 
 ## Owed hardware sessions
@@ -98,9 +98,9 @@ record; each open check and the claim it gates are called out explicitly here.
 | Bluetooth pairing + A/V streaming session; fresh-boot firmware-race check | Bluetooth verdict |
 | Full `s2idle` cycle on the current build (`suspend_stats` success > 0) with wake-path evidence | Suspend/resume |
 
-**How to record a new result:** update the subsystem record under
-`docs/hw/` with the measurement and its date, then add or update the row
-here with the exact package versions of the running build (`apk list
---installed | grep -E 'linux-postmarketos|device-daylight'` — note
-`uname`'s `#N` build counter does not track pkgrel). If the result
-closes a roadmap item, tick it there too.
+Record the date and measurements under `docs/hw/` and summarize the
+verified claim here. Check versions with `apk list --installed linux-dc1
+linux-dc1-modules dc1-base dc1-desktop`. The `uname` build counter does
+not track pkgrel. Identify the running boot image separately after a
+package upgrade. Remove a roadmap item only when its acceptance criteria
+are met.

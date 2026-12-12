@@ -23,12 +23,27 @@ Wi-Fi reported resume `-EIO` and recovered during the earlier tests.
 
 ### Alpine preflight (2026-12-12)
 
-On linux-dc1 7.4_rc6-r15, dc1-base 2.0.0-r11 and dc1-desktop 2.0.0-r21,
-the MT6358 RTC reported 2083 against a 2026 system clock. The read-only
-check rejected the timer before writing an alarm. The updated
-[clock service](power.md#rtc) needs verification on a normal boot.
-Three 120-second screen-off, awake intervals on battery averaged 189.5,
-189.9 and 191.2 mA (mean 190.2 mA). Suspended current remains unmeasured.
+The tablet ran `linux-dc1` 7.4_rc6-r15. Upgrading `dc1-base` from
+2.0.0-r11 to 2.0.0-r14 and `dc1-desktop` from 2.0.0-r21 to 2.0.0-r24
+brought all twelve installed runtime packages into line with
+[build 519](https://github.com/denysvitali/dc-1-pmos/releases/tag/alpine-build-519).
+The active boot image still matched [build 515](https://github.com/denysvitali/dc-1-pmos/releases/tag/alpine-build-515)
+by SHA-256.
+The kernel, DTB and stub matched 519. Only `bin/dc1tools` differed among
+the ramdisk files. This was an in-place upgrade with no reboot.
+
+Preflight initially refused the PMIC clock skew. After the
+[clock service corrected it](power.md#rtc), preflight passed.
+`--awake-alarm 20` observed exactly one MT6358 RTC interrupt after
+19.446 seconds. The RTC uses whole-second deadlines. The alarm disarmed
+itself, both elapsed clocks read 20.448 seconds after the duplicate check,
+and all suspend counters stayed unchanged. This establishes alarm delivery
+while awake. Wake from s2idle still needs a supervised test.
+
+With the screen off and the tablet awake on battery, the gauge recorded
+6,463 µAh over 120.01 seconds (193.9 mA average). Three earlier two-minute
+samples before the upgrade averaged 189.5, 189.9 and 191.2 mA. These
+unpaired samples cannot establish an upgrade effect or suspend savings.
 
 Run the [preflight and timed comparison](../../tools/power/README.md#timed-suspend-and-battery-comparison)
 with local recovery. Start with `--awake-alarm 20` and verify that the

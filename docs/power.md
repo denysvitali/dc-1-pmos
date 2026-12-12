@@ -98,7 +98,9 @@ disable that gauge node, so it cannot register.
 
 ## Battery life today
 
-Automatic suspend is disabled by default. The earlier r65 kernel passed two
+Automatic suspend is disabled by default. On Alpine, the PMIC alarm fired
+and disarmed while the tablet was awake. Wake from sleep with Plasma and
+elogind still needs verification. The earlier r65 kernel passed two
 systemd-managed s2idle cycles with automatic PMIC RTC wake. The longer cycle
 recorded 237.2 seconds asleep with timekeeping frozen, no logind/journald/GDM
 restart and retained GNOME input access. Panel TE and the display memory path
@@ -118,7 +120,8 @@ read-only check of the PMIC alarm clock and sleep prerequisites.
 `--baseline 120` measures two minutes of screen-off battery use while
 awake without setting an alarm. The separate `--awake-alarm 20` test
 requires root and checks PMIC alarm delivery while the system stays awake.
-For a real wake test and paired battery measurements, arrange local recovery first and follow the
+For a real wake test and paired battery measurements, arrange local
+recovery first and follow the
 [timed test procedure](../tools/power/README.md#timed-suspend-and-battery-comparison).
 
 ## Automatic sleep

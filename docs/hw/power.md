@@ -331,8 +331,10 @@ same exit cause no further writes.
 
 ### Hardware evidence
 
-OpenRC boot selection, synthetic power-key events and unplug handling
-have offline coverage. Repeat entry, absence of network services, current,
+On the upgraded tablet with `dc1-base` 2.0.0-r14, the installed
+`charging_ready` check accepted the OpenRC runlevel links and helpers.
+Boot selection, synthetic power-key events and unplug handling have
+offline coverage. Repeat entry, absence of network services, current,
 physical panel shutdown and **both** exits on one published release.
 Until then keep `hardware_verified=false`.
 
@@ -371,6 +373,13 @@ driver range, a supported system date and an empty `wakealarm`. It checks
 readback and shares `/run/dc1-rtc.lock` with the timed sleep test. The
 service checks after initial synchronization and then hourly. PMIC dates
 after 2027-12-31 require separate qualification.
+
+On 2026-12-12, an installed DC-1 upgraded to `dc1-base` 2.0.0-r14
+reported 2083-02-21 on the PMIC while the external clock and chrony agreed
+on 2026-12-12. With chrony synchronized and no alarm armed, restarting
+only `dc1-rtcsync` corrected the PMIC on its first 60-second check.
+The measured offset fell to zero seconds. The [awake alarm test](suspend.md#alpine-preflight-2026-12-12)
+then passed. Automatic correction during a normal boot remains untested.
 
 If preflight reports clock skew, verify system UTC and chrony first.
 Allow the updated service to synchronize on a normal boot and repeat
