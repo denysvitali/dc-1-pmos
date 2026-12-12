@@ -7,18 +7,19 @@ Current constraints and measurements for the *Suspend/sleep* row in
 
 ## Current status
 
-The installed kernel r65 (`#66-postmarketos-mediatek-mt6789`, 7.2.0-rc5)
+The earlier postmarketOS kernel r65 (`#66-postmarketos-mediatek-mt6789`, 7.2.0-rc5)
 passed automatic-return display tests and two systemd-managed s2idle cycles
 on 2026-10-02. The packaged MT6358 RTC alarm woke both cycles automatically.
 The longer cycle recorded 237.2 seconds asleep with timekeeping frozen,
 unchanged logind/journald/GDM processes and retained GNOME input access.
-Physical display/touch confirmation on this build remains outstanding.
+Physical display and touch acceptance remains open. The current Alpine
+image still needs a full suspend and wake test with elogind and Plasma.
 
 Only `[s2idle]` is exposed in `/sys/power/mem_sleep`; hardware `deep` suspend
 is unavailable. Battery-current savings have not been measured. Automatic
-sleep remains opt-in: fresh installs mask `sleep.target` and `suspend.target`
-and do not create `/var/lib/dc1/enable-auto-suspend`. Wi-Fi still reports resume
-`-EIO`, then recovers.
+sleep remains opt-in. Fresh installs disable PowerDevil's idle suspend in
+every profile and leave the OpenRC sleep watcher out of the default runlevel.
+Wi-Fi reported resume `-EIO` and recovered during the earlier tests.
 
 ## Display restoration
 
@@ -70,7 +71,7 @@ mode or the governor. A deeper PSCI idle state added later must declare
 `local-timer-stop`. The opt-in suspend acceptance cycle must be repeated on
 the first tickless kernel before sleep is considered validated.
 
-## Current-build validation (2026-10-02)
+## PostmarketOS validation (2026-10-02)
 
 The r65 kernel and matching modules were built natively with LLVM 20. The
 packaged config includes the WFI driver and `CONFIG_RTC_DRV_MT6397=m`.
@@ -143,16 +144,18 @@ a timed recovery path: `mtk_wdt_suspend()` stops it until resume.
 
 ## Automatic sleep and remaining acceptance
 
-The enabled `dc1-sleep-on-blank` service stays inactive without the opt-in
-marker. The owner switch creates the marker and starts the service without a
-reboot; disabling it removes the marker before stopping the service.
-See [Automatic sleep](../power.md#automatic-sleep) for the controls.
-GNOME locks/blanks after five idle minutes by default, and the helper requests
-sleep once per screen-off cycle after DRM and both
-frontlights have been off for 60 seconds on battery. It unmasks the package's
-sleep targets immediately before its first request. Keep the marker absent
-until physical display/touch behavior and owner wake behavior are verified
-on the installed build.
+Keep [Automatic sleep](../power.md#automatic-sleep) off until display redraw,
+touch and a reliable wake path are verified on the installed build.
+Turning it on creates `/var/lib/dc1/enable-auto-suspend`, adds
+`dc1-sleep-on-blank` to OpenRC's default runlevel and starts the service.
+Restoring a marker alone leaves the service disabled on a fresh install.
+Turning it off removes the marker before stopping and disabling the service.
+
+The watcher asks elogind to suspend via `loginctl suspend` after 60 continuous
+seconds on battery with all DRM connectors reporting `Off` and all
+frontlights powered down. Unknown readings cancel the timer. Even when
+the request fails or the tablet wakes immediately, the watcher waits for
+a connector to report `On` before it can make another attempt.
 
 Next confirm physical relight/redraw and touch, handle or explicitly scope
 Wi-Fi's resume failure, then test the owner opt-in screen-off cycle and

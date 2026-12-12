@@ -24,10 +24,16 @@ Updates use the same A/B safety boundary. The weekly `dc1-update` (from
 `crond`) runs `apk update` and `apk upgrade`; when the installed kernel changes, `dc1-boot-sync` downloads
 and verifies the matching dtbswap boot image, writes and reads back the inactive
 slot, and arms it for one attempt while retaining the proven slot as fallback.
-A successful boot marks the new slot proven, while the boot-time sync service
-retries deployments that could not complete during the package transaction.
-This full update and slot-fallback path was first exercised end to end on
-hardware on 2026-08-23. See [Staying current](installation.md#staying-current).
+Boot sync serializes slot selection through arming. It checks that the
+other slot is proven before writing, then repeats the guard when arming.
+Priority changes immediately on arm. A pending marker in `/run` prevents a
+second deployment or a service restart from confirming a slot before reboot.
+On the next boot, a kernel match allows confirmation. A persistent attempt
+record prevents an automatic retry loop after fallback. The boot-time service
+can retry a missed deployment and reboot after successfully arming it.
+An earlier A/B implementation passed a hardware test on 2026-08-23.
+The current guards have offline coverage, with full hardware acceptance
+still pending. See [Staying current](installation.md#staying-current).
 
 ## Device specification
 
@@ -65,8 +71,8 @@ precedence.
 | Touch / pen | Capacitive multitouch plus a batteryless Wacom EMR digitizer with palm rejection. Public sources do not specify touch sample rate, pen pressure levels, or tilt. | ILI2910 10-point touch plus a Wacom controller on i2c9 `0x09`, driven by mainline `wacom_i2c`; see [input](hw/input.md). |
 | Wireless / RF | MediaTek **MT7902BSN**, dual antenna (ANT1+ANT2, InnoComm TJG01/Jagar dual-PIFA). The certified shipping specification is dual-band Wi-Fi 6 plus Bluetooth 5.0. MediaTek describes Wi-Fi 6E/BT 5.2 platform capability, but the FCC grant covers 2.4 GHz (2402–2480 MHz Bluetooth / 2412–2462 MHz Wi-Fi) and 5 GHz (5180–5825 MHz) only, not 6 GHz; treat the higher claims as unexercised platform capability. The grant records maximum conducted output of 0.001 W for Bluetooth, 0.097 W for 2.4 GHz Wi-Fi, and 8–12 mW across the 5 GHz bands; antenna characterization extends to 7.125 GHz. | MT7902 over SDIO is driven by mainline `mt7921s` and `btmtksdio`; see [wireless](hw/wireless.md). |
 | Audio | Two 1 W speakers on `SPK-L`/`SPK-R` connectors and two microphones at `MIC301`/`MIC302` on the top-key FPC. | Two RT9101-amplified speakers and two digital microphones on AIN0/AIN2; see [audio](hw/audio.md). |
-| Buttons | Power, Volume Up, Volume Down, “Quick Action,” and “Back Button” (also labelled Walkie-Talkie in older material). | Power and Volume Up use PMIC keys; Volume Down uses the keypad matrix. The two spare matrix keys are remapped from DT `KEY_F12`/`KEY_F11` to `KEY_PROG1`/`KEY_PROG2`, exposed as `XF86Launch1`/`XF86Launch2`, with configurable screenshot and Activities defaults; see [the user-facing map](installation.md#the-side-buttons). |
-| Sensors | Daylight publishes no sensor list; the mainboard has a connector labelled Light Sensor. | MC3416 accelerometer on AP i2c6, an unbound ambient-light/proximity part at i2c1 `0x49`, and an AP-wired hall switch. No gyro or magnetometer is fitted; see [sensors](hw/sensors.md). |
+| Buttons | Power, Volume Up, Volume Down, “Quick Action,” and “Back Button” (also labelled Walkie-Talkie in older material). | Power and Volume Up use PMIC keys; Volume Down uses the keypad matrix. The two spare matrix keys are remapped from DT `KEY_F12`/`KEY_F11` to `KEY_PROG1`/`KEY_PROG2`, exposed as `XF86Launch1`/`XF86Launch2`, with owner-configurable shortcuts; see [the user-facing map](installation.md#the-side-buttons). |
+| Sensors | Daylight publishes no sensor list. The mainboard has a connector labelled Light Sensor. | MC3416 accelerometer on AP i2c6, MN29005 with raw ambient light readings on AP i2c1 at `0x49`, and an AP-wired hall switch. Proximity support is pending. See [sensors](hw/sensors.md). |
 | Expansion / I/O | microSD slot; maximum card size is unpublished. FCC photographs show five rear accessory pads with `POGO_VUSB_5V` silkscreen, but no public full pinout. | The microSD slot is wired as MSDC0 and an SDXC card enumerates as `mmcblk0`; pogo pads are unused and there is no headset jack. See [storage](hw/storage.md). |
 | Dimensions / weight | 253.5 mm × 184 mm × 9.75 mm; 550 g (1.2 lb). | — |
-| Stock software | Sol:OS based on Android 13, with approximately fortnightly automatic updates. | This repository replaces Sol:OS with postmarketOS/Alpine. |
+| Stock software | Sol:OS based on Android 13, with approximately fortnightly automatic updates. | This repository replaces Sol:OS with Alpine Linux. |

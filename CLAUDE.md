@@ -120,7 +120,9 @@ Eight standard Alpine recipes under `aports/` produce twelve runtime APKs (zero
   decorations); its locks are per key, so `/etc/xdg/kwinrc` may set other
   keys such as `[Windows] OverlayVirtualKeyboardOnWindows`.
 - Use `dc1-migrate` (`scripts/dc1-migrate.sh`) for upgrading between releases
-  or backing up/restoring user data across a clean reflash.
+  or backing up/restoring user data across a clean reflash. Keep the packaged
+  copy identical. Stream backups to a private file outside the selected home,
+  check the archive before replacement and verify an off-device copy before erasing.
 
 The rootfs builder (`scripts/build-packages.sh` + `scripts/build-rootfs.sh`) is
 pure Alpine `abuild` + `apk.static --root`, non-deploying, writing regular files
@@ -130,14 +132,19 @@ See [building](docs/building.md) for commands and artifact inventory,
 [releases](docs/releases.md) for publication,
 [kernel development](docs/kernel-development.md) for local builds and rollback,
 and [optional sessions](docs/plasma-mobile.md) / [Waydroid](docs/waydroid.md).
-Local kernel updates preserve the running stub, DTB and ramdisk; DT/initramfs
+Local kernel installation requires the legacy systemd confirmation service.
+OpenRC uses published upgrades. Local updates preserve the running stub, DTB and ramdisk. DT/initramfs
 changes require the full image workflow. Root-only rollback records stay
 outside Git in `/var/lib/dc1/local-kernel`.
 
 ## Boot and partition boundaries
 
 - Initial installation writes only `boot_a`, `userdata`, and required A/B
-  boot-control data in `misc`. Installed updates use the inactive boot slot.
+  boot-control data in `misc`. Confirm erasure explicitly on the touch path.
+  Check the system image and boot target before opening `userdata` for writing.
+  Installed updates use the inactive boot slot. Serialize boot sync and verify
+  the fallback is proven before writing. Priority changes on arm, so keep
+  `/run/dc1-boot-sync.pending` until reboot to prevent premature confirmation.
   Never introduce normal writes to `preloader`, `lk`, `dtbo`, `vendor_boot`
   or UFS boot LUNs. `lk` and `dtbo` are authenticated.
 - Persistent root is ext4 labelled exactly `jagar-root` on `userdata`.
@@ -151,7 +158,8 @@ outside Git in `/var/lib/dc1/local-kernel`.
   nonzero 4096-byte AVB0 signature page. `boot/repack-boot.sh` owns packing
   invariants; `boot/mkboot` verifies byte-identical round trips.
 - The kernel APK, rootfs kernel and both boot images must contain the same
-  kernel. Recheck this and final manifests when changing image assembly.
+  kernel. Both payloads must carry the exported DTB after the shared
+  `/chosen` preparation. Recheck this and final manifests after assembly changes.
 - LK constructs the command line; the header cmdline is not a reliable
   diagnostic or slot marker. Use the LK ring and persisted failure logs as
   described in [debugging](docs/debugging.md). Do not rely on pstore.
@@ -168,7 +176,7 @@ before changing drivers, DTS, power policy or desktop integration.
 | Frontlight mix | `rt4539.c` pairs `lcd-backlight-amber` with `lcd-backlight` by label and registers only `lcd-backlight` (total luminance); the white chip's `warmth` attribute sets the mix, and one request updates both chips. Keep both labels together. Live brightness and warmth changes use the 8 ms slope (frame-scale steps once the DTS carries it); the screen-off slope is only for the fade, whose power-down is deferred except in system suspend. GNOME's native brightness writes the device directly; `dc1-warmth` writes only `warmth` (udev: `root:wheel 0664`) and keeps its two-device mixer solely for kernels without the pairing. |
 | Frontlight mirror | `dc1-screen-backlight` mirrors DRM `dpms` onto every backlight `bl_power` file (0/4), never `brightness`, and writes only on observed state changes. Keep the 500 ms DRM poll: there is no DPMS uevent, and a GNOME-only D-Bus signal would lose sway. The systemd unit and the OpenRC script must both keep their `--restore` stop hook. |
 | Desktop geometry | Keep at least 12 device px at edges and about 40 px in corners. Lock-sheet OSK padding targets the parent of the unlock dialog's `_stack`, never its background-first child. |
-| Optional sessions | GNOME Mobile stays the default. Plasma Mobile, the Waydroid manager and any owner-installed Sway session are tablet-side add-ons outside the rootfs build; `dc1-session` writes the AccountsService session because gdm autologin skips the greeter. `dc1-orientation` stands down when `org.kde.KWin` owns the session. Keep `/etc/tcb` mode 0711 so non-root password checks work; 0700 breaks `unix_chkpwd` for every lock screen. Waydroid tooling never installs kernels or writes boot slots. |
+| Optional sessions | Alpine ships Plasma Mobile with SDDM. GNOME Mobile, GDM and the Plasma install/remove helpers belong to legacy postmarketOS. Keep those helpers guarded by the OS ID. On legacy systems `dc1-session` writes the AccountsService session and `dc1-orientation` stands down when `org.kde.KWin` owns the session. Keep `/etc/tcb` mode 0711 for non-root password checks. Waydroid tooling never installs kernels or writes boot slots. |
 | GPU | `dc1-gpu-freq` is the sole min/max writer; keep thermal cooling and autosuspend. Default floor is 812 MHz with 40 ms poll. Measure continuous and idle-gap p95/max using `tools/performance/`; throughput alone is not smoothness proof. Keep `/etc/profile.d/dc1-kwin-gpu.sh` (`KWIN_DRM_DEVICES=<panfrost renderD>:<mediatek card>` followed by any `udl`/`gud` cards present at login): without it, and without `/dev/udmabuf`, KWin lists the display-only card first in its dmabuf v6 feedback and every Wayland client silently renders with llvmpipe. KWin reporting Panfrost does not prove clients do; check client `llvmpipe` threads or `eglinfo -B -p wayland`. |
 | Wayland only | The Plasma session runs without X11: `/etc/profile.d/dc1-wayland-only.sh` puts `/usr/libexec/dc1/wayland-only/kwin_wayland_wrapper` first in PATH, which drops the `--xwayland` that `plasma_session` hardcodes. Do not add `xwayland`; with the lazy X socket but no server, X clients (kded6) block forever and volume keys die. |
 | CPU hints | The Wayland-only shim starts KWin through `/usr/libexec/dc1-uclamp 384` (dc1-base), so its 60 Hz paint is not left at the A55's lowest clocks; it must exec KWin unclamped if the helper is missing or the clamp is refused. Above about 500 KWin no longer fits the A55s and drifts onto the A76s. KWin's own helpers (plasma-keyboard, `kscreenlocker_greet` and its PAM workers) keep the inherited floor on purpose: it cut the greeter's post-PIN teardown from 280 to 190 ms. KWin and plasmashell (via dc1-desktop's `org.kde.plasmashell.desktop` autostart override) start with a ten-second 1024 boost (`dc1-uclamp -b 1024 -t 10`) whose watcher restores the floor, lifting tree tasks another boost's cleanup left below it. Launch boosts stay time-bounded: an inherited clamp never decays, so anything else that hands one to a child must clear it, and `0004` never restores the shell to a 1024 clamp. `dc1-launch-boost` (proc-connector exec events) boosts only visible `.desktop` app binaries, never shells, interpreters or RT tasks, rate-limited, and exits 0 without the connector. Keep `sched_util_clamp_min_rt_default` at 1024 (panfrost job IRQ, CRTC commit and touch threads rely on it); `90-dc1.rules` instead runs `dc1-kthread-little mt76-` on `wlan0` add, confining the mt76 SDIO kthreads to the A55s at uclamp.min 0. The same shim exports `QML_FORCE_DISK_CACHE=1`, which overrides the `QML_DISABLE_DISK_CACHE=1` that `kscreenlocker_greet` sets for itself, so the lock screen QML is not recompiled on every lock; it relies on Qt's atomic cache writes and size check. |
@@ -177,7 +185,7 @@ before changing drivers, DTS, power policy or desktop integration.
 | Sensors | AP and SCP must not own the same pins. MC3416 uses AP i2c6. MN29005 raw ALS uses AP i2c1 at `0x49`, revision `0x1288`, with DT coldplug and SCP disabled; do not create a duplicate client. If DTS gains panel `rotation = <180>`, remove the matching accelerometer mount-matrix compensation. |
 | Audio | Keep `dc1-audio` and UCM mixer sequences in sync. Speakers use LoudSPK headphone routes and `Ext_Speaker_Amp`; DMIC capture uses UL1/device 9, `Mic Type Mux=DMIC`, `MTKAIF_DMIC=Off`. No headset/analog-mic paths. |
 | Audio services | Keep `55-dc1-audio.conf` and `pipewire-pulse`. WirePlumber >= 0.5.16 fixes the nil-name crash in `alsa.lua` upstream. |
-| Suspend | Keep sleep opt-in until current-build display resume and a wake path are proven. `/etc/xdg/powerdevilrc` sets PowerDevil `AutoSuspendAction=0` in every profile (its mobile defaults would suspend after 15 min on AC and 5 min on battery); GNOME idle-blanks after five minutes; the owner sleep switch applies the marker and service immediately. Suspend requires 60 seconds of DRM/frontlights off on battery, with one attempt per screen-off cycle. A watchdog is not a timed sleep recovery path. |
+| Suspend | Keep sleep opt-in until current-build display resume and a wake path are proven. `/etc/xdg/powerdevilrc` sets PowerDevil `AutoSuspendAction=0` in every profile. The owner switch applies both the marker and OpenRC service immediately. A restored marker alone must never start the service. Require 60 seconds of confirmed DRM/frontlights off on battery, with one elogind suspend attempt per screen-off cycle. A watchdog cannot provide timed sleep recovery. |
 
 Preserve script/event support (`BINFMT_SCRIPT`, `EPOLL`, `SIGNALFD`, `TIMERFD`,
 `EVENTFD`), built-in FUSE, Landlock/BPF LSM dependencies, securityfs, kernel
@@ -185,6 +193,10 @@ BTF, uinput/uhid, and Bluetooth RFCOMM/BNEP. Keep unprivileged BPF disabled
 and the LocalSearch musl `LD_LIBRARY_PATH` drop-in for confined extractors.
 
 ### Headless charging and updates
+
+The OpenRC image boots normally on charger insertion. Preserve the legacy
+preference and keep headless mode unavailable in the UI until a dedicated
+boot path satisfies the following constraints.
 
 - Charging mode requires VBUS, completed first-boot provisioning, no opt-out,
   and either authoritative charger boot reason or a fresh clean-poweroff flag.
@@ -224,6 +236,8 @@ Publishing must fail without `DC1_APK_PRIVATE_KEY`. Vanilla Alpine publishes
 retained `alpine-build-<N>` tags and advances the opt-in **`alpine-latest`**
 rolling release, never overwriting the legacy postmarketOS `latest` release so
 existing users remain unaffected until they explicitly opt in (`dc1-migrate opt-in`).
+Default the installer to `alpine-latest`. Verify existing APK identities before
+publication. Upload packages before the signed index and publish `SHA256SUMS` last.
 See [releases](docs/releases.md) for dispatch/rerun rules.
 
 Export provenance is rootfs-only (`flash_method=none`, no boot image).

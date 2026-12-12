@@ -14,11 +14,11 @@ running image has exercised a change.
 | Rotation | All four physical poses render upright with aligned touch; rotation lock freezes the transform and unlock catches up; no duplicate sensor/compositor rotation | [Sensors](hw/sensors.md) |
 | Power key | Short press locks/blanks; next press wakes; hold opens the power menu; no double toggle | [Input](hw/input.md) |
 | Spare buttons | Quick Action and Back emit KEY_PROG1/KEY_PROG2 and trigger their shortcuts exactly once | [Input](hw/input.md) |
-| GNOME lifecycle | Logout reaches the Wayland greeter; OSK login works; extensions and orientation recover; lock-screen prompt remains visible above the keyboard | [GNOME](gnome.md) |
+| Plasma lifecycle | Provisioned owner reaches Plasma Mobile via SDDM, can unlock with the on-screen keyboard, log out, and log back in | [Plasma Mobile](plasma-mobile.md) |
 | Bluetooth | Cold boot completes controller setup without repair; peer pairing and A2DP work | [Wireless](hw/wireless.md) |
 | USB gadget | A host gets ECM carrier and can SSH to the installed account at 172.16.42.1; initramfs binds the correct UDC without failed candidates | [USB](hw/usb.md) |
 | USB host | Matching modules, sink-host peripherals, Ethernet/storage/audio/UVC, repeated hotplug and gadget return pass the acceptance procedure | [Docking](usb-docking.md#hardware-acceptance-session) |
-| Charging display | Validate r116's DRM handoff: firmware image clears and panel TE stops with frontlights off; repeat charging entry/exits on an exact published release | [Power hardware](hw/power.md) |
+| Charging display | Port the headless boot path to OpenRC with USB networking, remote login and the desktop off. Verify entry, display shutdown, charge current, unplug and power-key exits on one release | [Power hardware](hw/power.md) |
 | Audio route | With owner approval, a controlled physical PCM0/DL1 probe confirms both speaker channels | [Audio](hw/audio.md) |
 
 Do not close a whole subsystem row from a narrower result. Controller-up is
@@ -51,7 +51,7 @@ A development unit upgraded over time does not replace fresh-rootfs acceptance.
   Then confirm physical relight/redraw and touch with verified RTC wake and
   qualify owner power-key wake. Handle Wi-Fi resume failures, test the owner
   opt-in screen-off cycle and measure battery current.
-  Keep sleep masked by default. See [suspend](hw/suspend.md).
+  Keep automatic sleep disabled by default. See [suspend](hw/suspend.md).
 - **Installer touch:** on `76fb6baa` the pen registers before the
   touchscreen. Tap through the installer's touch UI with a finger (not the
   pen) on an installer built for that kernel. See [input](hw/input.md#touchscreen).

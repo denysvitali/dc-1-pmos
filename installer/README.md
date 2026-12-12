@@ -8,9 +8,7 @@ nothing secret-shaped — the tripwire in `build.sh` enforces it):
   the USB installer daemon as fallback. Flashed *temporarily* to `boot_a`.
 - **system** (`jagar-boot.img`) — the real boot image: its initramfs finds
   and verifies the installed `jagar-root` filesystem and `switch_root`s into
-  postmarketOS. The stock pmOS initramfs cannot be assumed to work on this
-  LK boot chain (v4 image shape, label-based root, LK watchdog), which is
-  why this one exists.
+  Alpine Linux. It handles the LK boot chain, label-based root and watchdog.
 
 For installation prerequisites and unlocking, start with the
 [installation guide](../docs/installation.md). This page describes the
@@ -28,9 +26,12 @@ fastboot reboot                                               # installation mod
 Everything else happens on the device's own display and touchscreen
 (`src/tui.sh` driving `gotools/internal/ask` screens): pick a Wi-Fi
 network from the scan, enter the passphrase / username / password /
-hostname / timezone on the touch keyboard, and `src/netinstall.sh` downloads
-`jagar-rootfs.ext4.zst` + `SHA256SUMS` + `jagar-boot.img` from the rolling
-release over verified TLS, feeds the shared write core, provisions, writes
+hostname / timezone on the touch keyboard, review the account and confirm
+erasure. The touch UI uses a separate answers file from the USB receiver.
+`src/netinstall.sh` downloads `jagar-rootfs.ext4.zst`, `SHA256SUMS` and
+`jagar-boot.img` from the embedded release tag over verified TLS. It checks
+both downloads, the dtbswap payload and the boot slot before opening
+`userdata`, feeds the shared write core, provisions, writes
 the verified boot image to `boot_a` and reboots into the installed system.
 The password is hashed on-device (busybox `cryptpw`, sha512crypt);
 installer answers are held in shell variables and mode-0600 tmpfs files.
@@ -44,7 +45,9 @@ never on kmsg (which is streamed over USB).
 ./host/dc1-install.sh --rootfs jagar-rootfs.ext4.zst --boot-image jagar-boot.img
 ```
 
-`dc1-install.sh` asks for username, password, hostname, timezone, and
+`dc1-install.sh` prepares the raw ext4 image, checks its label and size,
+and computes the transfer digest before fastboot. It asks for username,
+password, hostname, timezone, and
 optional Wi-Fi credentials; hashes the password locally; streams the raw
 ext4 image with its SHA-256 over the USB gadget network (CDC-ECM, device
 172.16.42.1 / host 172.16.42.2); and, after the device reports success and
@@ -81,11 +84,12 @@ shell parser remains only for offline regression tests:
   must be ext4 labelled `jagar-root` (the label the boot initramfs mounts
   by) before it is mounted;
 - offline `resize2fs` to the full partition after unmount (fatal on failure);
-- `src/provision.sh` applies the answers as pure file edits (user rename or
-  creation with uid/group preservation, shadow hash, hostname, timezone,
+- `src/provision.sh` applies the answers as pure file edits (keep or
+  rename the `dc1` owner with UID and group preservation, shadow hash, hostname, timezone,
   Wi-Fi as NetworkManager keyfile / wpa_supplicant.conf / parked file,
-  depending on what the rootfs carries — the shipped rootfs uses
-  `ui=gnome-mobile` with NetworkManager, so the keyfile branch is the live path);
+  depending on what the rootfs carries). Alpine uses SDDM, OpenRC and
+  NetworkManager. Account, group and home conflicts stop provisioning
+  before the first configuration edit;
 - the network install additionally writes the release's `jagar-boot.img`
   (SHA-256 verified, then read back and compared) to the GPT partition
   named `boot_a` — the same slot the user already flashed — and reboots

@@ -53,19 +53,19 @@ model and records sourced board specifications.
 
 | Area | State | Notes |
 | --- | --- | --- |
-| Desktop / fresh install | 🟡 | GNOME Mobile runs on the converged development unit; fresh published-rootfs delivery, provisioning, and first login remain unverified |
+| Desktop / fresh install | 🟡 | Plasma Mobile on Wayland with SDDM autologin. Fresh published-rootfs delivery, provisioning and first login remain unverified |
 | Display & touch | ✅ | 1200×1600 @ 60 Hz over DSI, GPU-accelerated (Panfrost), reliable blank/wake |
 | Pen digitizer | 🟡 | Wacom EMR events, pressure, and barrel button verified; mid-hover eraser flips and edge alignment await a final hands-on pass |
-| Screen auto-rotation | 🟡 | Accelerometer/SensorProxy plus bridge-driven Mutter transforms are live and honor rotation lock; native Mutter claim/animation and four-pose sign-off remain |
+| Screen auto-rotation | 🟡 | The accelerometer and SensorProxy work. Four-pose rotation, touch alignment and rotation lock need sign-off under KWin |
 | Wi-Fi | ✅ | MT7902 on mainline `mt7921s`; cold-boot association works (the hardware is Wi-Fi 6, but negotiated HE mode is not recorded) |
 | Bluetooth | 🟡 | Controller-up via the repair path is verified; fresh-boot no-repair setup, active discovery, pairing, and A2DP remain |
 | Audio | ✅ | Stereo speaker playback and DMIC capture verified; no headphone jack (hardware) |
-| Front light | ✅ | White + amber channels, PWM-free dimming, warmth slider in quick settings |
+| Front light | ✅ | White + amber channels, PWM-free dimming, Frontlight & Warmth controls |
 | Buttons | 🟡 | Power/volume event paths work; Quick Action / Back remaps are shipped but still need on-device confirmation |
 | Storage & microSD | ✅ | UFS internal storage; microSD slot works |
 | Battery & charging | 🟡 | USB-C PD negotiates (12 V PDO verified); Charging Profile selects 3.15 A or 2.00 A; charge % is restored only after a valid clean reboot within ten minutes; pack-temperature control is unavailable |
 | USB-C data | 🟡 | USB 2.0 ACM serial works; ECM is configured device-side but host Ethernet/SSH remains unverified, and host mode is partial. No implemented SuperSpeed, video Alt Mode, or Thunderbolt path |
-| Suspend/sleep | 🚧 | RTC wake and long-cycle service/input access pass; physical display/touch acceptance remains. Hardware deep sleep is unavailable; automatic sleep stays disabled |
+| Suspend/sleep | 🚧 | RTC wake was demonstrated on an earlier kernel. Current-build display, touch and wake tests remain open. Hardware deep sleep is unavailable; automatic sleep stays disabled |
 | Ambient light / proximity sensor | 🟡 | Native IIO raw ambient-light readings and DT discovery work; lux calibration and proximity remain open |
 | Gyro, magnetometer, cellular, GPS, onboard cameras | ❌ | Not fitted/exposed on this hardware |
 
@@ -76,29 +76,22 @@ model and records sourced board specifications.
 - **Opt-in channel & migration:** Vanilla Alpine releases publish under
   **`alpine-latest`** (retained `alpine-build-<N>`), leaving the legacy
   postmarketOS `latest` release untouched so existing tablets are never broken
-  or auto-migrated. On an existing postmarketOS install, run
-  `sudo dc1-migrate opt-in` to explicitly accept, back up your data, and fetch
-  the verified Vanilla Alpine installer. On Vanilla Alpine,
-  `dc1-update` (run weekly by `crond`, or `sudo dc1-migrate upgrade`) tracks
-  `alpine-latest` automatically; opt out with `touch /var/lib/dc1/no-auto-update`.
-- **Charging while powered off is experimental.** The shipped logic is
-  designed so plugging USB power into a cleanly powered-off DC-1 boots a
-  headless charging mode instead of the desktop — unplug to power it off
-  again, press power briefly to continue
-  to the desktop. Charger entry, charging current and both exit paths have
-  been tested on the validation unit. A firmware battery image can remain
-  visible with the frontlights off; full panel power-off remains unverified.
-  Toggle the feature in **Settings → Charging Profile**; details in
-  [docs/installation.md](docs/installation.md#charging-mode). For charge
-  rates, the battery percentage's caveats, and the fast-charge lever,
-  see [docs/power.md](docs/power.md).
+  or auto-migrated. Follow the [migration guide](docs/installation.md#migrating-from-an-older-postmarketos-install-opt-in)
+  to back up your data off-device and fetch the verified installer. On Vanilla Alpine,
+  `crond` runs `dc1-update` weekly to follow `alpine-latest`. To opt out,
+  use `sudo touch /var/lib/dc1/no-auto-update`. For a manual upgrade, use
+  `sudo dc1-migrate upgrade`.
+- **Charging** is handled in the kernel. Open **Charging Profile** to see
+  charger state or change the current target. Alpine has no headless charging
+  mode yet. Connecting power may boot the full desktop with networking.
+  See [battery and charging](docs/power.md).
 - **USB docks:** see the [docking guide](docs/usb-docking.md) for USB 2.0 peripheral coverage and compatibility limits. Optional drivers ship in the matching kernel modules APK.
 - **Offline use is supported.** Network loss does not trigger automatic reboots.
 - **Installed-system access uses authenticated SSH.** SSH listens on port
   22 over configured networks; USB SSH/ECM still awaits a host-side test.
   Installed systems ship no raw TCP/USB root-shell service or USB kernel-log
-  stream. Charging mode excludes USB networking, sshd and Wi-Fi. Installer
-  and failed-boot rescue environments retain physical recovery access; see
+  stream. Installer and failed-boot rescue environments retain physical
+  recovery access. See
   [docs/security.md](docs/security.md). The installer additionally offers
   read-only on-screen debug tools
   ([docs/debugging.md](docs/debugging.md)).
@@ -109,7 +102,7 @@ model and records sourced board specifications.
 | --- | --- |
 | Installation or provisioning fails | Rerun the installer; see [progress and debugging](docs/installation.md#watching-progress-and-debugging). Installation replaces the existing data. |
 | Installer or desktop diagnostics needed | Use [debugging](docs/debugging.md) and review the [debug-channel exposure](docs/security.md) before attaching a host. Keep raw logs and dumps private. |
-| An old install reports `UNTRUSTED signature` | Follow the [package-repository repair procedure](docs/installation.md#updating-an-old-pre-august-2026-installation). |
+| An old postmarketOS install reports `UNTRUSTED signature` | Follow the [package-repository repair procedure](docs/installation.md#updating-an-old-pre-august-2026-installation). |
 | Fastboot remains reachable | Follow the [recovery notes](docs/installation.md#recovery-notes) to reinstall a known image. |
 | Bootloop before fastboot | The [last-resort recovery page](docs/preloader-recovery.md) covers only damaged `misc` state and requires vendor files this project does not distribute. |
 
@@ -119,8 +112,8 @@ Community. This project is not officially supported by Daylight.
 
 ## Release contents
 
-Every successful push build on `main` publishes a retained numbered build
-and refreshes the rolling `latest` prerelease. See
+Every successful push build on `main` publishes a retained `alpine-build-N`
+and refreshes the rolling `alpine-latest` prerelease. See
 [release versions](docs/releases.md) to select a build or understand reruns.
 Each release contains:
 

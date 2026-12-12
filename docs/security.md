@@ -1,9 +1,7 @@
 # Security and exposure — what listens where
 
-Installed systems use authenticated login paths. Device package r109 removes
-the old raw TCP/USB root-shell service and USB kernel-log streamer, including
-their OpenRC and systemd enablement. Its upgrade helper stops the old service
-and removes its shipped files, stale links and any `/dev/null` mask.
+Installed systems use authenticated login paths. The Alpine image ships
+without the legacy raw TCP/USB root-shell service or USB kernel-log streamer.
 
 The current system initramfs source configures USB rescue only after a failed
 boot. Older boot images still contain their earlier pre-handoff serial debug
@@ -18,8 +16,7 @@ host-side ECM/SSH reachability remains a pending end-to-end check.
 
 | Channel | Binds to | Authentication | Reachable via | How to close |
 | --- | --- | --- | --- | --- |
-| sshd, TCP 22 | `0.0.0.0` + `[::]` (all interfaces) | Password of the account created at install (sshd defaults; no `PermitRootLogin`/`PasswordAuthentication` overrides are shipped) | Wi-Fi; USB is configured device-side but host reachability remains unverified | `systemctl disable --now sshd`, or restrict with a `ListenAddress`/firewall |
-| DNS `127.0.0.53`/`127.0.0.54:53`, LLMNR 5355 | loopback / all (LLMNR) | n/a (systemd-resolved) | LLMNR is link-local multicast | `LLMNR=no` in resolved.conf |
+| sshd, TCP 22 | `0.0.0.0` + `[::]` (all interfaces) | Password of the account created at install (sshd defaults; no `PermitRootLogin`/`PasswordAuthentication` overrides are shipped) | Wi-Fi; USB is configured device-side but host reachability remains unverified | Remove sshd from the default runlevel and stop it, or restrict its addresses |
 
 SSHD is enabled by installer provisioning (`apply_sshd`) so authenticated
 access remains available if the desktop fails. Password quality and SSH
@@ -53,11 +50,11 @@ installer credentials.
 ## What is *not* exposed
 
 - The installed kernel enables Landlock and the BPF LSM so desktop indexers
-  and `systemd-nsresourced` can apply their intended local sandboxes. BPF JIT,
+  can apply their intended local sandboxes. BPF JIT,
   perf, kprobe events, and ftrace are present as BPF-LSM dependencies, while
   unprivileged BPF defaults off. SysRq also defaults off until Alpine applies
   its restricted mask (`16`, emergency filesystem sync only).
-- Kernel core-dump support is enabled for systemd's configured crash handler.
+- The kernel supports core dumps.
   Dumps can contain process memory and must be treated as private diagnostic
   data; none are included in build artifacts or release collection paths.
 - Published artifacts contain no user-provided credentials: the build
@@ -67,17 +64,19 @@ installer credentials.
   user secret.
 - No proprietary blobs ship; firmware is fetched from upstream
   linux-firmware/wireless-regdb at build time under size + SHA-256 pins.
-- Charging mode excludes USB networking, its DHCP server, NetworkManager,
-  wpa_supplicant and sshd. Press power to boot normally for authenticated
-  access; no raw USB login channel is provided while charging.
 
-## If you want a quieter device
+## When plugged in
+
+Alpine does not ship the legacy headless charging mode. Expect normal
+desktop and network services, including configured SSH access, when the
+tablet boots on charger insertion.
+
+## Disabling SSH
+
+Only run these commands as root from a working local login. Stopping SSH
+may cut off remote access.
 
 ```sh
-# Close SSH only if another authenticated login path is available:
-systemctl disable --now sshd
+rc-update del sshd default
+rc-service sshd stop
 ```
-
-Re-enabling any of these later requires a working login path — do not
-close every channel at once unless you are confident in the surviving
-one.

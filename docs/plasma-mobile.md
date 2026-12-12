@@ -1,56 +1,27 @@
-# Plasma Mobile session (experimental)
+# Plasma Mobile on Vanilla Alpine
 
-Install Plasma Mobile alongside GNOME and switch sessions with `dc1-session`.
-GNOME remains the default. Plasma installation is optional and separate from
-the rootfs build.
+The [system image](installation.md#step-5--first-boot) includes Plasma Mobile
+6.8 and Plasma Keyboard. OpenRC starts SDDM, which logs the provisioned owner
+into the Wayland session automatically on boot. The legacy postmarketOS
+session scripts and `dc1-session` instructions do not apply to this image.
 
-## Why Plasma Mobile
+## Login and unlocking
 
-At 1.5× scaling, the DC-1's 1200×1600 panel is 800×1067 logical pixels,
-above GNOME Mobile's `_checkIsPhone()` thresholds (500/1000). GNOME therefore
-uses its desktop layout with mobile keyboard and rotation patches.
+The [screen lock defaults](../aports/dc1-desktop/kscreenlockerrc) enable
+locking after five idle minutes and on resume. Your settings in
+`~/.config/kscreenlockerrc` take precedence. Automatic suspend is a
+[separate opt-in](hw/suspend.md).
 
-Plasma Mobile provides touch navigation, maximized apps, a card-based task
-switcher, Plasma Keyboard and Waydroid controls in quick settings.
+If the lock screen asks for a **PIN**, enter the **Linux account password**
+you chose during installation. Tap the keyboard icon to switch from the
+number pad to the full keyboard.
 
-![Plasma Mobile first-run screen on the DC-1, landscape, 2026-10-25](images/plasma-mobile/welcome.jpg)
-
-![Google Play (Waydroid) as a Plasma Mobile task with the navigation bar below, 2026-10-25](images/plasma-mobile/waydroid-play-store.png)
-
-![Plasma Mobile Settings on the DC-1, 2026-10-25](images/plasma-mobile/settings.png)
-
-Screenshots: `spectacle -b` inside the session, 1200×1600 panel at 1.5× in
-landscape, scaled to 900 px wide.
-
-## Install (on the tablet)
-
-```sh
-pkexec /bin/sh "$(pwd)/scripts/plasma-mobile-install.sh"   # apk add postmarketos-ui-plasma-mobile plasma-keyboard
-dc1-session --now plasma-mobile            # ends the current desktop session
-```
-
-`dc1-session` writes the AccountsService `Session` key because gdm autologin
-never shows its chooser. `dc1-session --now gnome` returns; `--list` shows
-the installed sessions. `scripts/plasma-mobile-remove.sh` uninstalls.
-
-If Plasma's lock screen asks for a **PIN**, enter your **Linux account password**
-—the one created during installation. It does not use a separate numeric PIN.
-Tap the keyboard icon to switch from the number pad to the full keyboard.
+If boot stops at the greeter, check that `User=` in
+`/etc/sddm.conf.d/10-dc1.conf` matches the provisioned account and
+that the file sets `Session=plasma-mobile`. See [autologin on upgrades](installation.md#staying-current).
 
 ## Device and installer changes
 
-- `dc1-orientation` exits under KWin, which handles sensor rotation itself.
-  It checks both the desktop environment and the `org.kde.KWin` bus name:
-  the service can start before Plasma imports its environment. Exit status 3
-  prevents systemd from restarting the bridge.
-- The installer disables the unused fingerprint PAM service with `pam_deny.so`.
-  The DC-1 has no fingerprint reader. Password authentication is unchanged;
-  removal restores the saved profile. This does not establish a fix for the
-  separate password-authenticator hang.
-- `/usr/bin/dc1-session` selects the next login session and can switch immediately.
-- Unless a user already has `~/.config/kscreenlockerrc`, the installer creates
-  it with locking disabled at login, after idle time and on resume. This
-  matches the current GNOME setup. Enable locking in **Settings → Screen Locking**.
 - `dc1-desktop` ships `/etc/xdg/plasmakeyboardrc` with
   `panelFillScreenWidth=false`, which selects the floating keyboard: a card
   at most 3.4 times as wide as it is tall and always narrower than the
@@ -188,11 +159,7 @@ opens the Frontlight & Warmth slider app. Plasma Mobile appends newly
 installed tiles to an existing `enabledQuickSettings` list. The tile rereads
 the warmth whenever the action drawer opens.
 
-The GNOME-only pieces — `dc1-safe-area`, the `dc1-warmth@denv.it`
-extension, the Mutter `kms-modifiers` setting and the gschema overrides —
-do not apply under KWin. Bezel insets and the OSK-on-greeter override have
-no Plasma counterpart yet. The frontlight, GPU and charging settings apps are
-libadwaita apps listed in the Plasma app drawer.
+The app drawer includes Frontlight & Warmth, GPU Frequency and Charging Profile.
 
 ## Vellum look
 
@@ -263,17 +230,29 @@ the output is deterministic.
 
 ## Acceptance checks
 
-Record results in this section as they are taken on hardware.
+Check a [published release](roadmap.md#published-release-acceptance) with
+a recovery channel available before logging out. Earlier postmarketOS
+screenshots and GDM login results appear separately below.
 
 | Check | Result |
 | --- | --- |
-| Session starts from gdm autologin after `dc1-session --now plasma-mobile` | 2026-10-25: yes; kwin_wayland + plasmashell on seat0, first login landed on the lock screen (fixed above) |
-| Touch, pen and auto-rotation (KWin via iio-sensor-proxy) | 2026-10-25: rotation applied by KWin (`Rotation: 2`, landscape geometry); owner reports the session works well; no per-input measurement yet |
-| Scale (KWin auto-scale vs. the 1.5× GNOME default) | 2026-10-25: KWin picked 1.25× and the 120 Hz mode (`kscreen-doctor -o`); the port prefers 60 Hz. 2026-12-08: still 120 Hz on KWin 6.8.4 (`1:1200x1600@60.00!  2:1200x1600@120.00*`); `dc1-desktop` now ships `/etc/xdg/kwinoutputconfig.json` pinning the 60 Hz modeline and 1.5×, which applies only without a per-user `~/.config/kwinoutputconfig.json`. Not yet confirmed on a fresh login |
+| SDDM autologin as the provisioned owner, logout and on-screen login | Pending on a fresh release |
+| Touch, pen and auto-rotation via KWin and iio-sensor-proxy | Check alignment in all four poses |
+| Scale and refresh rate | KWin 6.8.4 picked 120 Hz on 2026-12-08. Check `kscreen-doctor -o` for 60 Hz at 1.5× on a fresh login. The defaults in `/etc/xdg/kwinoutputconfig.json` apply only in the absence of `~/.config/kwinoutputconfig.json`. |
 | Clients render on the GPU, not llvmpipe | 2026-12-08: **failed** on KWin 6.8.4 + Mesa 26.3.1: KWin's dmabuf v6 default feedback listed the display-only `mediatek-drm` card (226:1) first, Mesa found no render node on it and every client (plasmashell, Settings, apps) used llvmpipe, which made the whole shell lag. Fixed by `dc1-desktop` `/etc/profile.d/dc1-kwin-gpu.sh` setting `KWIN_DRM_DEVICES=/dev/dri/renderD128:/dev/dri/card1`; after a session restart the feedback lists 226:128 first and `eglinfo -B -p wayland` reports Mali-G57 (Panfrost). `CONFIG_UDMABUF` would also avoid KWin's KMS fallback device |
-| Plasma Keyboard appears for text fields; lock screen unlock by touch | 2026-10-25: keyboard works. Unlock **failed** with the correct password until `/etc/tcb` was made traversable (device package shipped it 0700; musl `getspnam()` then fails with EACCES for non-root callers and `unix_chkpwd` logs `check pass; user unknown`). Fixed in 1-r117; after the fix `unix_chkpwd` returns 0/7 for correct/wrong. The same bug would hit swaylock under the Sway session |
+| Plasma Keyboard appears for text fields and unlocks by touch | Pending on a fresh release. Keep `/etc/tcb` at 0711 so `unix_chkpwd` can check passwords for non-root users. |
 | Wi-Fi, Bluetooth, audio from quick settings | pending |
 | Vellum applied after one session restart on an upgraded install (scheme, theme, Inter, wallpaper, Folio grid); readable with the frontlight off | pending |
-| Waydroid container toggle and app cards in the task switcher | 2026-10-25: cards work (Play Store, launcher). Waydroid sizes its display once at container start and does not follow later KWin rotation or scale/mode changes; the owner saw a portrait Android inside a landscape session until the container was stopped and started again. Try `waydroid prop set persist.waydroid.multi_windows true` before treating this as a port bug |
-| `dc1-orientation` stopped (exit 3), no restart loop in `journalctl --user` | 2026-10-25: yes via the `org.kde.KWin` bus check; `ActiveState=inactive`, `NRestarts=0` |
-| Return with `dc1-session --now gnome`; GNOME extensions and rotation recover | pending |
+
+## Legacy postmarketOS session
+
+The 2026-10-25 tests used GDM autologin with Plasma Mobile installed
+alongside [GNOME](gnome.md). That session started KWin and plasmashell,
+rotated the display and showed [Waydroid](waydroid.md) apps in the task
+switcher. These screenshots show the older session in landscape.
+
+![Plasma Mobile first-run screen on the DC-1, landscape, 2026-10-25](images/plasma-mobile/welcome.jpg)
+
+![Google Play (Waydroid) as a Plasma Mobile task with the navigation bar below, 2026-10-25](images/plasma-mobile/waydroid-play-store.png)
+
+![Plasma Mobile Settings on the DC-1, 2026-10-25](images/plasma-mobile/settings.png)

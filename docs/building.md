@@ -23,7 +23,9 @@ compilation, image assembly or publication. To check locally, run
 
 CI restores APKs, the matching local abuild configuration and Alpine package
 downloads together, keyed by the eight recipes. A partial hit supplies prior
-versions for the existing package reuse checks. Only a missing kernel or
+versions for the package reuse checks. A recipe is reusable only when all
+of its published APKs are present, including the eudev splits and development
+package. Only a missing kernel or
 modules APK needs the separate compiler and distfile cache. A cold package
 cache first tries the previous combined cache to preserve published APK bytes.
 
@@ -31,19 +33,19 @@ cache first tries the previous combined cache to preserve published APK bytes.
 
 For documentation and local regression checks, begin with
 [contributor setup](../CONTRIBUTING.md#local-setup). The shared check runner
-reports its dependencies without creating pmbootstrap chroots. The requirements
+reports its dependencies without creating build chroots. The requirements
 below apply to building rootfs and boot-image artifacts.
 
-Use a Linux build host with enough disk space for pmbootstrap chroots, kernel
+Use a Linux build host with enough disk space for Alpine chroots, kernel
 objects, caches, and rootfs exports. CI uses `ubuntu-24.04-arm` for native
 aarch64 builds and `ubuntu-24.04` for offline verification. Prefer CI for full
 builds when working on the tablet; do not consume its recovery system's free
 space or assume unattended `sudo` is available.
 
 The rootfs path needs Git, Python 3, curl, tar, zstd, checksum/coreutils tools,
-e2fsprogs, and privileges for pmbootstrap's chroots. Pigz speeds up rootfs
+e2fsprogs, and privileges for Alpine chroots. Pigz speeds up rootfs
 archive creation. The workflow installs the remaining host packages explicitly.
-The kernel's clang/LLVM 20 toolchain is installed inside pmbootstrap; it is
+The kernel's clang/LLVM 20 toolchain is installed in the abuild chroot; it is
 separate from the host compiler used for the small DT swap stub.
 
 Boot-image assembly additionally uses a C compiler with static linking, Go
@@ -61,8 +63,6 @@ the public `dc-1-linux-kernel` commit (`KERNEL_COMMIT`, cleanly rebased linear
 series on mainline `v7.4-rc6`), `KERNEL_VERSION`, and `SOURCE_DATE_EPOCH`.
 Do not substitute floating branch tips to reproduce a release.
 
-Seven standard Alpine recipes live under `aports/`: `linux-dc1`, `dc1-base`,
-`dc1-audio`, `plasma-nm`, `plasma-keyboard`, `plasma-mobile`, and `dc1-desktop`.
 The three `plasma-*` recipes are Alpine's recipes plus DC-1 patches, versioned
 `pkgrel` >= 100 so they win over Alpine's build of the same `pkgver`; when
 Alpine bumps `pkgver`, rebase onto its recipe or the patch is lost. Every recipe or effective input change needs a
@@ -94,8 +94,10 @@ a pure Alpine edge + OpenRC + Plasma Mobile rootfs, and exports:
 
 At this stage provenance says `flash_method=none`,
 `boot_image_included=false`, and `deployable=rootfs-image-only`.
-The build-time placeholder account must be replaced during provisioning; this
-export is not an already-provisioned system to expose on a network.
+Before export, assembly checks the OpenRC services for first login, the
+per-user D-Bus and audio links, and the SDDM autologin account. The installer
+sets the owner's password and enables SSH during provisioning. Keep the
+unprovisioned image off the network.
 
 ## Build the two boot images
 
@@ -142,13 +144,17 @@ CI combines the rootfs export with both boot images, host helpers, and the
 public APK signing key. Publishing runs sign `APKINDEX.tar.gz` using the CI-only
 `DC1_APK_PRIVATE_KEY`, then write a final `SHA256SUMS` covering the release.
 Pull requests upload an artifact without the signed index and receive no
-signing secret. A default-branch push publishes the rolling `latest`
-prerelease; manual dispatch can publish a `pmos-v*` prerelease tag.
+signing secret. A default-branch push publishes `alpine-build-N` and updates
+`alpine-latest`. See [release publication](releases.md) for manual tags and
+reruns.
 
 Release provenance changes to `flash_method=dc1-installer`,
 `boot_image_included=true`, and `deployable=complete-installer-release`, with
 the full release commit. CI proves that the kernel APK, rootfs kernel, and both
-boot images contain the same kernel. Hardware acceptance is separate:
+boot images contain the same kernel. The exported board DTB must also match
+the APK byte for byte. Both embedded DTBs must match that export after the
+packer reserves space in `/chosen` for LK's command line and initrd addresses.
+Hardware acceptance is separate.
 `hardware_verified=false` remains until the published install/update cycle is
 tested and recorded in the [verification ledger](verification.md).
 

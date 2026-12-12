@@ -256,6 +256,11 @@ evidence.
 
 ## Charging mode
 
+**Legacy systemd measurements.** The following entry and exit behavior
+belongs to the earlier postmarketOS image. Vanilla Alpine currently has
+no equivalent OpenRC boot selector or unplug monitor. See the
+[owner guide](../power.md) for current behavior.
+
 Plugging USB power into a cleanly-powered-off device boots a minimal
 headless `dc1-charging.target` instead of the full desktop: frontlights,
 network services and desktop stay off while the battery charges autonomously —

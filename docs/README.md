@@ -12,8 +12,8 @@ and the measurements supporting them. A successful build is not hardware validat
 | [USB docking](usb-docking.md) | Driver coverage, modules package, dock compatibility and acceptance tests |
 | [Battery and charging](power.md) | Charge profiles, battery percentage limitations, and owner controls |
 | [Waydroid Manager](waydroid.md) | Install, open, diagnose and remove Android |
-| [GNOME desktop](gnome.md) | Desktop components, settings, integration, and remaining session checks |
-| [Plasma Mobile session](plasma-mobile.md) | Optional touch-first session: install, `dc1-session` switching, device-package changes, acceptance checks |
+| [Plasma Mobile](plasma-mobile.md) | Default Wayland desktop, login and unlocking, keyboard, Vellum look and acceptance checks |
+| [Legacy GNOME desktop](gnome.md) | Earlier postmarketOS integration and Chromium WebGPU notes |
 | [Debugging](debugging.md) | Installer diagnostics, USB consoles, boot failures, and safe collection of evidence |
 | [Security and debug channels](security.md) | Which channels are exposed in each boot mode and what access they grant |
 | [Last-resort preloader recovery](preloader-recovery.md) | The limited `misc` repair path; requires vendor files not distributed here |
@@ -23,7 +23,7 @@ and the measurements supporting them. A successful build is not hardware validat
 | Guide | Covers |
 | --- | --- |
 | [Building from pinned sources](building.md) | Host requirements, rootfs exports, boot images, and CI release assembly |
-| [Release versions and publication](releases.md) | Retained numbered builds, rolling `latest`, manual tags, and rerun behavior |
+| [Release versions and publication](releases.md) | Retained numbered builds, rolling `alpine-latest`, manual tags, and rerun behavior |
 | [Local kernel development](kernel-development.md) | Native kernel package build, configuration checks, and how kernels reach the tablet |
 | [Contributing](../CONTRIBUTING.md) | Validation, package versioning, public-data rules, and review discipline |
 | [Operational instructions](../CLAUDE.md) | Build, boot, hardware, and CI invariants (`AGENTS.md` links to this file) |

@@ -1,63 +1,62 @@
 # Numbered installer releases
 
-Every successful push-to-`main` build publishes a retained prerelease named
-`build-N`, where N is GitHub's workflow run number, and then refreshes the
-[`latest` download](https://github.com/denysvitali/dc-1-pmos/releases/tag/latest).
-Browse [all releases](https://github.com/denysvitali/dc-1-pmos/releases) to select
-an older build. Published numbered releases are kept; the workflow does not
-delete them or replace their assets.
+Each successful push build on `main` publishes a retained prerelease named
+`alpine-build-N`, where N is GitHub's workflow run number, then refreshes
+[the Vanilla Alpine channel](https://github.com/denysvitali/dc-1-pmos/releases/tag/alpine-latest).
+The legacy postmarketOS tags `latest` and `build-N` stay untouched. See
+[migration](installation.md#migrating-from-an-older-postmarketos-install-opt-in)
+to opt in from postmarketOS.
 
-For example, build 123 has this installer URL:
+Browse [all releases](https://github.com/denysvitali/dc-1-pmos/releases) and
+choose an `alpine-build-N` release to install an earlier build. For example,
+the installer URL for build 123 would be
 
 ```text
-https://github.com/denysvitali/dc-1-pmos/releases/download/build-123/installer-boot.img
+https://github.com/denysvitali/dc-1-pmos/releases/download/alpine-build-123/installer-boot.img
 ```
 
-The corresponding rootfs, system boot image, packages, installation helpers,
-provenance and checksum manifest are on that same release. Follow
-[the installation guide](installation.md) and verify `SHA256SUMS`. Host-side
-installation requires files from one release. The on-device installer embeds
-its release tag and downloads that release's payloads even if `latest` has
-advanced. The copy downloaded from `latest` is also pinned to the numbered
-build it came from, so an in-progress installation cannot silently switch
-builds. Local builds default to `latest`; set `DC1_RELEASE_TAG` when building
-an installer for a particular published tag.
+Follow the [installation guide](installation.md) and verify `SHA256SUMS`.
+For a host installation, take all files from the same release. The published
+on-device installer embeds its retained release tag, even when downloaded
+from `alpine-latest`. It keeps downloading that build if the rolling channel
+advances during installation. Local installer builds default to
+`alpine-latest`. Set `DC1_RELEASE_TAG` to pin a local build to a published
+release.
 
-Installed devices retain the normal automatic-update policy. To keep a chosen
-build after installation, create `/var/lib/dc1/no-auto-update` before the first
-scheduled update, which runs at the first full hour the tablet is up
-(for example from the recovery shell before first login):
+To keep the selected build, disable automatic upgrades before the first
+scheduled check, at the first full hour the tablet is running in the default
+runlevel.
 
 ```sh
 sudo touch /var/lib/dc1/no-auto-update
 ```
 
-That stops the DC-1 automatic updater; manually running `apk upgrade` can still
-change the installation. Retained release assets provide an exact install
-snapshot, not a snapshot of the upstream Alpine package repositories.
+Manual `apk upgrade` can still change the installation. Retained releases
+preserve install images. Upstream Alpine edge repositories continue to change.
 
 ## Publication behavior
 
-- Builds queue instead of cancelling earlier pushes. GitHub's `queue: max`
-  currently permits up to 100 pending runs in a concurrency group; failed
-  builds do not publish a usable release. See the
-  [GitHub concurrency reference](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency).
+- Arm64 builds queue per ref. Verification can run immediately.
 - Numbers may have gaps because pull requests, manual runs and failed builds
   also consume workflow run numbers. Rerunning a workflow keeps its number.
-- Uploads go to a draft first. The numbered release is published only after
-  all assets are uploaded. An interrupted draft can be resumed; a published
-  release with different bytes is refused. Start a new manual workflow run
-  without a custom tag to obtain a new number.
-- `latest` advances only after the retained release exists. Its manifest is
-  uploaded last, preserving checksum failure during a partial replacement.
-  An older run cannot move `latest` backwards. The `latest` Git tag moves to
-  the corresponding source commit; numbered tags stay fixed.
-- Manual `pmos-v*` tags remain supported and are retained without changing
-  `latest`. A manual run without a custom tag uses `build-N` and updates
-  `latest` only when run on the default branch.
-- Pull requests receive workflow artifacts and never publish releases or use
-  the production APK signing key.
+- The numbered release starts as a draft. Publication waits for every asset.
+  A rerun can resume an interrupted draft for the same commit. The publisher
+  refuses to replace a published release with different bytes. Start a new
+  manual run without a custom tag to obtain a new number.
+- After publishing the retained build, the publisher reuses existing APKs
+  with matching remote SHA-256 digests and uploads the other assets to
+  `alpine-latest` in parallel. Only then does it replace
+  the signed APK index, remove obsolete files and upload `SHA256SUMS` last.
+  During replacement, checksum verification can fail. Retry with one retained
+  release if that happens.
+- The `alpine-latest` Git tag follows the release commit. Numbered tags stay
+  fixed. An older run cannot move the channel backwards.
+- Manual `dc1-v*` and `pmos-v*` tags create retained releases only. A manual
+  run without a custom tag uses `alpine-build-N` and updates `alpine-latest`
+  only on the default branch.
+- Pull requests receive workflow artifacts without the signed APK index.
+  They never publish releases or use the production APK signing key.
 
-All releases remain prereleases and record `hardware_verified=false` until
-separate hardware validation is recorded. CI success alone does not prove a
+Releases remain prereleases and record `hardware_verified=false` until the
+exact artifacts pass hardware acceptance. CI success alone does not prove a
 successful installation or boot.

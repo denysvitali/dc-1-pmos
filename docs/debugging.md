@@ -134,7 +134,7 @@ access is verified; USB is configured at `172.16.42.1`, but host-side ECM/SSH
 verification is still pending. Local firewall policy can restrict interfaces.
 
 The installed-system raw TCP/USB root shells and USB kernel-log stream have
-been removed. Read logs through authenticated SSH (`journalctl`, `dmesg`).
+been removed. Read logs through authenticated SSH (`dmesg` and, where available, `/var/log/messages`).
 Installer-mode channels described above remain separate. The system boot
 initramfs offers USB rescue only if boot fails, not on a healthy boot.
 See [security.md](security.md) for the exposure boundaries.
@@ -165,10 +165,10 @@ dd if=/dev/mem bs=4096 skip=$((0x7ffbf000/4096)) count=64 | strings
 This 256 KiB ring is reset before LK falls back, so it normally holds
 the log of the slot that **succeeded**; a failed slot's persisted log is
 in `expdb` (raw first ~16 MiB, read the tail of the printable view).
-The ring also carries the `BOOT_REASON:` line the charging-mode
-generator votes on — read it for yourself when debugging boot-mode
-questions (journal tag `dc1-charging`). Prefer these logs over inferring
-failure from silence; pstore is **not** a reliable channel for this port.
+For the boot reason, use the last `BOOT_REASON:` entry only if the fresh
+ring contains the LK handoff tail marker. Alpine boots normally on charger
+insertion. See [the earlier charging implementation](hw/power.md#charging-mode).
+Use the LK logs for failed boots. Pstore is unreliable on this port.
 
 **Watch what rotates the kernel ring.** Loud per-second log sources evict
 early-boot signatures (driver probes, firmware races) by the next
@@ -177,9 +177,7 @@ INT2 flag clear; disarmed INT2` about twice per second (~24,000 lines per
 long boot, observed 2026-08-26) until kernel `8f0bfe8f8a4c` stopped
 registering the unusable alarm IRQ (verified on the 2026-08-28 r48 boot,
 and still quiet on r54, 2026-08-29). When a fresh-boot signature matters,
-check it immediately after boot, or read the persistent journal
-(`journalctl -b -k`; note journals are root-owned — the default user is
-not in `systemd-journal`).
+capture `dmesg` immediately after boot. Save any logs privately.
 
 **configfs:** never walk `/sys/kernel/config/usb_gadget/` recursively —
 any `rmdir` of a gadget function object wedges in uninterruptible D
@@ -189,17 +187,11 @@ such wedges. Inspect shallow single-level listings only. Record:
 
 ### Reboot watchdogs
 
-Network reachability no longer triggers reboots. The 10-minute service and
-15-minute post-switch-root timer were removed after they repeatedly rebooted
-a working offline system. Device package r98 retires existing copies, and new
-boot images remove their old unit and script before starting systemd.
-
-For compatibility with older boot images, the package creates
-`/etc/dc1/boot-watchdog.disabled` and `/var/lib/dc1/boot-ok` through tmpfiles
-before `basic.target`, including headless charging boots. A unit condition
-prevents the old service from starting. These are migration files, not a
-new background monitor. The hardware watchdog managed by systemd and the
-pre-switch-root rescue lease remain in place.
+Network loss must never trigger a reboot. The legacy reachability service
+and post-switch-root timer are retired. Keep the hardware watchdog and
+pre-switch-root rescue lease separate from network checks. A successful
+boot-time recovery of a missed kernel deployment can itself request a
+reboot. Check the boot sync records below when investigating a slot change.
 
 ## Device flags and units reference
 
@@ -209,32 +201,32 @@ noted):
 | Flag | Effect when present | Consumed by |
 | --- | --- | --- |
 | `/var/lib/dc1/no-auto-update` | The weekly `dc1-update` skips its `apk update`/`apk upgrade` and parity report | `dc1-update` |
-| `/var/lib/dc1/no-charging-mode` | Charging mode never engages; a plugged-in poweroff boot reaches the desktop | `dc1-charging-generator` |
+| `/var/lib/dc1/no-charging-mode` | Legacy preference only. Alpine boots normally either way | Preserved by `dc1-migrate` |
 
 State files (not opt-outs; do not create by hand):
 
 | Path | Meaning | Written by |
 | --- | --- | --- |
-| `/var/lib/dc1/first-boot-apps-done` | First-boot app set finished; a gate for charging mode (an unprovisioned system always boots to the desktop) | `dc1-first-boot` |
-| `/var/lib/dc1/crond-enabled` | `crond` was added to the default runlevel once (image build or `dc1-base` upgrade); an owner who removes it keeps it removed | `build-rootfs.sh`, `dc1-base.post-install`/`post-upgrade` |
+| `/var/lib/dc1/first-boot-apps-done` | First-boot app installation finished | `dc1-first-boot` |
+| `/var/lib/dc1/crond-enabled` | `crond` was added to the default runlevel once (image build or `dc1-base` upgrade); an owner who removes it keeps it removed | `setup-rootfs-services.sh`, `dc1-base.post-install`/`post-upgrade` |
 | `/var/lib/dc1/periodic/<job>.last` | Epoch of the last completed weekly `dc1-update`/`dc1-fstrim`; delete it to run the job at the next full hour | `dc1-periodic` |
 | `/var/lib/dc1/hwdrivers-retired` | `dc1-base` upgrade already removed the redundant `hwdrivers` coldplug from `sysinit` once; an owner who re-adds it keeps it | `dc1-base.post-upgrade` |
-| `/var/lib/dc1/poweroff-clean` | Epoch timestamp of the last clean shutdown (expires after 7 days); the fallback charging-mode signal | `dc1-poweroff-flag.service` (ExecStop) |
+| `/var/lib/dc1/boot-sync-attempted` | Installed kernel hash tried by boot sync. Prevents an automatic retry loop after fallback | `dc1-boot-sync` |
+| `/run/dc1-boot-sync.pending` | A slot switch was requested this boot. Leave it in place until reboot | `dc1-boot-sync` |
+| `/var/lib/dc1/update-state` | Last upgrade result and parity report. Unknown parity means the comparison was incomplete | `dc1-update` |
+| `/var/lib/dc1/enable-auto-suspend` | Sleep opt-in. Also requires the default runlevel link | `dc1-owner-settings` |
 
-Units worth knowing (all from the device package unless noted):
+OpenRC services and helpers
 
-| Unit | Job |
+| Name | Job |
 | --- | --- |
 | `crond` + `dc1-periodic` | Hourly check that runs `dc1-update` (`apk upgrade`, convergence parity report) and `dc1-fstrim` once a week, default runlevel only |
-| `dc1-boot-sync` | Writes the inactive A/B slot with a new kernel/boot image, read-back verified (the OTA path); starts after the display manager |
+| `dc1-boot-sync` | Writes the inactive A/B slot with a new kernel/boot image, read-back verified and guarded by a proven fallback |
 | `dc1-usb-gadget` | Owns the UDC; completes the ACM+ECM gadget tree in place |
 | `dc1-audio` | Applies and reads back the known-good ALSA mixer state in one batch, before the display manager |
 | `dc1-bluetooth` | Dmesg-gated unbind/bind repair for the BT firmware race |
-| `dc1-charging.target` + `dc1-charging-generator`/`-monitor` | Headless charging mode ([installation.md](installation.md#charging-mode)) |
-| `dc1-orientation` | User-level accelerometer→compositor orientation bridge |
+| `dc1-sleep-on-blank` | Opt-in screen-off suspend through elogind ([suspend](hw/suspend.md)) |
 | `dc1-screen-backlight` | Mirrors DRM connector DPMS state onto both frontlight `bl_power` files |
 | `dc1-display-gate` | Panel power-on sequencing gate at boot |
 | `dc1-launch-boost` | OpenRC service: two seconds of uclamp.min 1024 for each freshly exec'd desktop application ([plasma-mobile.md](plasma-mobile.md)) |
-| `dc1-pwrkey` | Evdev power-key reader for charging mode (logind ignores the key) |
 | `dc1-rtcsync` | OpenRC service: at boot raises a 2000 clock to the newest of the image build time and `/var/lib/dc1/clock-stamp` (never steps back), then refreshes the stamp every 10 min and writes the RTC once chronyd is synchronised and hourly after |
-| `dc1-link-apk-keys` | Restores Alpine key links for the signed repository |

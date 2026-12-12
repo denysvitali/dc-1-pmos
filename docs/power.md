@@ -11,10 +11,9 @@ Plug any USB-C source. Power Delivery is negotiated in the kernel (the
 port declares 5 V/3 A, 9 V/3 A, 12 V/3 A sink capabilities; a 12 V
 contract has been verified end-to-end), and the charger autonomously
 runs CC/CV to the pack's 4.35 V limit — no userspace required. There is
-no charging LED; check the battery icon once booted. Charging-mode entry,
-positive battery current and the unplug/power-key exits have been tested.
-The firmware's battery image can remain visible after the frontlights turn
-off; an icon alone does not establish current flow or panel power-off.
+no charging LED. Check measured current once booted. The headless charging
+tests in the hardware record used a legacy systemd image. The OpenRC image
+can start the full desktop and networking when connected to a charger.
 
 Open **Settings → Charging Profile** to see the negotiated profile, the
 source's advertised fixed/PPS profiles, the programmed input and pack
@@ -25,7 +24,7 @@ only what the tablet presently consumes. If the panel says **5 V fallback**,
 reconnect the cable; a healthy PD attach automatically selects the
 highest-power compatible fixed profile (12 V/3 A on a capable source).
 The same panel selects the live **Measured default (3.15 A)** or
-**Conservative (2.00 A)** target and controls Charging mode, Automatic updates
+**Conservative (2.00 A)** target and controls Automatic updates
 and the opt-in Automatic sleep policy. These policy changes require
 authorization.
 
@@ -92,7 +91,7 @@ disable that gauge node, so it cannot register.
 
 ## Battery life today
 
-Automatic suspend is disabled by default. The installed r65 kernel passed two
+Automatic suspend is disabled by default. The earlier r65 kernel passed two
 systemd-managed s2idle cycles with automatic PMIC RTC wake. The longer cycle
 recorded 237.2 seconds asleep with timekeeping frozen, no logind/journald/GDM
 restart and retained GNOME input access. Panel TE and the display memory path
@@ -110,15 +109,13 @@ current; see the [performance reference](hw/performance.md).
 The packaged PMIC RTC now provides timed wake for controlled tests. The
 external RTC retains timekeeping; its faulty alarm route stays disabled.
 Identify the PMIC RTC and verify its clock, alarm and wake-enable state before
-testing. Restore the sleep masks and clear the alarm afterwards.
+testing. Restore the previous sleep policy and clear the alarm afterwards.
 
 ## Automatic sleep
 
-The desktop locks and blanks after five minutes without input by default.
-Change **Settings → Power → Screen Blank** to choose another timeout;
-existing user settings take precedence over the package default. A short
-power-key press also locks and blanks immediately. Screen blanking alone
-does not suspend the system.
+By default Plasma locks after five idle minutes. PowerDevil controls
+screen blanking separately and ships with idle suspend disabled in every
+power profile. Screen blanking alone does not suspend the system.
 
 After verifying display redraw, touch and a reliable power-key wake after
 suspend on the installed kernel, turn on **Settings → Charging Profile →
@@ -138,13 +135,10 @@ The equivalent root commands are:
 /usr/libexec/dc1-owner-settings auto-suspend off
 ```
 
-The persistent opt-in is `/var/lib/dc1/enable-auto-suspend`. Creating this
-file by hand after boot does not start a service that was skipped at boot;
-use the switch or helper instead. At its first sleep attempt, the service
-unmasks `sleep.target` and `suspend.target`; hibernation remains unavailable.
-Disabling Automatic sleep stops automatic requests and leaves manual suspend
-available if those targets were already unmasked. The hardware acceptance
-sequence is in the [suspend record](hw/suspend.md).
+Enabling sleep creates `/var/lib/dc1/enable-auto-suspend` and adds the
+watcher to OpenRC's default runlevel. A restored marker alone does not
+start it. The watcher asks elogind to suspend with `loginctl suspend`.
+See the [suspend record](hw/suspend.md) for hardware acceptance.
 
 A short power-key press blanks the panel and turns off the frontlights. The
 current reduction from doing so has not been measured in a controlled quiet

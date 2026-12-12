@@ -54,11 +54,9 @@ dtbswap stub, DTB and ramdisk.
 
 `./scripts/kernel-local.sh install`, `build-install [--reboot]` and
 `scripts/kernel-local-install.py install-release` predate the OpenRC images.
-They install a systemd confirmation unit and runtime masks, so on the current
-Alpine OpenRC system, which has no `/etc/systemd/system`, they fail before
-installing a package or writing a slot, at the latest when writing that unit.
-A failure that late leaves a record directory under
-`/var/lib/dc1/local-kernel/`. Do not use them until they are ported.
+They require systemd for rollback confirmation and refuse to start on
+OpenRC before preparing a deployment or building packages for installation.
+The standalone `build` command remains available on Alpine.
 
 On a systemd image the installer checked that the running slot is selected
 and proven, that the installed kernel matches it, that the boot signature

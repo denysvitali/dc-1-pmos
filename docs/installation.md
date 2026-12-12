@@ -87,10 +87,18 @@ Tap **Install from network** and follow the prompts:
    passphrase (8–63 characters).
 2. **Account:** choose your **username**, **password** (hashed locally;
    cleartext is never stored), **hostname**, and **timezone**.
-3. **Install now:** confirm erasing `userdata`. The installer downloads the
-   release over TLS, verifies SHA-256 digests in full before committing the
-   filesystem, writes and grows `userdata`, applies your account/Wi-Fi settings,
-   flashes `jagar-boot.img` to `boot_a`, and reboots into the installed system.
+3. **Review installation** and tap **OK** to reach the erase prompt. Choose
+   **Cancel** to go back, or **Erase userdata and install Alpine** to proceed.
+   This erases Android apps and files as well as any previous Linux install.
+   The installer verifies both downloads, the boot image's device tree payload,
+   and the size and identity of `boot_a` before erasing `userdata`. It writes
+   the filesystem, provisions your account and Wi-Fi, grows the filesystem,
+   writes and verifies `boot_a`, and reboots.
+
+Choose a username that is unused on the image, or keep `dc1`. Provisioning
+renames that account and preserves its groups and home. A conflict with an
+existing user, group or home directory is detected after the rootfs is
+written. If that happens, reinstall with another name.
 
 ### Step 5 — First boot
 
@@ -116,9 +124,15 @@ stream a local image over USB from a Linux host.
 **You need:**
 - `installer-boot.img`, `jagar-rootfs.ext4.zst`, `jagar-boot.img`, and
   `dc1-install.sh` from the same release (verify all with `sha256sum --ignore-missing -c SHA256SUMS`).
-- Linux host tools: `fastboot`, `zstd`, `nc`, `sha256sum`, `ip`, and one of
+- Linux host tools: `fastboot`, `zstd`, `nc`, `sha256sum`, `blkid`, `ip`, `ping`,
+  and one of
   `mkpasswd`, `openssl`, or `busybox` (for local password hashing). Run as root
   or with `sudo` available (macOS is not supported because the script uses `ip(8)`).
+- Enough space in the host's temporary directory for the uncompressed rootfs.
+  Set `TMPDIR` to a larger directory if needed. The script decompresses the
+  image, checks its size, ext4 type and `jagar-root` label, and computes its
+  transfer digest before the first flash. Verify the release checksums above
+  separately.
 
 With the DC-1 in fastboot mode:
 
@@ -192,8 +206,13 @@ reflashing is not needed for normal updates:
   (`dc1-fstrim`) runs the same way. Output goes to syslog
   (`/var/log/messages`, tags `dc1-update` and `dc1-fstrim`).
 - Kernel updates take effect on the next reboot, keeping the previous slot as
-  fallback.
-- Summaries land in `/var/lib/dc1/update-state`, reporting version parity for
+  fallback. Reboot to complete a pending switch before starting another
+  upgrade. The update tools defer while a switch or local kernel transaction
+  is pending. Avoid running `apk upgrade` directly during this window.
+- `dc1-update` writes `/var/lib/dc1/update-state`. Check `apk_upgrade` for the
+  transaction result. A complete match requires `parity_behind`, `parity_newer`
+  and `parity_unknown` all to be zero. If the index or a comparison is
+  unavailable, `parity_behind=unknown`. The summary covers
   the twelve DC-1 runtime APKs (`linux-dc1`, `linux-dc1-modules`, `dc1-base`,
   `dc1-audio`, `eudev`, `eudev-libs`, `eudev-openrc`, `eudev-hwids`,
   `plasma-nm`, `plasma-keyboard`, `plasma-mobile`, `dc1-desktop`) against the
@@ -210,24 +229,46 @@ reflashing is not needed for normal updates:
 
 ### Migrating from an older postmarketOS install (opt-in)
 
-Existing postmarketOS installs track the legacy `latest` release tag and are
-**never automatically migrated** to Vanilla Alpine. To opt in, fetch and run
-`dc1-migrate opt-in` on the tablet (it asks for explicit confirmation, writes a
-mode-0600 backup archive of your home directory, Wi-Fi profiles, SSH host keys,
-and `/var/lib/dc1` preferences, and downloads + verifies `installer-boot.img`
-from `alpine-latest` without touching any partition):
+Existing postmarketOS installs stay on the legacy `latest` channel.
+To prepare a clean Alpine install, close active apps and run the migration
+helper on the tablet. It asks for confirmation, backs up your home (excluding
+`.cache` by default), Wi-Fi profiles, SSH host keys and DC-1 preferences, and
+verifies the Alpine installer. It does not flash the tablet.
 
 ```sh
 curl -fsSL -o /tmp/dc1-migrate.sh \
   https://github.com/denysvitali/dc-1-pmos/raw/main/scripts/dc1-migrate.sh
 sudo sh /tmp/dc1-migrate.sh opt-in
-# Copy /tmp/dc1-vanilla-alpine-migration/{dc1-backup.tar.gz,installer-boot.img}
-# off the tablet, flash installer-boot.img via fastboot, then on the new install:
+sudo sha256sum /tmp/dc1-vanilla-alpine-migration/dc1-backup.tar.gz
+```
+
+Use `--output-dir DIR` outside the selected home if the default temporary
+directory lacks room for the compressed archive and installer. Use a
+filesystem that supports private files. **The backup contains secrets and
+is unencrypted.** Keep it private, including during transfer.
+
+Before rebooting or flashing, copy `dc1-backup.tar.gz`, `installer-boot.img`
+and `SHA256SUMS` to a trusted computer. From that directory run
+`sha256sum dc1-backup.tar.gz` and compare it with the tablet's result. Check
+`tar -tzf dc1-backup.tar.gz` for the files you need. Then follow the
+[installation steps](#step-1--verify-the-download), including installer
+verification. A copy on the tablet can disappear on reboot or be erased
+by installation.
+
+After installing, copy your verified archive back to a private location.
+Restore needs temporary space for the uncompressed data. If `/tmp` lacks
+space, replace `sudo` in both commands with
+`sudo env TMPDIR=/path/to/private-directory` on a larger filesystem.
+Preview the restore before allowing it to overwrite files in the new account.
+
+```sh
+sudo dc1-migrate restore /path/to/dc1-backup.tar.gz --dry-run
 sudo dc1-migrate restore /path/to/dc1-backup.tar.gz
 ```
 
 ### Updating an old (pre-August-2026) installation
 
+**Legacy postmarketOS only.** Alpine owners should use `sudo dc1-migrate upgrade`.
 Pre-key installs (device package `pkgrel < 45`) fail `apk update` with
 `UNTRUSTED signature`. Run the repair script on the device as root:
 
@@ -251,42 +292,20 @@ function keys:
 | --- | --- | --- | --- |
 | Power | side | `KEY_POWER` | Lock / blank (hold for power menu) |
 | Volume up / down | side | `KEY_VOLUMEUP` / `KEY_VOLUMEDOWN` | Volume |
-| Quick Action | top left | `XF86Launch1` (`KEY_PROG1`) | Screenshot UI |
-| Back Button (Walkie Talkie) | bottom right | `XF86Launch2` (`KEY_PROG2`) | Activities overview |
+| Quick Action | top left | `XF86Launch1` (`KEY_PROG1`) | Owner shortcut |
+| Back Button (Walkie Talkie) | bottom right | `XF86Launch2` (`KEY_PROG2`) | Owner shortcut |
 
-Both spare buttons are schema defaults and can be rebound in **GNOME Settings →
-Keyboard → View and Customize Shortcuts**.
+The image supplies the key remaps. Assign shortcuts in Plasma if needed.
+The old GNOME screenshot and overview bindings were session-specific.
 
 ## Charging mode
 
-**Experimental:** plugging USB power into a cleanly powered-off DC-1 boots into
-a minimal headless `dc1-charging.target` instead of the desktop. Desktop,
-Wi-Fi, Bluetooth, USB networking, and `sshd` stay off; the MT6375 charger runs
-its hardware CC/CV profile and USB-PD negotiation in-kernel.
-
-| Action | Behavior |
-| --- | --- |
-| Plug USB power while cleanly powered off | Boots into charging mode with frontlights off |
-| Unplug while in charging mode | Powers off cleanly after ~6 s debounce |
-| Short-press Power | Warm-reboots into the normal desktop |
-| Long-hold Power (PMIC reset) | Hard-resets into the normal desktop |
-
-Detection reads the bootloader's last `BOOT_REASON:` line from the reserved
-LK console ring (charger-insert enters charging mode; watchdog/warm-reboot
-forces normal boot) and falls back to the 7-day clean-poweroff marker
-(`/var/lib/dc1/poweroff-clean`) when unreadable. First-boot provisioning must
-have completed (`/var/lib/dc1/first-boot-apps-done`) so a fresh install always
-boots to the desktop.
-
-Opt out in **Settings → Charging Profile** or with:
-
-```sh
-touch /var/lib/dc1/no-charging-mode
-```
-
-Diagnose with `journalctl -t dc1-charging`. See [docs/power.md](power.md) and
-[docs/hw/power.md](hw/power.md) for current limits, battery percentage caveats,
-and remaining panel power-off verification.
+Vanilla Alpine boots normally when USB power starts the tablet. It does
+not ship the legacy headless charging target. Expect the usual desktop,
+networking and configured login services to start. The Charging Profile
+app still controls charge current and preserves the legacy charging-mode
+preference for migration. See [power](power.md) for the current controls
+and [the hardware record](hw/power.md#charging-mode) for earlier tests.
 
 ## Recovery notes
 

@@ -1,6 +1,6 @@
 # Contributing
 
-This repository builds and documents a postmarketOS/Alpine port for the
+This repository builds and documents a Vanilla Alpine Linux port for the
 Daylight DC-1. Before contributing code or hardware measurements, read
 [CLAUDE.md](CLAUDE.md) (the operational instruction file — it applies to
 every contributor, not only to tooling) and the
@@ -38,9 +38,9 @@ toolchain or module dependencies.
 The C and installer groups also require `libdrm-dev` and `pkg-config`
 (`pkgconf` on Alpine) for the charging-display helper and its mock DRM tests.
 
-Full image builds have additional dependencies and need pmbootstrap chroot
+Full image builds have additional dependencies and need Alpine chroot
 privileges; follow the [build guide](docs/building.md#host-and-dependencies).
-Preparing pmaports or building a rootfs is unnecessary for documentation and
+Building a rootfs is unnecessary for documentation and
 local regression checks. On the live tablet, prefer CI for full image builds.
 
 ## Validation gates
