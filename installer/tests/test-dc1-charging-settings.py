@@ -57,7 +57,7 @@ class ChargingSettingsTests(unittest.TestCase):
         controls._write = writes.append
         controls._set_controls_sensitive = lambda value: None
         controls._set_error = lambda value: None
-        for name in ("_auto_update", "_auto_suspend"):
+        for name in ("_charging_mode", "_auto_update", "_auto_suspend"):
             setattr(controls, name, SimpleNamespace(set_active=lambda value: None))
         class Profile:
             def set_model(self, model): self.model = model
@@ -68,8 +68,7 @@ class ChargingSettingsTests(unittest.TestCase):
         controls._profile = Profile()
         namespace["Gtk"] = SimpleNamespace(INVALID_LIST_POSITION=0xffffffff,
                                           StringList=SimpleNamespace(new=lambda labels: labels))
-        namespace["run_helper"] = lambda args: (0, "charge_current=500000\n", "")
-        controls._refresh_controls()
+        controls._refresh_controls(0, "charge_current=500000\n", "")
         self.assertEqual(controls._profile.selected, 2)
         self.assertIn("Custom", controls._profile.model[2])
         controls._on_profile(controls._profile, None)
@@ -77,11 +76,12 @@ class ChargingSettingsTests(unittest.TestCase):
         controls._profile.set_selected(1)
         self.assertEqual(writes, [["charge-current", "3150000"]])
 
-    def test_legacy_charging_preference_does_not_control_a_switch(self):
+    def test_switches_reflect_owner_preferences_without_writing_on_refresh(self):
         controls = namespace["Controls"]()
         controls._busy = controls._building = False
         controls._profile_choices = list(namespace["CHARGE_PROFILES"])
         controls._profile = Mock()
+        controls._charging_mode = Mock()
         controls._auto_update = Mock()
         controls._auto_suspend = Mock()
         controls._set_error = Mock()
@@ -91,17 +91,20 @@ class ChargingSettingsTests(unittest.TestCase):
         for preference in ("on", "off"):
             output = (f"charging_mode={preference}\ncharge_current=3150000\n"
                       "auto_update=on\nauto_suspend=off\n")
-            namespace["run_helper"] = lambda args: (0, output, "")
-            controls._refresh_controls()
+            controls._refresh_controls(0, output, "")
+            controls._charging_mode.set_active.assert_called_with(preference == "on")
             controls._auto_update.set_active.assert_called_with(True)
             controls._auto_suspend.set_active.assert_called_with(False)
         controls._on_switch(object(), None)
         self.assertEqual(writes, [])
+        controls._charging_mode.get_active.return_value = True
+        controls._on_switch(controls._charging_mode, None)
         controls._auto_update.get_active.return_value = False
         controls._on_switch(controls._auto_update, None)
         controls._auto_suspend.get_active.return_value = True
         controls._on_switch(controls._auto_suspend, None)
-        self.assertEqual(writes, [["auto-update", "off"], ["auto-suspend", "on"]])
+        self.assertEqual(writes, [["charging-mode", "on"], ["auto-update", "off"],
+                                  ["auto-suspend", "on"]])
 
     def test_temperature_requires_a_present_pack_gauge(self):
         with tempfile.TemporaryDirectory() as root:

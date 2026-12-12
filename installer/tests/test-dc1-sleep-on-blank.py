@@ -29,6 +29,14 @@ class SleepOnBlankTests(unittest.TestCase):
         self.online = self.root / "class/power_supply/mt6375-charger/online"
         self.online.parent.mkdir(parents=True)
         self.online.write_text("0\n")
+        self.status = self.root / "class/power_supply/mt6358-fg/status"
+        self.status.parent.mkdir()
+        self.status.write_text("Discharging\n")
+        self.success = self.root / "power/suspend_stats/success"
+        self.success.parent.mkdir(parents=True)
+        self.success.write_text("12\n")
+        self.mem_sleep = self.root / "power/mem_sleep"
+        self.mem_sleep.write_text("[s2idle]\n")
         self.log = self.root / "attempts"
         self.enable = self.root / "enable-auto-suspend"
         self.enable.touch()
@@ -36,7 +44,7 @@ class SleepOnBlankTests(unittest.TestCase):
         command.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$DC1_TEST_LOG"\n'
                            '[ ! -e "$DC1_TEST_LOG.fail" ]\n')
         command.chmod(0o755)
-        self.env = dict(os.environ, DC1_SLEEP_SYSFS=str(self.root),
+        self.env = dict(os.environ, DC1_SLEEP_SYSFS=str(self.root), DC1_SLEEP_RUN=str(self.root),
                         DC1_SLEEP_COMMAND=str(command), DC1_SLEEP_DELAY="0.20",
                         DC1_SLEEP_POLL="0.02", DC1_TEST_LOG=str(self.log),
                         DC1_SLEEP_ENABLE_FILE=str(self.enable))
@@ -95,6 +103,48 @@ class SleepOnBlankTests(unittest.TestCase):
         time.sleep(0.30)
         self.assertEqual(self.attempts(), [])
         self.light.write_text("4\n")
+        self.expect_attempts(1)
+
+    def test_manual_wake_cannot_rearm_automatic_sleep(self):
+        # Synchronize with the first sample even on a busy CI runner.
+        self.success.unlink()
+        os.mkfifo(self.success)
+        self.dpms.write_text("Off\n")
+        deadline = time.monotonic() + 2
+        while True:
+            try:
+                fd = os.open(self.success, os.O_WRONLY | os.O_NONBLOCK)
+                break
+            except OSError:
+                self.assertLess(time.monotonic(), deadline, "watcher never sampled suspend count")
+                time.sleep(0.01)
+        self.success.unlink()
+        self.success.write_text("13\n")
+        with os.fdopen(fd, "w") as writer:
+            writer.write("12\n")
+        time.sleep(0.30)
+        self.assertEqual(self.attempts(), [])
+        self.dpms.write_text("On\n")
+        time.sleep(0.10)
+        self.dpms.write_text("Off\n")
+        self.expect_attempts(1)
+
+    def test_unknown_sleep_state_and_pending_boot_block_sleep(self):
+        self.dpms.write_text("Off\n")
+        for file, bad in ((self.status, "Unknown\n"), (self.mem_sleep, "s2idle [deep]\n"),
+                          (self.success, "invalid\n")):
+            original = file.read_text()
+            file.write_text(bad)
+            time.sleep(0.30)
+            self.assertEqual(self.attempts(), [])
+            file.write_text(original)
+        for name in ("dc1-boot-sync.pending", "boot-sync-attempted", "local-kernel/pending.json"):
+            path = self.root / name
+            path.parent.mkdir(exist_ok=True)
+            path.touch()
+            time.sleep(0.30)
+            self.assertEqual(self.attempts(), [])
+            path.unlink()
         self.expect_attempts(1)
 
     def test_removed_opt_in_cancels_pending_sleep(self):

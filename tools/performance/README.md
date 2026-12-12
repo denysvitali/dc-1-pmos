@@ -52,7 +52,8 @@ so take `kwin_cpu` from a run without `--kwin-markers`.
 
 `app-launch.py` starts the command in its own process group with
 `WAYLAND_DEBUG=client` and times the first `wl_registry`, `xdg_toplevel` and
-attach+commit on a surface after the toplevel (`first_commit`). It then stops
+attach and commit on that toplevel's own `wl_surface` (`first_commit`). The
+probe follows the xdg-shell role and ignores cursor and child buffers. It then stops
 that process group only. Warm mode discards one untimed launch first. The
 mark is a client commit, not composition or a lit panel, and the protocol
 logging itself slows launch slightly, so compare like with like. Single

@@ -1,0 +1,120 @@
+#!/bin/sh
+# The selector owns entry and the clean-poweroff flag. This monitor runs
+# only in the charging runlevel and requests ordinary, orderly shutdowns.
+set -eu
+
+MARKER=/run/dc1-charging-mode
+SOFTLEVEL=/run/openrc/softlevel
+ONLINE=/sys/class/power_supply/mt6375-charger/online
+BACKLIGHT=/sys/class/backlight
+DISPLAY_OFF=/usr/libexec/dc1-charging-display
+PWRKEY=/usr/sbin/dc1-pwrkey
+POWEROFF=/usr/libexec/dc1-poweroff
+REBOOT=/sbin/reboot
+
+log() {
+	logger -t dc1-charging "$*" 2>/dev/null || echo "dc1-charging: $*" >&2
+}
+
+charging_boot() {
+	[ -f "$MARKER" ] && [ ! -L "$MARKER" ] &&
+		[ "$(cat "$SOFTLEVEL" 2>/dev/null)" = dc1-charging ]
+}
+
+# Only a complete, single sysfs line containing 0 confirms an unplug.
+offline_sample() {
+	IFS= read -r online && [ "$online" = 0 ] &&
+		! IFS= read -r extra && [ -z "$extra" ]
+}
+
+lights_off() {
+	for light in "$BACKLIGHT"/*/bl_power; do
+		[ -w "$light" ] || continue
+		if ! IFS= read -r power <"$light" || [ "$power" != 4 ]; then
+			printf '4\n' >"$light" || log "cannot blank $light"
+		fi
+	done
+}
+
+stop_helpers() {
+	for pid in "$key_pid" "$display_pid"; do
+		[ -n "$pid" ] || continue
+		kill "$pid" 2>/dev/null || :
+		wait "$pid" 2>/dev/null || :
+	done
+}
+
+monitor() {
+	# OpenRC may still be finishing the transition from boot. Never use
+	# the selector marker alone to blank a display or request shutdown.
+	[ -f "$MARKER" ] || return 1
+	for attempt in 1 2 3 4 5; do
+		charging_boot && break
+		sleep 1
+	done
+	charging_boot || return 1
+
+	key_pid=
+	display_pid=
+	trap 'exit 0' TERM INT HUP
+	trap stop_helpers EXIT
+	# evdev stays open between VBUS samples. Run the DRM handoff once,
+	# independently, so its bounded probe wait cannot delay either exit.
+	"$PWRKEY" &
+	key_pid=$!
+	lights_off
+	"$DISPLAY_OFF" --off &
+	display_pid=$!
+	log "charging monitor started"
+
+	offline=0
+	retry=0
+	while charging_boot; do
+		if [ -n "$display_pid" ] && ! kill -0 "$display_pid" 2>/dev/null; then
+			wait "$display_pid" || log "panel shutdown unconfirmed"
+			display_pid=
+			lights_off
+		fi
+		if [ -n "$key_pid" ] && ! kill -0 "$key_pid" 2>/dev/null; then
+			rc=0
+			wait "$key_pid" || rc=$?
+			key_pid=
+			if [ "$rc" -eq 0 ]; then
+				log "power key pressed, requesting a normal boot"
+				charging_boot || return 0
+				"$REBOOT" && return 0
+				log "reboot request failed"
+			else
+				log "power-key reader exited ($rc), retrying in five seconds"
+				retry=5
+			fi
+		fi
+		if [ -z "$key_pid" ] && [ "$retry" -eq 0 ]; then
+			"$PWRKEY" &
+			key_pid=$!
+		fi
+
+		# Seven consecutive readings span six full one-second intervals.
+		# Missing, malformed and incomplete samples break the sequence.
+		if offline_sample 2>/dev/null <"$ONLINE"; then
+			offline=$((offline + 1))
+			if [ "$offline" -ge 7 ]; then
+				log "charger disconnected for six seconds, requesting poweroff"
+				charging_boot || return 0
+				"$POWEROFF" && return 0
+				log "poweroff request failed"
+				offline=0
+			fi
+		else
+			offline=0
+		fi
+		sleep 1
+		if [ "$retry" -gt 0 ]; then retry=$((retry - 1)); fi
+	done
+}
+
+# Offline fixtures source these functions, then replace every device path.
+if [ "${DC1_CHARGING_MONITOR_LIB:-0}" = 1 ]; then
+	return 0 2>/dev/null || exit 0
+fi
+monitor

@@ -160,6 +160,10 @@ installed tiles to an existing `enabledQuickSettings` list. The tile rereads
 the warmth whenever the action drawer opens.
 
 The app drawer includes Frontlight & Warmth, GPU Frequency and Charging Profile.
+These apps show their windows while device settings load. Brightness becomes
+available after display discovery. GPU and charging controls wait for the
+current device settings. See [power](power.md) for the charging and sleep
+switches and [performance](hw/performance.md) for launch measurements.
 
 ## Vellum look
 

@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #include <xf86drm.h>
 #include <xf86drmMode.h>
@@ -138,29 +139,40 @@ out:
 	return result;
 }
 
+static int charging_boot(const char *marker, const char *softlevel)
+{
+	struct stat st;
+	static const char expected[] = "dc1-charging";
+	char level[sizeof(expected) + 1];
+	int fd;
+	ssize_t n;
+
+	if (lstat(marker, &st) || !S_ISREG(st.st_mode))
+		return 0;
+	fd = open(softlevel, O_RDONLY | O_CLOEXEC);
+	if (fd < 0)
+		return 0;
+	n = read(fd, level, sizeof(level));
+	close(fd);
+	if (n > 0 && level[n - 1] == '\n')
+		n--;
+	return n == (ssize_t)sizeof(expected) - 1 && !memcmp(level, expected, n);
+}
+
 int main(int argc, char **argv)
 {
-	char target[256];
 	glob_t cards = {0};
 	int check_only = argc == 2 && !strcmp(argv[1], "--check");
 	if (argc != 2 || (!check_only && strcmp(argv[1], "--off"))) {
 		fprintf(stderr, "usage: %s --check|--off\n", argv[0]);
 		return 2;
 	}
-	if (!check_only) {
-		ssize_t length = readlink("/run/systemd/generator.early/default.target", target, sizeof(target) - 1);
-		if (length < 0) {
-			perror("charging display: no charging-boot marker");
-			return 1;
-		}
-		target[length] = 0;
-		if (strcmp(target, "/usr/lib/systemd/system/dc1-charging.target")) {
+	/* The GPU may be card0; identify the actual KMS device and DSI connector. */
+	for (int attempt = 0; attempt < (check_only ? 1 : 10); attempt++) {
+		if (!check_only && !charging_boot("/run/dc1-charging-mode", "/run/openrc/softlevel")) {
 			fprintf(stderr, "charging display: refusing outside a charging boot\n");
 			return 1;
 		}
-	}
-	/* The GPU may be card0; identify the actual KMS device and DSI connector. */
-	for (int attempt = 0; attempt < (check_only ? 1 : 10); attempt++) {
 		if (!glob("/dev/dri/card[0-9]*", 0, NULL, &cards)) {
 			for (size_t i = 0; i < cards.gl_pathc; i++) {
 				int result = run_card(cards.gl_pathv[i], check_only);

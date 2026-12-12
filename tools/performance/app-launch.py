@@ -3,7 +3,7 @@
 
 Each run starts COMMAND in its own process group with WAYLAND_DEBUG=client and
 the running Plasma session's environment, timestamps the first wl_registry,
-xdg_toplevel and attach+commit after the toplevel, then terminates only that
+xdg_toplevel and attach+commit on its wl_surface, then terminates only that
 process group. --cold drops the page cache (sync; drop_caches=3, via sudo -n)
 before every run. Run as the desktop user.
 """
@@ -20,8 +20,47 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import dc1perf as P  # noqa: E402
 
-ATTACH = re.compile(rb"-> wl_surface[#@](\d+)\.attach\(wl_buffer")
-COMMIT = re.compile(rb"-> wl_surface[#@](\d+)\.commit\(\)")
+XDG_SURFACE = re.compile(rb"-> xdg_wm_base[#@]\d+\.get_xdg_surface\(new id xdg_surface[#@](\d+), wl_surface[#@](\d+)\)")
+TOPLEVEL = re.compile(rb"-> xdg_surface[#@](\d+)\.get_toplevel\(new id xdg_toplevel[#@](\d+)\)")
+SURFACE = re.compile(rb"-> wl_surface[#@](\d+)\.(attach|commit|destroy)\((.*)\)")
+DESTROY = re.compile(rb"-> xdg_(surface|toplevel)[#@](\d+)\.destroy\(")
+
+
+class LaunchTrace:
+    """Follow xdg-shell roles so cursor or subsurface commits cannot win."""
+
+    def __init__(self):
+        self.marks = {}
+        self.surfaces = {}
+        self.toplevels = {}
+        self.attached = set()
+
+    def feed(self, line, now):
+        if b"->" not in line:
+            return
+        if b"get_registry" in line:
+            self.marks.setdefault("registry", now)
+        if match := XDG_SURFACE.search(line):
+            self.surfaces[match[1]] = match[2]
+        elif match := TOPLEVEL.search(line):
+            if match[1] in self.surfaces:
+                self.toplevels[match[2]] = self.surfaces[match[1]]
+                self.marks.setdefault("toplevel", now)
+        elif match := DESTROY.search(line):
+            objects = self.surfaces if match[1] == b"surface" else self.toplevels
+            self.attached.discard(objects.pop(match[2], None))
+        elif match := SURFACE.search(line):
+            sid, event, args = match.groups()
+            if sid not in self.toplevels.values():
+                return
+            if event == b"attach" and args.startswith((b"wl_buffer#", b"wl_buffer@")):
+                self.attached.add(sid)
+            elif event == b"commit" and sid in self.attached:
+                self.marks.setdefault("first_commit", now)
+            else:
+                self.attached.discard(sid)
+                if event == b"destroy":
+                    self.toplevels = {k: v for k, v in self.toplevels.items() if v != sid}
 
 
 def stop(proc):
@@ -42,7 +81,8 @@ def launch(cmd, env, timeout):
     proc = subprocess.Popen(cmd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
                             start_new_session=True)
     P.on_exit(stop, proc)
-    marks, attached, buf = {}, set(), b""
+    trace = LaunchTrace()
+    marks, buf = trace.marks, b""
     fd = proc.stderr.fileno()
     try:
         while "first_commit" not in marks and time.monotonic() - t0 < timeout:
@@ -56,18 +96,8 @@ def launch(cmd, env, timeout):
             now = time.monotonic() - t0
             *lines, buf = (buf + data).split(b"\n")
             for line in lines:
-                if b"->" not in line:
-                    continue
-                if "registry" not in marks and b"get_registry" in line:
-                    marks["registry"] = now
-                if "toplevel" not in marks and b"get_toplevel" in line:
-                    marks["toplevel"] = now
-                m = ATTACH.search(line)
-                if m:
-                    attached.add(m.group(1))
-                m = COMMIT.search(line)
-                if m and m.group(1) in attached and "toplevel" in marks:
-                    marks["first_commit"] = now
+                trace.feed(line, now)
+                if "first_commit" in marks:
                     break
     finally:
         stop(proc)

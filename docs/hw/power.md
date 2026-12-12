@@ -256,109 +256,83 @@ evidence.
 
 ## Charging mode
 
-**Legacy systemd measurements.** The following entry and exit behavior
-belongs to the earlier postmarketOS image. Vanilla Alpine currently has
-no equivalent OpenRC boot selector or unplug monitor. See the
-[owner guide](../power.md) for current behavior.
+The experimental OpenRC path in `dc1-base` 2.0.0-r13 leaves charge
+regulation and USB PD negotiation to the kernel and MT6375. It changes
+neither current targets nor thermal policy. There is no charging LED or
+pack-temperature-based current control. See [thermal limits](thermal.md)
+and the [owner instructions](../installation.md#charging-mode).
 
-Plugging USB power into a cleanly-powered-off device boots a minimal
-headless `dc1-charging.target` instead of the full desktop: frontlights,
-network services and desktop stay off while the battery charges autonomously —
-the MT6375 runs CC/CV to the pack's 4350 mV CV point in hardware, the
-kernel's VBUS one-shot raises AICR to 1.5 A and the fast-charge target
-to 3.15 A once VBUS appears, and PD contracts are negotiated in-kernel — so
-desktop userspace is not required for CC/CV regulation or PD. The silent pack
-gauge still means there is no pack-temperature-informed current control. Exit paths: unplug
-(`dc1-charging-monitor.service` runs `/usr/libexec/dc1-charging-monitor`,
-which polls VBUS with ~6 s debounce and then powers off cleanly), a brief
-power-key press (warm reboot into the normal desktop), or a PMIC
-long-press hard reset (which also lands in the normal desktop). Opt out in
-Charging Profile or with `touch /var/lib/dc1/no-charging-mode`; journal tag
-`dc1-charging`.
+### Boot selection
 
-**Primary signal — the firmware boot cause.** MediaTek's preloader/LK
-writes a fresh console log every boot into reserved DRAM at physical
-`0x7ffbf000` (256 KiB, kept mapped by our DT as `log-store@7ffbf000`,
-root-readable via `/dev/mem` because `CONFIG_STRICT_DEVMEM` is off),
-carrying a line `BOOT_REASON: <n>` with the MTK enum 0 = power key,
-1 = USB charger insert, 2 = RTC alarm, 3 = watchdog, 4/5 = warm-reboot
-bypass, 8 = kpanic. `dc1-charging-generator` parses the LAST such line,
-voting only when the ring-tail sanity marker `jump to linux kernel
-64Bit` shows this ring actually reached the kernel handoff — stale or
-partial rings don't vote. Reason 1 plus VBUS enters charging mode
-authoritatively (no flag required); reasons 3/4/5 NEVER enter it even
-with a fresh flag — watchdog/warm-reboot bypasses must land in the normal
-desktop even when docked, and that asymmetry is exactly what makes the
-power-key exit work. Reasons 0/2/8, unknown codes, or an unreadable ring
-fall through to the deliberate fallback: the clean-poweroff heuristic —
-`dc1-poweroff-record.service`, requested only by `poweroff.target`, runs
-`/usr/libexec/dc1-poweroff-flag record` before shutdown and unmounting to write
-`/var/lib/dc1/poweroff-clean` (an epoch timestamp). Reboot, kexec and ordinary
-service stops never request recording; no undocumented reboot-marker files
-are needed. The flag is
-fresh for up to DC1_MAX_AGE, default 7 days (stale beyond that means
-"parked", not "docked"), which also degrades gracefully if a charger's
-ring value ever differs from enum expectations. The flag is consumed on
-every boot and generators never mutate this state (they re-run on
-daemon-reload).
+During `boot`, `dc1-boot-mode` runs after local mounts and before GPU and
+USB gadget setup. It uses [OpenRC's one-shot runlevel override](https://github.com/OpenRC/openrc/blob/0.64.3/src/openrc/rc.c)
+to select `dc1-charging`. It preserves explicit overrides and defaults to
+normal startup if the charging services are incomplete or if an unexpected
+service or link is present in the shared sysinit or boot runlevels.
 
-Two gates apply regardless of tier: `/var/lib/dc1/no-charging-mode`
-absent, `/var/lib/dc1/first-boot-apps-done` present — a system that has
-never finished provisioning always boots to the desktop, protecting the
-fresh-install-with-flash-cable-still-attached case that would otherwise
-present reason 1 and wake as silent dark glass — plus VBUS present
-(`/sys/class/power_supply/mt6375-charger/online` = 1; every charger
-driver is built-in, so sysfs exists before generators run).
-For an otherwise eligible charging boot, the generator allows up to three
-seconds for VBUS to become ready during initial PD negotiation. Opt-out,
-unprovisioned and watchdog/warm-reboot paths do not wait. Missing VBUS after
-that bounded wait still selects the desktop.
+The selector requires `/var/lib/dc1/first-boot-apps-done`, no
+`/var/lib/dc1/no-charging-mode` and no boot switch awaiting confirmation.
+It reads LK's fresh 256 KiB ring at `0x7ffbf000` in memory. The last
+`BOOT_REASON:` only counts if followed by `jump to linux kernel 64Bit`.
+Never publish raw ring contents.
 
-Inside the target the monitor sets `bl_power=4` on all frontlight channels
-as insurance,
-and runs `/usr/sbin/dc1-pwrkey`, which reads KEY_POWER evdev events
-directly because logind ignores the power key globally on this device
-(`HandlePowerKey=ignore` via
-`/etc/systemd/logind.conf.d/10-dc1-power.conf`) and `/etc` drop-ins
-outrank `/run`, so no volatile logind override could take. Kept units:
-PID 1 with its `RuntimeWatchdogSec=30s` feed (mandatory — LK arms a ~31 s
-SoC watchdog), journald, udevd, logind, `dc1-link-apk-keys`, and
-`dc1-rtcsync` (an OpenRC service that restores the clock floor from
-`/var/lib/dc1/clock-stamp` and writes the RTC after chronyd syncs);
-excluded are USB networking and its DHCP server, gdm/GNOME, NetworkManager,
-wpa_supplicant, sshd, Bluetooth, ModemManager, and the audio/display/
-frontlight/backlight/GPU/first-boot/boot-sync/update services.
+| LK reason | Decision |
+| --- | --- |
+| 1 (charger) | Eligible without a flag |
+| 3, 4 or 5 (watchdog or warm reboot) | Always boot normally |
+| 0, 2, 8, other, missing or incomplete | Require a clean-poweroff flag less than seven days old |
 
-Electrical facts worth keeping: there is **no in-kernel
-battery-temperature throttling of charge current** (see
-[thermal.md](thermal.md)); the device has **no charging LED**; and the
-frontlight setting does not establish panel power-off. The validation unit
-retained a firmware battery image while the panel probe stayed deferred
-before VDDI. A port that suspends its VBUS for
-longer than the ~6 s unplug debounce reads as unplugged; the resulting
-slow off/on cycle is harmless and by design.
+Only eligible boots wait up to three seconds for MT6375 `online=1` during
+PD negotiation. The boot service consumes `/var/lib/dc1/poweroff-clean`
+once on **every** boot, even a normal one. Restarting the service does
+not repeat selection.
 
-**2026-10-19 local-helper acceptance:** kernel r67, installed device APK r105,
-and the current charging helpers (including the r114 generator at `06708a0`)
-completed two real charger-insert boots. Both fresh LK rings reported reason
-`1` with the handoff marker. At 12 V and a local 500 mA charge cap, the first
-boot's twelve samples measured +466.9 to +489.0 mA into the battery. Both
-captures showed the charging target/monitor active and update, boot-sync,
-desktop, NetworkManager, remote login, USB gadget/DHCP and relevant sockets
-masked and inactive. Both frontlight channels read `bl_power=4`; the board
-NTC peaked at 28.7 °C and the hottest readable chip sensor at 37.5 °C.
+BusyBox runs `openrc shutdown` for poweroff and reboot alike.
+The [elogind shutdown hook](https://github.com/elogind/elogind/blob/v255.24/src/login/logind-dbus.c)
+stages an explicit poweroff intent in `/run`. The charging monitor uses
+`dc1-poweroff` for the same purpose without elogind. The OpenRC stop
+hook accepts the intent only during shutdown and within 90 seconds.
+Other elogind shutdown verbs cancel it. A direct BusyBox poweroff bypasses
+the intent hook, so only an authoritative charger reason qualifies next time.
 
-The journal recorded unplug-triggered poweroff after six offline ticks and
-successful clean-poweroff recording. Reconnection entered charging mode
-again. A physical KEY_POWER event then requested a warm reboot; the normal
-desktop returned with reason `4` and no clean-poweroff flag left behind.
-The owner reported the standard Android/MediaTek battery image and boot
-text before that key press. Full panel power-off therefore remains open.
-These measurements validate the local charging and exit paths at the low
-cap, not high-current thermals, pack-temperature enforcement, or a complete
-published artifact set. Keep release `hardware_verified=false` until the
-[published-release acceptance](../roadmap.md#published-release-acceptance)
-is completed.
+### Runlevel and exits
+
+The charging runlevel adds only `dc1-charging-monitor`, `dc1-rtcsync`
+and `dc1-battery-state` to sysinit and boot. The common GPU and gadget
+services skip setup. No USB networking, DHCP, NetworkManager, Bluetooth,
+remote login, SDDM, Plasma, boot sync or scheduled updates run. Preserve
+the existing hardware watchdog. A normal boot remains possible while
+connected to power.
+
+The monitor requires both `/run/dc1-charging-mode` and OpenRC softlevel
+`dc1-charging`. It sets each frontlight's `bl_power` to 4, leaving
+brightness intact. The display gate allows DRM to take over the retained
+firmware image. The guarded `dc1-charging-display --off` helper requests
+one white frame at the preferred 60 Hz mode, then disables the display.
+An unsuccessful handoff leaves both exits available.
+
+- The dedicated `dc1-pwrkey` evdev reader handles a short Power press
+  and requests a warm reboot. Reader failures retry after five seconds.
+- Seven consecutive one-second samples of `online=0` span six seconds
+  and request orderly poweroff. Unknown or incomplete readings and a
+  reconnect restart the count. A dock that drops VBUS for this long
+  also triggers poweroff.
+
+### Hardware evidence
+
+OpenRC boot selection, synthetic power-key events and unplug handling
+have offline coverage. Repeat entry, absence of network services, current,
+physical panel shutdown and **both** exits on one published release.
+Until then keep `hardware_verified=false`.
+
+The earlier postmarketOS test on 2026-10-19 used kernel r67, device r105
+and local r114 helpers. Two charger insertions produced LK reason 1.
+With a 12 V supply and 500 mA cap, twelve samples measured +466.9 to
++489.0 mA into the battery. The board NTC peaked at 28.7 °C and the
+hottest readable chip at 37.5 °C. Unplug triggered poweroff. Reconnection
+entered charging again and Power returned to the desktop with reason 4.
+Both frontlights reported off while the firmware battery image remained
+visible. Those results apply only to that implementation and low cap.
 
 ## RTC
 
@@ -378,12 +352,18 @@ systemd-managed s2idle cycles, including 237.2 seconds of recorded sleep.
 Each produced one RTC alarm interrupt and wake through PMIC parent IRQ 152;
 no power-key interrupt was recorded. See the [suspend record](suspend.md).
 
-Before timed testing, identify the RTC by name, check its wake-enable state
-and time, and refuse to overwrite an existing alarm. Synchronize a stale
-PMIC clock explicitly with `hwclock --systohc --utc --rtc /dev/rtc1` only
-after checking that device's identity and alarm state. Verify alarm readback
-and clear the alarm when finished. The installed driver's advertised date
-range ends on 2027-12-31; later dates need separate driver qualification.
-The ordinary RTC synchronization service continues using the default
-external RTC. `/dev/rtc0` is intentionally `root:clock` mode 0660; an
-unprivileged `hwclock` permission error is not a hardware failure.
+OpenRC `dc1-rtcsync` finds both clocks by their sysfs names. It keeps the
+external timekeeper current and, only after `chronyc -n tracking` reports
+normal synchronization, repairs a PMIC clock more than a second out.
+It requires exactly one `mt6397-rtc mt6358-rtc`, wake enabled, the known
+driver range, a supported system date and an empty `wakealarm`. It checks
+readback and shares `/run/dc1-rtc.lock` with the timed sleep test. The
+service checks after initial synchronization and then hourly. PMIC dates
+after 2027-12-31 require separate qualification.
+
+If preflight reports clock skew, verify system UTC and chrony first.
+Allow the updated service to synchronize on a normal boot and repeat
+`python3 tools/power/suspend-check.py`. Leave an existing alarm alone.
+An unprivileged `hwclock` permission error alone does not establish a
+clock failure. Follow the [controlled wake procedure](../../tools/power/README.md#timed-suspend-and-battery-comparison)
+only with recovery available.

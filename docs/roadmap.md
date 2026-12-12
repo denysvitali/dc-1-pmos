@@ -18,7 +18,7 @@ running image has exercised a change.
 | Bluetooth | Cold boot completes controller setup without repair; peer pairing and A2DP work | [Wireless](hw/wireless.md) |
 | USB gadget | A host gets ECM carrier and can SSH to the installed account at 172.16.42.1; initramfs binds the correct UDC without failed candidates | [USB](hw/usb.md) |
 | USB host | Matching modules, sink-host peripherals, Ethernet/storage/audio/UVC, repeated hotplug and gadget return pass the acceptance procedure | [Docking](usb-docking.md#hardware-acceptance-session) |
-| Charging display | Port the headless boot path to OpenRC with USB networking, remote login and the desktop off. Verify entry, display shutdown, charge current, unplug and power-key exits on one release | [Power hardware](hw/power.md) |
+| Charging display | Verify OpenRC charging entry, physical display shutdown, charge current, unplug and power-key exits on one release. Confirm USB networking, remote login and the desktop stay off | [Power hardware](hw/power.md) |
 | Audio route | With owner approval, a controlled physical PCM0/DL1 probe confirms both speaker channels | [Audio](hw/audio.md) |
 
 Do not close a whole subsystem row from a narrower result. Controller-up is
@@ -46,12 +46,11 @@ A development unit upgraded over time does not replace fresh-rootfs acceptance.
 
 ## Remaining features
 
-- **Suspend/resume:** repeat the opt-in s2idle cycle on the first tickless
-  kernel (`76fb6baa`, linux-dc1 7.4_rc6-r2); no suspend has run on it yet.
-  Then confirm physical relight/redraw and touch with verified RTC wake and
-  qualify owner power-key wake. Handle Wi-Fi resume failures, test the owner
-  opt-in screen-off cycle and measure battery current.
-  Keep automatic sleep disabled by default. See [suspend](hw/suspend.md).
+- Run the [timed suspend check](../tools/power/README.md#timed-suspend-and-battery-comparison)
+  on the current Alpine release with local recovery. Confirm physical
+  redraw, unlock, touch, Wi-Fi and power-key wake. Compare battery drain
+  against an equally long screen-off awake interval and exercise the owner
+  opt-in. Keep [automatic sleep](hw/suspend.md) disabled by default.
 - **Installer touch:** on `76fb6baa` the pen registers before the
   touchscreen. Tap through the installer's touch UI with a finger (not the
   pen) on an installer built for that kernel. See [input](hw/input.md#touchscreen).

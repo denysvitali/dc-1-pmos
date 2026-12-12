@@ -2,7 +2,7 @@
 # dc1-rtcsync -- keep the hardware RTC tracking the synced system clock.
 #
 # chronyd runs as the unprivileged chrony user, so its rtcsync directive is a
-# silent no-op (writing /dev/rtc needs root). hwclock --systohc runs only at a
+# silent no-op (writing /dev/rtc needs root). The hwclock service runs only at a
 # clean OpenRC shutdown, which `reboot -f` and a hard power-cut both bypass.
 # The s35390a RTC on this board comes up at the factory 2000-01-01 after a
 # power loss, so without a periodic write-back every such reboot starts with a
@@ -37,6 +37,8 @@ build_ref="${DC1_CLOCK_BUILD_REF:-/usr/lib/os-release}"
 pidfile="/run/dc1-rtcsync.pid"
 stamp_interval=600
 rtc_interval=3600
+rtc_class=/sys/class/rtc
+rtc_lock=/run/dc1-rtc.lock
 
 depend() {
 	need localmount
@@ -75,9 +77,61 @@ save_stamp() {
 }
 
 clock_synced() {
-	# Without chrony there is nothing to ask; keep the plain periodic write.
-	command -v chronyc >/dev/null 2>&1 || return 0
 	chronyc -n tracking 2>/dev/null | grep -q '^Leap status *: Normal'
+}
+
+# Do not assume probe order. In particular, never let a missing external
+# timekeeper turn its ordinary write-back into an unguarded PMIC write.
+rtc_by_name() {
+	match=
+	for rtc in "$rtc_class"/rtc[0-9]*; do
+		[ "$(cat "$rtc/name" 2>/dev/null)" = "$1" ] || continue
+		[ -z "$match" ] || return 1
+		match=$rtc
+	done
+	[ -n "$match" ] && echo "$match"
+}
+
+wake_clock_close() {
+	[ "$epoch" -ge $((utc - 1)) ] && [ "$epoch" -le $((utc + 1)) ]
+}
+
+sync_wake_clock() {
+	# The timed suspend check holds the same lock from preflight to resume.
+	flock -n 9 || return 0
+	pmic=$(rtc_by_name 'mt6397-rtc mt6358-rtc') || return 0
+	[ "$(cat "$pmic/device/power/wakeup")" = enabled ] || return 0
+	[ "$(cat "$pmic/range")" = '[-2208988800,1830297599]' ] || return 0
+	utc=$(date +%s) || return 0
+	[ "$utc" -ge 1735689600 ] && [ "$utc" -lt 1830297599 ] || return 0
+	epoch=$(cat "$pmic/since_epoch") || return 0
+	case $epoch in ''|*[!0-9]*) return 0 ;; esac
+	wake_clock_close && return 0
+	alarm=$(cat "$pmic/wakealarm") || return 0
+	[ -z "$alarm" ] || return 0
+	if ! hwclock -u -w -f "/dev/${pmic##*/}" ||
+		! epoch=$(cat "$pmic/since_epoch") || ! utc=$(date +%s) || ! wake_clock_close; then
+		logger -t dc1-rtcsync "PMIC clock synchronization failed"
+	fi
+}
+
+sync_clocks() {
+	# Preserve periodic external writes without chrony. Only a confirmed
+	# chrony sync may set the alarm clock or lower a future clock stamp.
+	synced=no
+	if command -v chronyc >/dev/null 2>&1; then
+		clock_synced || return 1
+		synced=yes
+	fi
+	if external=$(rtc_by_name 'rtc-s35390a 8-0030'); then
+		hwclock -u -w -f "/dev/${external##*/}" 2>/dev/null
+	fi
+	if [ "$synced" = yes ]; then
+		sync_wake_clock 9>"$rtc_lock"
+		save_stamp force
+	else
+		save_stamp
+	fi
 }
 
 sync_loop() {
@@ -101,12 +155,9 @@ sync_loop() {
 			save_stamp
 			last_stamp=$now
 		fi
-		if clock_synced &&
-			{ [ "$last_rtc" -eq 0 ] ||
+		if { [ "$last_rtc" -eq 0 ] ||
 			  [ $((now - last_rtc)) -ge "$rtc_interval" ] ||
-			  [ "$now" -lt "$last_rtc" ]; }; then
-			hwclock -u --systohc 2>/dev/null
-			save_stamp force
+			  [ "$now" -lt "$last_rtc" ]; } && sync_clocks; then
 			last_rtc=$now
 			last_stamp=$now
 		fi

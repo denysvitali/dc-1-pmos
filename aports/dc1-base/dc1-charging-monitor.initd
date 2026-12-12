@@ -1,0 +1,19 @@
+#!/sbin/openrc-run
+
+description="Monitor DC-1 charger removal and the power key during a charging boot"
+command="/usr/libexec/dc1-charging-monitor"
+command_background="yes"
+pidfile="/run/dc1-charging-monitor.pid"
+
+depend() {
+	need localmount
+	# Even a failed display handoff must leave both exit paths available.
+	after dc1-display-gate
+}
+
+start_pre() {
+	if [ "${RC_RUNLEVEL:-}" != dc1-charging ] || [ ! -f /run/dc1-charging-mode ]; then
+		eerror "Refusing to start outside a DC-1 charging boot"
+		return 1
+	fi
+}

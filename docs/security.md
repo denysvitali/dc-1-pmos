@@ -67,9 +67,12 @@ installer credentials.
 
 ## When plugged in
 
-Alpine does not ship the legacy headless charging mode. Expect normal
-desktop and network services, including configured SSH access, when the
-tablet boots on charger insertion.
+The experimental [charging runlevel](hw/power.md#charging-mode) skips the USB
+network gadget and leaves DHCP, NetworkManager, SSH, Bluetooth, scheduled
+updates and Plasma off. A normal boot can still occur with power attached,
+including during setup or recovery from a watchdog reset. Configured access
+services start on a normal boot. Use the SSH settings below to control them
+independently of charger detection.
 
 ## Disabling SSH
 

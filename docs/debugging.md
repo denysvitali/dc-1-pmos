@@ -166,8 +166,10 @@ This 256 KiB ring is reset before LK falls back, so it normally holds
 the log of the slot that **succeeded**; a failed slot's persisted log is
 in `expdb` (raw first ~16 MiB, read the tail of the printable view).
 For the boot reason, use the last `BOOT_REASON:` entry only if the fresh
-ring contains the LK handoff tail marker. Alpine boots normally on charger
-insertion. See [the earlier charging implementation](hw/power.md#charging-mode).
+ring contains the LK handoff tail marker after it. For a charging boot,
+check `/run/dc1-charging-mode`, `/run/openrc/softlevel` and the
+`dc1-charging` syslog tag. The runlevel must be `dc1-charging` before
+the monitor acts. See the [boot selection rules](hw/power.md#charging-mode).
 Use the LK logs for failed boots. Pstore is unreliable on this port.
 
 **Watch what rotates the kernel ring.** Loud per-second log sources evict
@@ -201,7 +203,7 @@ noted):
 | Flag | Effect when present | Consumed by |
 | --- | --- | --- |
 | `/var/lib/dc1/no-auto-update` | The weekly `dc1-update` skips its `apk update`/`apk upgrade` and parity report | `dc1-update` |
-| `/var/lib/dc1/no-charging-mode` | Legacy preference only. Alpine boots normally either way | Preserved by `dc1-migrate` |
+| `/var/lib/dc1/no-charging-mode` | Always start the normal runlevel on charger insertion | Charging Profile → Headless charging, preserved by `dc1-migrate` |
 
 State files (not opt-outs; do not create by hand):
 
@@ -229,4 +231,4 @@ OpenRC services and helpers
 | `dc1-screen-backlight` | Mirrors DRM connector DPMS state onto both frontlight `bl_power` files |
 | `dc1-display-gate` | Panel power-on sequencing gate at boot |
 | `dc1-launch-boost` | OpenRC service: two seconds of uclamp.min 1024 for each freshly exec'd desktop application ([plasma-mobile.md](plasma-mobile.md)) |
-| `dc1-rtcsync` | OpenRC service: at boot raises a 2000 clock to the newest of the image build time and `/var/lib/dc1/clock-stamp` (never steps back), then refreshes the stamp every 10 min and writes the RTC once chronyd is synchronised and hourly after |
+| `dc1-rtcsync` | OpenRC service: at boot raises a 2000 clock to the newest of the image build time and `/var/lib/dc1/clock-stamp` (never steps back), then refreshes the stamp every 10 min and checks [both clocks](hw/power.md#rtc) after chrony sync and hourly afterwards |

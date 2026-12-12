@@ -21,6 +21,8 @@ import time
 SYSFS = os.environ.get("DC1_SLEEP_SYSFS", "/sys")
 COMMAND = os.environ.get("DC1_SLEEP_COMMAND", "/usr/bin/loginctl")
 ENABLE_FILE = os.environ.get("DC1_SLEEP_ENABLE_FILE", "/var/lib/dc1/enable-auto-suspend")
+RUN = os.environ.get("DC1_SLEEP_RUN", "/run")
+STATE = os.path.dirname(ENABLE_FILE)
 DELAY = float(os.environ.get("DC1_SLEEP_DELAY", "60"))
 POLL = float(os.environ.get("DC1_SLEEP_POLL", "0.5"))
 
@@ -48,6 +50,14 @@ def ready_to_sleep():
         return False
     if read(f"{SYSFS}/class/power_supply/mt6375-charger/online") != "0":
         return False
+    if read(f"{SYSFS}/class/power_supply/mt6358-fg/status") != "Discharging":
+        return False
+    if read(f"{SYSFS}/power/mem_sleep") != "[s2idle]":
+        return False
+    if any(os.path.lexists(path) for path in (
+            f"{RUN}/dc1-boot-sync.pending", f"{STATE}/boot-sync-attempted",
+            f"{STATE}/local-kernel/pending.json")):
+        return False
     lights = glob.glob(f"{SYSFS}/class/backlight/*/bl_power")
     return bool(lights) and all(read(path) == "4" for path in lights)
 
@@ -57,30 +67,45 @@ def main():
         raise ValueError("sleep delay and poll interval must be positive")
 
     since = None
+    last_success = None
     attempted = False
     while True:
         state = screen_state()
         if state == "on":
-            since = None
+            since = last_success = None
             attempted = False
-        elif state != "off" or not ready_to_sleep():
+        elif state != "off" or attempted:
             since = None
-        elif not attempted:
-            now = time.monotonic()
-            if since is None:
-                since = now
-            elif now - since >= DELAY:
+        else:
+            # A manual suspend during this blank cycle counts too. An
+            # external wake should never lead straight back into sleep.
+            success = read(f"{SYSFS}/power/suspend_stats/success")
+            if not success or not success.isdecimal():
+                since = None
+            elif last_success is not None and last_success != success:
                 attempted = True
-                print("dc1-sleep-on-blank: requesting suspend", file=sys.stderr, flush=True)
-                try:
-                    result = subprocess.run([COMMAND, "suspend"], check=False)
-                    if result.returncode:
-                        print(f"dc1-sleep-on-blank: suspend returned {result.returncode}",
-                              file=sys.stderr, flush=True)
-                except OSError as error:
-                    print(f"dc1-sleep-on-blank: suspend request failed: {error}",
-                          file=sys.stderr, flush=True)
+            else:
+                last_success = success
+                if not ready_to_sleep():
+                    since = None
+                elif since is None:
+                    since = time.monotonic()
+                elif time.monotonic() - since >= DELAY:
+                    attempted = True
+                    request_suspend()
         time.sleep(POLL)
+
+
+def request_suspend():
+    print("dc1-sleep-on-blank: requesting suspend", file=sys.stderr, flush=True)
+    try:
+        result = subprocess.run([COMMAND, "suspend"], check=False, timeout=15)
+        if result.returncode:
+            print(f"dc1-sleep-on-blank: suspend returned {result.returncode}",
+                  file=sys.stderr, flush=True)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        print(f"dc1-sleep-on-blank: suspend request failed: {error}",
+              file=sys.stderr, flush=True)
 
 
 if __name__ == "__main__":

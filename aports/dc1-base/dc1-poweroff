@@ -1,0 +1,9 @@
+#!/bin/sh
+# The charging runlevel has no elogind. Use the same explicit intent as
+# its poweroff hook, then let BusyBox PID 1 run the normal shutdown sequence.
+set -eu
+/usr/libexec/dc1-boot-mode poweroff || :
+if ! /sbin/poweroff; then
+	/usr/libexec/dc1-boot-mode halt || :
+	exit 1
+fi

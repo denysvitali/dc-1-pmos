@@ -93,6 +93,7 @@ struct boost {
 	pid_t launched;
 	uid_t uid;
 	unsigned int prior;
+	unsigned long long leader_start; /* exec preserves the original fork time */
 	unsigned long long since; /* boot clock ticks, one tick early */
 	double until;             /* monotonic seconds */
 };
@@ -372,9 +373,22 @@ static void refresh_apps(double now)
 				apps[i].last = old[j].last;
 }
 
+/* An exec can arrive many ticks after fork, especially after refreshing
+ * desktop entries. Include that exact original process without widening
+ * the window for unrelated tasks. A recycled PID is a different process. */
+static int boost_candidate(const struct boost *b, long id, unsigned long long start,
+			   unsigned long long limit)
+{
+	if (!start)
+		return 0;
+	if (id == b->launched)
+		return start == b->leader_start;
+	return start >= b->since && start < limit;
+}
+
 static void end_boost(struct boost *b)
 {
-	unsigned long long since = b->since, limit = ~0ULL;
+	unsigned long long limit = ~0ULL;
 	char path[64];
 	struct dirent *pe;
 	DIR *proc;
@@ -401,7 +415,7 @@ static void end_boost(struct boost *b)
 		if (stat(path, &st) || st.st_uid != b->uid)
 			continue;
 		snprintf(path, sizeof(path), "/proc/%ld/stat", pid);
-		if (start_ticks(path) < since)
+		if (!boost_candidate(b, pid, start_ticks(path), ~0ULL))
 			continue;
 		snprintf(path, sizeof(path), "/proc/%ld/task", pid);
 		tasks = opendir(path);
@@ -416,7 +430,7 @@ static void end_boost(struct boost *b)
 				continue;
 			snprintf(path, sizeof(path), "/proc/%ld/task/%ld/stat", pid, tid);
 			start = start_ticks(path);
-			if (start >= since && start < limit &&
+			if (boost_candidate(b, tid, start, limit) &&
 			    !set_util_min((pid_t)tid, b->prior))
 				reset++;
 		}
@@ -472,7 +486,9 @@ static void on_exec(pid_t pid)
 	/* Already boosted (the shell's own launch boost), or not ours to touch. */
 	if (!slot || get_util_min(pid, &prior) || prior >= BOOST)
 		return;
-	if (!rate_allows(now))
+	snprintf(path, sizeof(path), "/proc/%d/stat", pid);
+	slot->leader_start = start_ticks(path);
+	if (!slot->leader_start || !rate_allows(now))
 		return;
 	slot->since = boot_ticks() - 1; /* start times are truncated to ticks */
 	if (set_util_min(pid, BOOST))

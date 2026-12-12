@@ -11,9 +11,9 @@ Plug any USB-C source. Power Delivery is negotiated in the kernel (the
 port declares 5 V/3 A, 9 V/3 A, 12 V/3 A sink capabilities; a 12 V
 contract has been verified end-to-end), and the charger autonomously
 runs CC/CV to the pack's 4.35 V limit — no userspace required. There is
-no charging LED. Check measured current once booted. The headless charging
-tests in the hardware record used a legacy systemd image. The OpenRC image
-can start the full desktop and networking when connected to a charger.
+no charging LED. Check measured current once booted. After first setup,
+charger insertion can start the experimental [OpenRC charging
+mode](installation.md#charging-mode). Press Power briefly to return to Plasma.
 
 Open **Settings → Charging Profile** to see the negotiated profile, the
 source's advertised fixed/PPS profiles, the programmed input and pack
@@ -24,7 +24,7 @@ only what the tablet presently consumes. If the panel says **5 V fallback**,
 reconnect the cable; a healthy PD attach automatically selects the
 highest-power compatible fixed profile (12 V/3 A on a capable source).
 The same panel selects the live **Measured default (3.15 A)** or
-**Conservative (2.00 A)** target and controls Automatic updates
+**Conservative (2.00 A)** target and controls Headless charging, Automatic updates
 and the opt-in Automatic sleep policy. These policy changes require
 authorization.
 
@@ -106,10 +106,12 @@ cycle has not been repeated on that kernel, and neither that saving nor the
 cost of the compositor and app-launch CPU boosts has been measured as battery
 current; see the [performance reference](hw/performance.md).
 
-The packaged PMIC RTC now provides timed wake for controlled tests. The
-external RTC retains timekeeping; its faulty alarm route stays disabled.
-Identify the PMIC RTC and verify its clock, alarm and wake-enable state before
-testing. Restore the previous sleep policy and clear the alarm afterwards.
+Run `python3 tools/power/suspend-check.py` from the repository for a
+read-only check of the PMIC alarm clock and sleep prerequisites.
+`--baseline 120` measures two minutes of screen-off battery use while
+awake without setting an alarm. For a real wake test and paired battery
+measurements, arrange local recovery first and follow the
+[timed test procedure](../tools/power/README.md#timed-suspend-and-battery-comparison).
 
 ## Automatic sleep
 
@@ -122,9 +124,10 @@ suspend on the installed kernel, turn on **Settings → Charging Profile →
 Automatic sleep**. This starts the opt-in `dc1-sleep-on-blank` service
 immediately and persists across boots. It requests suspend after the DRM
 screen and both frontlights have been off for 60 seconds **on battery**.
-It makes one attempt per screen-off
-cycle, so a failed suspend or immediate wake cannot trap the device in a
-sleep loop. Plugged-in devices stay awake. Turning the switch off removes
+It waits for the fuel gauge to confirm discharge and defers while a
+kernel switch is pending. A manual sleep during the same blank period or
+a failed automatic attempt prevents another attempt until the screen
+turns on. Plugged-in devices stay awake. Turning the switch off removes
 the opt-in and stops the helper immediately.
 
 The equivalent root commands are:

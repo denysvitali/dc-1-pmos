@@ -13,6 +13,7 @@ depend() {
 }
 
 start() {
+	[ ! -e /run/dc1-charging-mode ] || return 0
 	ebegin "Bringing up the Mali-G57 GPU"
 
 	modprobe panfrost 2>/dev/null \

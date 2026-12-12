@@ -300,12 +300,22 @@ The old GNOME screenshot and overview bindings were session-specific.
 
 ## Charging mode
 
-Vanilla Alpine boots normally when USB power starts the tablet. It does
-not ship the legacy headless charging target. Expect the usual desktop,
-networking and configured login services to start. The Charging Profile
-app still controls charge current and preserves the legacy charging-mode
-preference for migration. See [power](power.md) for the current controls
-and [the hardware record](hw/power.md#charging-mode) for earlier tests.
+After first-boot setup, connecting power to a powered-off tablet can start
+**Headless charging**. This experimental mode leaves Plasma, networking
+and SSH off. There is no charging LED. A dark panel or a lingering firmware
+battery image alone cannot confirm charging.
+
+- Press Power briefly to reboot into the usual desktop, even while plugged in.
+- Unplug for at least six seconds to request an orderly poweroff.
+- To always boot normally, turn off **Charging Profile → Headless charging**.
+  The existing `/var/lib/dc1/no-charging-mode` preference is respected.
+
+First setup, a pending kernel switch and watchdog or warm reboots use the
+normal boot path. If the boot reason is unavailable, a clean poweroff less
+than seven days ago can qualify a boot with external power. Normal boots
+start the usual network services. The OpenRC path still needs a complete
+charger-insertion and exit test on a published image. See the
+[selection rules and hardware record](hw/power.md#charging-mode).
 
 ## Recovery notes
 

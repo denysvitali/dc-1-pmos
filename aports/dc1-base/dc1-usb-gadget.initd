@@ -42,6 +42,7 @@ ensure_ecm() {
 }
 
 start() {
+	[ ! -e /run/dc1-charging-mode ] || return 0
 	ebegin "Bringing up the DC-1 USB gadget"
 
 	# The system initramfs mounts proc/sysfs/devtmpfs but NOT configfs, and
@@ -137,6 +138,7 @@ unbind() {
 }
 
 stop() {
+	[ ! -e /run/dc1-charging-mode ] || return 0
 	ebegin "Stopping the DC-1 USB gadget"
 	[ -d "$G" ] && unbind
 	eend 0

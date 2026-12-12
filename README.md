@@ -82,9 +82,9 @@ model and records sourced board specifications.
   use `sudo touch /var/lib/dc1/no-auto-update`. For a manual upgrade, use
   `sudo dc1-migrate upgrade`.
 - **Charging** is handled in the kernel. Open **Charging Profile** to see
-  charger state or change the current target. Alpine has no headless charging
-  mode yet. Connecting power may boot the full desktop with networking.
-  See [battery and charging](docs/power.md).
+  charger state, change the current target or turn off experimental
+  [headless charging](docs/installation.md#charging-mode). When a charger
+  starts the tablet in that mode, press Power to reboot into Plasma.
 - **USB docks:** see the [docking guide](docs/usb-docking.md) for USB 2.0 peripheral coverage and compatibility limits. Optional drivers ship in the matching kernel modules APK.
 - **Offline use is supported.** Network loss does not trigger automatic reboots.
 - **Installed-system access uses authenticated SSH.** SSH listens on port

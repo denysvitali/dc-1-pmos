@@ -152,7 +152,7 @@ class GpuSettingsWindow:
 
     def __init__(self, app):
         self._status = None
-        self._busy = False
+        self._busy = True
         self._write_id = 0
         self._pending = None
         self._building = True
@@ -201,6 +201,7 @@ class GpuSettingsWindow:
                 "Performance · pinned 1.1 GHz",
             ])
         )
+        self._preset_row.set_selected(Gtk.INVALID_LIST_POSITION)
         self._preset_row.connect("notify::selected", self._on_preset)
         presets.add(self._preset_row)
 
@@ -228,10 +229,16 @@ class GpuSettingsWindow:
         self._error_row = error_row()
         error.add(self._error_row)
 
-        self._reload()
+        # Let GTK present the panel while the status helper reads devfreq.
+        # Keep the controls inert until we know the actual operating points.
+        self._controls = (presets, limits)
+        for group in self._controls:
+            group.set_sensitive(False)
+        self._current_row.set_subtitle("Reading…")
         self._building = False
         self._poll_id = GLib.timeout_add(500, self._tick)
         self.window.connect("close-request", self._on_close)
+        threading.Thread(target=self._read_status, name="dc1-gpu-status", daemon=True).start()
 
     def _set_error(self, message):
         if message:
@@ -240,14 +247,21 @@ class GpuSettingsWindow:
         else:
             self._error_row.set_visible(False)
 
-    def _reload(self):
+    def _read_status(self, write_error=""):
+        # Runs in the initial worker or the same worker as the write.
         code, out, err = run_helper(["status"])
+        GLib.idle_add(self._status_done, code, out, err, write_error)
+
+    def _status_done(self, code, out, err, write_error):
+        self._busy = False
+        if self._closed or self._pending is not None:
+            return False
         if code != 0:
-            self._set_error(err.strip() or "Could not read GPU frequency.")
+            self._set_error(write_error or err.strip() or "Could not read GPU frequency.")
             self._current_row.set_subtitle("unavailable")
             self._floor_row.set_subtitle("unavailable")
             self._governor_row.set_subtitle("unavailable")
-            return
+            return False
         status = parse_status(out)
         self._status = status
         self._current_row.set_subtitle(mhz(status["cur_freq"]))
@@ -259,7 +273,10 @@ class GpuSettingsWindow:
         self._governor_row.set_subtitle(gov)
         self._fill_limit_rows(status)
         self._select_preset(status["min_freq"], status["max_freq"])
-        self._set_error("")
+        for group in self._controls:
+            group.set_sensitive(bool(status["opps"]))
+        self._set_error(write_error)
+        return False
 
     def _fill_limit_rows(self, status):
         opps = status["opps"]
@@ -341,21 +358,10 @@ class GpuSettingsWindow:
                 code, _out, err = run_helper(
                     ["set", str(min_hz), str(max_hz)], privileged=True
                 )
-            GLib.idle_add(self._write_done, code, err)
-            return False
+            error = (err.strip() or "Could not set GPU frequency.") if code else ""
+            self._read_status(error)
 
         threading.Thread(target=work, name="dc1-gpu-freq-set", daemon=True).start()
-        return False
-
-    def _write_done(self, code, err):
-        self._busy = False
-        if self._closed:
-            return False
-        if code != 0:
-            self._set_error((err or "Could not set GPU frequency.").strip())
-        else:
-            self._set_error("")
-        self._reload()
         return False
 
     def _tick(self):

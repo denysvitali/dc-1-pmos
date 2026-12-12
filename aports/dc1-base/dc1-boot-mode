@@ -1,0 +1,137 @@
+#!/bin/sh
+# Select a one-boot OpenRC runlevel. Keep decide() read-only: only the boot
+# service consumes the shutdown flag, once, including on normal boots.
+set -eu
+state=/var/lib/dc1
+run=/run
+levels=/etc/runlevels
+initdir=/etc/init.d
+online=/sys/class/power_supply/mt6375-charger/online
+openrc=/sbin/openrc
+libexec=/usr/libexec
+powerkey=/usr/sbin/dc1-pwrkey
+
+# LK writes a fresh 256 KiB console ring in reserved DRAM at each boot.
+# Parse the stream locally. Never save it or pass it as a command argument.
+read_ring() {
+	dd if=/dev/mem bs=4096 skip=$((0x7ffbf000 / 4096)) count=64 2>/dev/null
+}
+
+boot_reason() {
+	read_ring | tr '\000\r' '\n\n' | LC_ALL=C awk '
+		/BOOT_REASON:/ {
+			# A malformed final record invalidates any earlier vote.
+			reason = ""
+			tail = 0
+			sub(/^.*BOOT_REASON:[[:space:]]*/, "")
+			if ($0 ~ /^[0-9]+([[:space:]]|$)/) reason = $1
+		}
+		/jump to linux kernel 64Bit/ { tail = 1 }
+		END { if (tail && reason != "") print reason }
+	'
+}
+
+fresh_poweroff() {
+	stamp=$(cat "$state/poweroff-clean" 2>/dev/null) || return 1
+	case $stamp in ''|0*|*[!0-9]*) return 1 ;; esac
+	[ "${#stamp}" -le 10 ] || return 1
+	now=$(date +%s) || return 1
+	[ "$now" -ge "$stamp" ] && [ $((now - stamp)) -lt 604800 ]
+}
+
+decide() {
+	[ ! -e "$state/no-charging-mode" ] && [ -f "$state/first-boot-apps-done" ] || return 1
+	# A kernel awaiting confirmation needs a normal boot and boot sync.
+	[ ! -e "$state/boot-sync-attempted" ] && [ ! -e "$state/local-kernel/pending.json" ] || return 1
+	case $(boot_reason) in
+		1) ;;
+		3|4|5) return 1 ;;
+		*) fresh_poweroff || return 1 ;;
+	esac
+
+	# PD negotiation can briefly hide VBUS. Only eligible boots wait.
+	left=3
+	while [ "$(cat "$online" 2>/dev/null || :)" != 1 ]; do
+		[ "$left" -gt 0 ] || return 1
+		sleep 1
+		left=$((left - 1))
+	done
+}
+
+charging_ready() {
+	# Do not replace an explicit boot override or start an incomplete or
+	# locally extended charging runlevel under a promise of no networking.
+	[ ! -e "$run/openrc/krunlevel" ] || return 1
+	[ -x "$powerkey" ] && [ -x "$libexec/dc1-charging-monitor" ] &&
+		[ -x "$libexec/dc1-poweroff" ] || return 1
+	for svc in dc1-charging-monitor dc1-rtcsync dc1-battery-state; do
+		link=$levels/dc1-charging/$svc
+		[ "$(readlink "$link")" = "/etc/init.d/$svc" ] && [ -x "$initdir/$svc" ] || return 1
+	done
+	for link in "$levels"/dc1-charging/*; do
+		case ${link##*/} in
+			dc1-charging-monitor|dc1-rtcsync|dc1-battery-state) ;;
+			*) return 1 ;;
+		esac
+	done
+	# Both shared runlevels remain active. A locally added service can
+	# also pull in networking indirectly, even under an unfamiliar name.
+	for link in "$levels"/boot/* "$levels"/sysinit/*; do
+		[ -L "$link" ] || return 1
+		svc=${link##*/}
+		[ "$(readlink "$link")" = "/etc/init.d/$svc" ] || return 1
+		case ${link#"$levels"/} in
+			sysinit/cgroups|sysinit/devfs|sysinit/dmesg|sysinit/udev|sysinit/udev-trigger|sysinit/udev-settle|\
+			boot/root|boot/loopback|boot/modules|boot/sysctl|boot/hostname|boot/bootmisc|boot/seedrng|boot/syslog|\
+			boot/localmount|boot/dc1-boot-mode|boot/dc1-display-gate|boot/dc1-gpu|boot/dc1-usb-gadget) ;;
+			*) return 1 ;;
+		esac
+	done
+}
+
+select_mode() {
+	[ "${RC_RUNLEVEL:-}" = boot ] || return 0
+	# /run is a tmpfs. Restarting this service must not revisit the vote.
+	mkdir "$run/dc1-boot-selected" 2>/dev/null || return 0
+	choice=default
+	if decide && charging_ready; then choice=dc1-charging; fi
+	rm -f "$state/poweroff-clean" || return 1
+	[ "$choice" = dc1-charging ] || return 0
+	: >"$run/dc1-charging-mode"
+	if ! "$openrc" --override dc1-charging; then
+		rm -f "$run/dc1-charging-mode"
+		return 1
+	fi
+}
+
+# BusyBox init uses "openrc shutdown" for poweroff AND reboot. Only the
+# explicit elogind poweroff hook or our unplug action can stage an intent.
+# A crashed or cancelled shutdown leaves no persistent flag.
+shutdown_intent() {
+	rm -f "$run/dc1-poweroff-requested"
+	[ "$1" = poweroff ] || return 0
+	cut -d. -f1 /proc/uptime >"$run/dc1-poweroff-requested"
+}
+
+finish_shutdown() {
+	[ "${RC_RUNLEVEL:-}" = shutdown ] && [ "${RC_GOINGDOWN:-}" = YES ] || return 0
+	rm -f "$state/poweroff-clean"
+	[ "${RC_REBOOT:-NO}" = NO ] || return 0
+	request=$(cat "$run/dc1-poweroff-requested" 2>/dev/null) || return 0
+	rm -f "$run/dc1-poweroff-requested"
+	case $request in ''|*[!0-9]*) return 0 ;; esac
+	uptime=$(cut -d. -f1 /proc/uptime)
+	[ "$uptime" -ge "$request" ] && [ $((uptime - request)) -le 90 ] || return 0
+	mkdir -p "$state"
+	date +%s >"$state/.poweroff-clean.tmp"
+	mv -f "$state/.poweroff-clean.tmp" "$state/poweroff-clean"
+}
+
+# Tests source the functions and substitute synthetic files and commands.
+[ "${DC1_BOOT_MODE_LIB:-}" != 1 ] || return 0
+case ${1:-} in
+	select) select_mode ;;
+	shutdown) finish_shutdown ;;
+	poweroff|reboot|halt|kexec) shutdown_intent "$1" ;;
+	*) exit 2 ;;
+esac

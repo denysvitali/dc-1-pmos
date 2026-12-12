@@ -16,7 +16,7 @@ echo 'dc1:x:1000:1000::/home/dc1:/bin/sh' >"$root/etc/passwd"
 echo 'dc1:!:::::::' >"$root/etc/shadow"
 conf=$root/etc/sddm.conf.d/10-dc1.conf
 cp "$here/../../aports/dc1-desktop/sddm-dc1.conf" "$conf"
-for svc in udev udev-trigger localmount dc1-display-gate dc1-gpu dc1-usb-gadget \
+for svc in udev udev-trigger localmount dc1-boot-mode dc1-charging-monitor dc1-display-gate dc1-gpu dc1-usb-gadget \
 	dbus elogind networkmanager crond dc1-audio dc1-bluetooth dc1-frontlight \
 	dc1-screen-backlight dc1-rtcsync dc1-battery-state dc1-boot-sync \
 	dc1-launch-boost dc1-first-boot sddm sshd hwdrivers; do
@@ -26,13 +26,23 @@ for svc in dbus pipewire pipewire-pulse wireplumber; do
 	touch "$root/etc/user/init.d/$svc"
 done
 chmod 755 "$root"/etc/init.d/* "$root"/etc/user/init.d/*
+mkdir -p "$root/etc/runlevels/dc1-charging" "$root/usr/libexec/elogind/system-shutdown" "$root/usr/sbin"
+for svc in dc1-charging-monitor dc1-rtcsync dc1-battery-state; do
+	ln -s "/etc/init.d/$svc" "$root/etc/runlevels/dc1-charging/$svc"
+done
+for helper in dc1-boot-mode dc1-poweroff dc1-charging-monitor dc1-charging-display; do
+	touch "$root/usr/libexec/$helper"
+done
+touch "$root/usr/sbin/dc1-pwrkey"
+chmod 755 "$root"/usr/libexec/dc1-* "$root/usr/sbin/dc1-pwrkey"
+ln -s ../../dc1-boot-mode "$root/usr/libexec/elogind/system-shutdown/dc1-boot-mode"
 # Package hooks can create links before the builder runs.
 ln -s /etc/init.d/sshd "$root/etc/runlevels/default/sshd"
 mv "$root/etc/init.d/sddm" "$root/etc/init.d/display-manager"
 ln -s /etc/init.d/display-manager "$root/etc/init.d/sddm"
 
 sh "$setup" "$root"
-for pair in sysinit/udev-trigger boot/dc1-display-gate default/sddm \
+for pair in sysinit/udev-trigger boot/dc1-boot-mode boot/dc1-display-gate default/sddm \
 	default/dc1-boot-sync default/dc1-launch-boost default/crond; do
 	[ "$(readlink "$root/etc/runlevels/$pair")" = "/etc/init.d/${pair##*/}" ] ||
 		fail "missing $pair"
@@ -56,7 +66,10 @@ reject() {
 	grep -qF "$1" "$tmp/log" || { cat "$tmp/log" >&2; fail "expected $1"; }
 }
 
-for svc in init.d/dc1-launch-boost init.d/sshd user/init.d/dbus user/init.d/pipewire-pulse; do
+ln -s /etc/init.d/networkmanager "$root/etc/runlevels/dc1-charging/networkmanager"
+reject dc1-charging/networkmanager
+rm "$root/etc/runlevels/dc1-charging/networkmanager"
+for svc in init.d/dc1-charging-monitor init.d/dc1-boot-mode init.d/dc1-launch-boost init.d/sshd user/init.d/dbus user/init.d/pipewire-pulse; do
 	mv "$root/etc/$svc" "$tmp/service"
 	reject "/etc/$svc"
 	mv "$tmp/service" "$root/etc/$svc"
@@ -67,7 +80,7 @@ chmod 755 "$root/etc/init.d/networkmanager"
 ln -sfn /bin/sh "$root/etc/init.d/sddm"
 reject /etc/init.d/sddm
 ln -sfn display-manager "$root/etc/init.d/sddm"
-for svc in sshd crond; do
+for svc in sshd crond networkmanager local; do
 	ln -s "/etc/init.d/$svc" "$root/etc/runlevels/boot/$svc"
 	reject "boot/$svc"
 	rm "$root/etc/runlevels/boot/$svc"

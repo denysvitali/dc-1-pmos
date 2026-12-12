@@ -10,6 +10,7 @@ to the wheel group.
 
 from pathlib import Path
 import sys
+import threading
 
 import gi
 gi.require_version("Gtk", "4.0")
@@ -57,8 +58,12 @@ class Brightness:
         except GLib.Error:
             self._kde = None
         if self._kde is not None:
-            self.maximum = max(1, self._kde.get_cached_property("MaxBrightness").unpack())
-            return
+            maximum = self._kde.get_cached_property("MaxBrightness")
+            if maximum is not None:
+                self.maximum = max(1, maximum.unpack())
+                return
+            # The display may have disappeared during discovery.
+            self._kde = None
         try:
             self._logind = Gio.DBusProxy.new_for_bus_sync(
                 Gio.BusType.SYSTEM, Gio.DBusProxyFlags.DO_NOT_LOAD_PROPERTIES, None,
@@ -191,14 +196,13 @@ class FrontlightWindow(Adw.ApplicationWindow):
             "and amber LED strings.",
         )
 
-        self.brightness = Brightness()
-        max_br = self.brightness.maximum
-        cur_br = self.brightness.get()
-        br_row = SliderRow("Brightness", "Total frontlight luminance", max_br, cur_br,
-                           lambda v: f"{round(v * 100 / max_br)}%")
-        self.br_scale = br_row.scale
-        self.br_scale.connect("value-changed", self._on_brightness)
-        group.add(br_row)
+        self._closed = False
+        self.brightness = None
+        self._br_row = SliderRow("Brightness", "Total frontlight luminance", 100, 0,
+                                 self._brightness_label)
+        self.br_scale = self._br_row.scale
+        self.br_scale.set_sensitive(False)
+        group.add(self._br_row)
 
         # The kernel's warmth range is 0..max_warmth; the slider shows percent.
         self.max_warmth = max(1, read_int(MAX_WARMTH_FILE, 100))
@@ -218,6 +222,35 @@ class FrontlightWindow(Adw.ApplicationWindow):
         view.add_top_bar(Adw.HeaderBar())
         view.set_content(page)
         self.set_content(view)
+        self.connect("close-request", self._on_close)
+        # Proxy discovery can take several D-Bus round trips. Let GTK present
+        # the window and accept warmth changes while PowerDevil responds.
+        threading.Thread(target=self._load_brightness, name="dc1-brightness", daemon=True).start()
+
+    def _brightness_label(self, value):
+        if self.brightness is None:
+            return "—"
+        return f"{round(value * 100 / self.brightness.maximum)}%"
+
+    def _load_brightness(self):
+        brightness = Brightness()
+        GLib.idle_add(self._brightness_ready, brightness, brightness.get())
+
+    def _brightness_ready(self, brightness, current):
+        if self._closed:
+            return False
+        self.brightness = brightness
+        self.br_scale.set_range(0, brightness.maximum)
+        self.br_scale.set_value(current)
+        # A zero initial value doesn't emit value-changed.
+        self._br_row._show(self.br_scale)
+        self.br_scale.connect("value-changed", self._on_brightness)
+        self.br_scale.set_sensitive(True)
+        return False
+
+    def _on_close(self, _window):
+        self._closed = True
+        return False
 
     def _on_brightness(self, scale):
         self.brightness.set(int(round(scale.get_value())))

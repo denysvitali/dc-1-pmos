@@ -61,7 +61,7 @@ done
 for svc in udev udev-trigger; do
 	enable_service "/etc/init.d/$svc" etc/runlevels/sysinit
 done
-for svc in localmount dc1-display-gate dc1-gpu dc1-usb-gadget; do
+for svc in localmount dc1-boot-mode dc1-display-gate dc1-gpu dc1-usb-gadget; do
 	enable_service "/etc/init.d/$svc" etc/runlevels/boot
 done
 # polkitd is D-Bus activated. A second, supervised instance loses the bus name.
@@ -71,12 +71,40 @@ for svc in dbus elogind networkmanager crond dc1-audio dc1-bluetooth dc1-frontli
 	enable_service "/etc/init.d/$svc" etc/runlevels/default
 done
 
+# Charging inherits sysinit and boot. Its own runlevel must be limited to
+# the monitor, the battery anchor and the clock service.
+for svc in dc1-charging-monitor dc1-rtcsync dc1-battery-state; do
+	require_service "/etc/init.d/$svc"
+	[ "$(readlink "etc/runlevels/dc1-charging/$svc")" = "/etc/init.d/$svc" ] ||
+		fail "missing charging service $svc"
+done
+for entry in etc/runlevels/dc1-charging/*; do
+	case ${entry##*/} in
+		dc1-charging-monitor|dc1-rtcsync|dc1-battery-state) ;;
+		*) fail "unexpected charging service $entry" ;;
+	esac
+done
+for path in /usr/libexec/dc1-boot-mode /usr/libexec/dc1-poweroff /usr/libexec/dc1-charging-monitor \
+	/usr/libexec/elogind/system-shutdown/dc1-boot-mode /usr/libexec/dc1-charging-display /usr/sbin/dc1-pwrkey; do
+	require_service "$path"
+done
+
 # Only provision.sh may enable sshd, after setting the owner's password.
 require_service /etc/init.d/sshd
 rm -f etc/runlevels/default/sshd
 for entry in etc/runlevels/*/sshd etc/runlevels/*/crond etc/runlevels/sysinit/hwdrivers; do
 	[ "$entry" != etc/runlevels/default/crond ] || continue
 	[ ! -e "$entry" ] && [ ! -L "$entry" ] || fail "unexpected service $entry"
+done
+# Any new service inherited by charging needs review in dc1-boot-mode.
+for entry in etc/runlevels/boot/* etc/runlevels/sysinit/*; do
+	case ${entry#etc/runlevels/} in
+		sysinit/cgroups|sysinit/devfs|sysinit/dmesg|sysinit/udev|sysinit/udev-trigger|sysinit/udev-settle|\
+		boot/root|boot/loopback|boot/modules|boot/sysctl|boot/hostname|boot/bootmisc|boot/seedrng|boot/syslog|\
+		boot/localmount|boot/dc1-boot-mode|boot/dc1-display-gate|boot/dc1-gpu|boot/dc1-usb-gadget) ;;
+		*) fail "unexpected shared service $entry" ;;
+	esac
+	[ "$(readlink "$entry")" = "/etc/init.d/${entry##*/}" ] || fail "unexpected target for $entry"
 done
 # Preserve a later owner decision to disable crond across dc1-base upgrades.
 mkdir -p var/lib/dc1

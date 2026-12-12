@@ -1,0 +1,18 @@
+#!/sbin/openrc-run
+description="Select normal or charging-only startup on the DC-1"
+
+depend() {
+	need localmount
+	after bootmisc
+	before dc1-usb-gadget dc1-gpu
+}
+
+start() {
+	ebegin "Selecting DC-1 startup mode"
+	/usr/libexec/dc1-boot-mode select
+	eend $?
+}
+
+stop() {
+	/usr/libexec/dc1-boot-mode shutdown
+}

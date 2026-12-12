@@ -3,7 +3,7 @@
 # retire the redundant hwdrivers coldplug and enable crond, once each.
 set -u
 
-for svc in dc1-display-gate dc1-gpu dc1-usb-gadget; do
+for svc in dc1-boot-mode dc1-display-gate dc1-gpu dc1-usb-gadget; do
 	rc-update add "$svc" boot 2>/dev/null || true
 done
 for svc in dc1-bluetooth dc1-frontlight dc1-screen-backlight dc1-rtcsync \

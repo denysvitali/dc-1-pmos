@@ -30,6 +30,43 @@ like every log signal it does not prove a lit panel (see
 new kernel is dominated by Wi-Fi: about 3200 MMC (SDIO) interrupts per
 second and the `mt76-sdio-txrx` thread, which the tick change does not touch.
 
+## Settings and frame measurements (2026-12-12)
+
+One DC-1 running linux-dc1 7.4_rc6-r15, dc1-base 2.0.0-r11, dc1-desktop
+2.0.0-r21 and KWin 6.8.4 ran the old scripts from `98deede` and the r23
+scripts in alternating order. Each row covers 16 warm pairs after warm-up.
+The isolated virtual KWin session used GTK's GL renderer, a private session
+bus and no system bus. The panel was blank. The [launch probe](../../tools/performance/README.md)
+timed the first attached buffer committed to the app's own Wayland
+toplevel. A physical tap, compositor presentation, device discovery and
+readiness to change a setting are separate measurements.
+
+| Application | Earlier median | r23 median | Earlier maximum | r23 maximum |
+| --- | ---: | ---: | ---: | ---: |
+| GPU Frequency | 788 ms | 756 ms | 843 ms | 795 ms |
+| Frontlight & Warmth | 694 ms | 685 ms | 780 ms | 743 ms |
+| Charging Profile | 814 ms | 785 ms | 859 ms | 817 ms |
+
+All three defer device discovery or status reads so the GTK thread can
+present the window. Settings that depend on those reads stay disabled
+until ready. Frontlight's small difference in this sample does not
+establish a repeatable speedup.
+
+Three five-second fullscreen Qt Quick runs in virtual KWin (one layer,
+one-second warm-up) each recorded 300 swaps. Intervals were 17 ms median,
+18 ms p95 and 20–28 ms maximum, with one interval over 25 ms in total.
+These are client swap timings. Physical flips still require a lit panel
+test in the normal session.
+
+The offscreen Panfrost probe on Mali-G57 MC2 passed pixel checks in all
+nine runs (60 samples per run, three runs per gap). No policy changed.
+
+| Idle gap | p95 completion range | Worst completion |
+| --- | ---: | ---: |
+| Continuous | 3.97–4.24 ms | 4.95 ms |
+| 20 ms | 5.68–5.71 ms | 5.83 ms |
+| 100 ms | 7.57–7.92 ms | 10.71 ms |
+
 ## Tuning contract
 
 ### Kernel
@@ -90,7 +127,10 @@ Details and checks are in the [Plasma Mobile guide](../plasma-mobile.md#device-a
   the A76s. The helper must fail open.
 - `plasma-mobile` patch `0004` boosts homescreen app launches to uclamp.min
   1024 and clears the inherited clamp two seconds after the last launch.
-  Every inherited boost must stay time-bounded.
+  Every inherited boost must stay time-bounded. For launches outside the
+  shell, `dc1-launch-boost` records the original PID and fork time before
+  boosting. This allows expiry after a delayed exec without widening the
+  cleanup window to include older processes.
 - New images run one session bus (user `dbus` in the OpenRC user `boot`
   runlevel); installed systems need the documented `rc-update --user` switch.
 - `Hidden=true` autostart overrides (with patch `0003`), `/etc/xdg/kded5rc`

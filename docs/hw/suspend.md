@@ -21,6 +21,21 @@ sleep remains opt-in. Fresh installs disable PowerDevil's idle suspend in
 every profile and leave the OpenRC sleep watcher out of the default runlevel.
 Wi-Fi reported resume `-EIO` and recovered during the earlier tests.
 
+### Alpine preflight (2026-12-12)
+
+On linux-dc1 7.4_rc6-r15, dc1-base 2.0.0-r11 and dc1-desktop 2.0.0-r21,
+the MT6358 RTC reported 2083 against a 2026 system clock. The read-only
+check rejected the timer before writing an alarm. The updated
+[clock service](power.md#rtc) needs verification on a normal boot.
+One 120.01-second screen-off, awake interval on battery consumed 6,318 µAh
+(189.5 mA average). This single sample provides no suspended measurement.
+
+Run the [preflight and timed comparison](../../tools/power/README.md#timed-suspend-and-battery-comparison)
+with local recovery. Check a short externally powered cycle first. The
+paired test uses the same duration awake and suspended on battery, checks
+kernel counters, the PMIC wake IRQ, process continuity and Wi-Fi carrier.
+Also check traffic, the physical display and touch.
+
 ## Display restoration
 
 Display-domain power loss reset two parts of the active DMA path:
@@ -153,9 +168,12 @@ Turning it off removes the marker before stopping and disabling the service.
 
 The watcher asks elogind to suspend via `loginctl suspend` after 60 continuous
 seconds on battery with all DRM connectors reporting `Off` and all
-frontlights powered down. Unknown readings cancel the timer. Even when
-the request fails or the tablet wakes immediately, the watcher waits for
-a connector to report `On` before it can make another attempt.
+frontlights powered down. The fuel gauge must confirm discharge, the
+kernel must select s2idle and no boot switch may be pending. Unknown
+readings cancel the timer. A changed suspend success counter during the
+blank period counts as a manual sleep. After that or any automatic
+request, including a failed or timed-out one, the watcher waits for a
+connector to report `On` before it can make another attempt.
 
 Next confirm physical relight/redraw and touch, handle or explicitly scope
 Wi-Fi's resume failure, then test the owner opt-in screen-off cycle and

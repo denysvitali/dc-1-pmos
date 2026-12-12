@@ -160,6 +160,7 @@ def parse_owner_status(text):
         charge_current = 0
     return {
         "charge_current": charge_current,
+        "charging_mode": result.get("charging_mode") == "on",
         "auto_update": result.get("auto_update") == "on",
         "auto_suspend": result.get("auto_suspend") == "on",
     }
@@ -297,6 +298,9 @@ class ChargingSettingsWindow(Adw.ApplicationWindow):
         install_style(self.get_display())
         self._building = True
         self._busy = False
+        self._reading = False
+        self._closed = False
+        self._generation = 0
         self._control_ticks = 0
 
         page = Adw.PreferencesPage()
@@ -349,16 +353,17 @@ class ChargingSettingsWindow(Adw.ApplicationWindow):
         self._profile.set_model(Gtk.StringList.new(
             [label for label, _value in self._profile_choices]
         ))
+        self._profile.set_selected(Gtk.INVALID_LIST_POSITION)
         self._profile.connect("notify::selected", self._on_profile)
         controls.add(self._profile)
 
-        # The helper retains the legacy preference, but OpenRC has no
-        # charging-only boot path.
-        controls.add(Adw.ActionRow(
+        self._charging_mode = Adw.SwitchRow(
             title="Headless charging",
-            subtitle="Unavailable on Alpine. Connecting a charger can start "
-            "the desktop and networking.",
-        ))
+            subtitle="Experimental. When a charger starts the tablet, keep the "
+            "desktop and networking off. Press Power to reboot normally.",
+        )
+        self._charging_mode.connect("notify::active", self._on_switch)
+        controls.add(self._charging_mode)
 
         self._auto_update = Adw.SwitchRow(
             title="Automatic updates",
@@ -390,10 +395,17 @@ class ChargingSettingsWindow(Adw.ApplicationWindow):
         )
         page.add(safety)
 
-        self._refresh()
-        self._refresh_controls()
+        self._set_controls_sensitive(False)
+        self._connection.set_subtitle("Reading…")
         self._building = False
-        GLib.timeout_add_seconds(1, self._tick)
+        self._poll_id = GLib.timeout_add_seconds(1, self._tick)
+        self.connect("close-request", self._on_close)
+        self._read(controls=True)
+
+    def _on_close(self, _window):
+        self._closed = True
+        GLib.source_remove(self._poll_id)
+        return False
 
     def _set_error(self, message):
         if message:
@@ -403,11 +415,10 @@ class ChargingSettingsWindow(Adw.ApplicationWindow):
             self._error.set_visible(False)
 
     def _set_controls_sensitive(self, sensitive):
-        for row in (self._profile, self._auto_update, self._auto_suspend):
+        for row in (self._profile, self._charging_mode, self._auto_update, self._auto_suspend):
             row.set_sensitive(sensitive)
 
-    def _refresh_controls(self):
-        code, output, error = run_helper(["status"])
+    def _refresh_controls(self, code, output, error):
         if code != 0:
             self._set_controls_sensitive(False)
             self._set_error(error.strip() or "Owner controls are unavailable.")
@@ -425,6 +436,7 @@ class ChargingSettingsWindow(Adw.ApplicationWindow):
                 selected = index
                 break
         self._profile.set_selected(selected)
+        self._charging_mode.set_active(status["charging_mode"])
         self._auto_update.set_active(status["auto_update"])
         self._auto_suspend.set_active(status["auto_suspend"])
         self._building = was_building
@@ -442,7 +454,9 @@ class ChargingSettingsWindow(Adw.ApplicationWindow):
     def _on_switch(self, row, _pspec):
         if self._building or self._busy:
             return
-        if row is self._auto_update:
+        if row is self._charging_mode:
+            command = "charging-mode"
+        elif row is self._auto_update:
             command = "auto-update"
         elif row is self._auto_suspend:
             command = "auto-suspend"
@@ -455,24 +469,38 @@ class ChargingSettingsWindow(Adw.ApplicationWindow):
         self._busy = True
         self._set_controls_sensitive(False)
 
+        # A pre-write sample may still be waiting in the GTK queue.
+        self._generation += 1
+        self._read(controls=True, write=args)
+
+    def _read(self, controls, write=None):
+        self._reading = True
+        generation = self._generation
+
         def work():
-            code, _output, error = run_helper(args, privileged=True)
-            GLib.idle_add(self._write_done, code, error)
+            message = ""
+            if write is not None:
+                code, _output, error = run_helper(write, privileged=True)
+                if code:
+                    message = error.strip() or "Could not change the setting."
+            status = read_status()
+            owner = run_helper(["status"]) if controls else None
+            GLib.idle_add(self._read_done, generation, status, owner, message)
 
-        threading.Thread(
-            target=work, name="dc1-owner-settings", daemon=True
-        ).start()
+        threading.Thread(target=work, name="dc1-charge-status", daemon=True).start()
 
-    def _write_done(self, code, error):
-        self._busy = False
-        message = error.strip() or "Could not change the setting."
-        self._refresh_controls()
-        if code != 0:
+    def _read_done(self, generation, status, owner, message):
+        if self._closed or generation != self._generation:
+            return False
+        self._reading = self._busy = False
+        self._refresh(status)
+        if owner is not None:
+            self._refresh_controls(*owner)
+        if message:
             self._set_error(message)
         return False
 
-    def _refresh(self):
-        status = read_status()
+    def _refresh(self, status):
         self._connection.set_subtitle(
             f"{status['headline']} · {status['detail']}"
         )
@@ -509,11 +537,11 @@ class ChargingSettingsWindow(Adw.ApplicationWindow):
         )
 
     def _tick(self):
-        self._refresh()
-        self._control_ticks += 1
-        if not self._busy and self._control_ticks >= 5:
-            self._control_ticks = 0
-            self._refresh_controls()
+        if self._closed:
+            return False
+        if not self._reading:
+            self._control_ticks = (self._control_ticks + 1) % 5
+            self._read(controls=self._control_ticks == 0)
         return True
 
 

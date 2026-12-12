@@ -1,4 +1,73 @@
-# Charging measurements
+# Power measurements
+
+## Timed suspend and battery comparison
+
+Run this **read-only** preflight on the tablet without sudo. It checks the
+board, s2idle selection, running desktop services, pending boot changes,
+battery level, suspend counters and the PMIC alarm route. An existing alarm,
+a disabled wake source or a PMIC clock more than two seconds from system time
+blocks the test. See the [RTC checks](../../docs/hw/power.md#rtc) for clock
+problems. The tool never sets either RTC's time.
+
+```sh
+python3 tools/power/suspend-check.py
+```
+
+To measure screen-off discharge independently of the wake clock, disconnect
+external power, leave the display blank and run the following read-only
+sample. It checks for a discharging battery at 30% or above, a dark display
+and no intervening sleep. The duration can be 30–300 seconds.
+
+```sh
+python3 tools/power/suspend-check.py --baseline 120
+```
+
+**Only attempt a real cycle with local recovery arranged.** Save your work,
+turn Automatic sleep off, finish updates and keep the gadget bound. A failed
+wake can strand the tablet with no remote access. The watchdog stops during
+suspend. A ready preflight cannot guarantee recovery. Start with external
+power and a person watching the panel.
+
+```sh
+sudo python3 tools/power/suspend-check.py --suspend 30
+```
+
+`--suspend` takes a delay of 30–300 seconds. It arms and verifies a single
+MT6358 alarm, then asks elogind to suspend once. It leaves sleep policy
+unchanged. The tool waits for kernel completion even if `loginctl` returns
+immediately. It clears only its own matching alarm. If a request may still
+be queued after an interruption, the alarm remains armed until expiry.
+Avoid concurrent RTC operations or other suspend requests.
+
+JSON output shows time asleep from the difference between elapsed
+`CLOCK_BOOTTIME` and `CLOCK_MONOTONIC`, suspend and resume error counters,
+the RTC interrupt delta and the wake IRQ. A successful check requires one
+completed sleep within 15 seconds of the target, a matching PMIC wake,
+unchanged desktop and service PIDs and no loss of existing WLAN carrier.
+Inspect the panel, wake it if blank, confirm redraw, unlock and test touch.
+Check Wi-Fi traffic separately. Record observations with the kernel and APK
+versions as in the [suspend guide](../../docs/hw/suspend.md).
+
+After a successful short test, compare awake and suspended use on battery.
+Keep the workload and network stable. Begin with at least 30% charge, the
+panel blank and frontlights off. Use a terminal reachable with the screen
+off and keep local recovery available.
+
+```sh
+sudo python3 tools/power/suspend-check.py --suspend 240 --compare
+```
+
+The tool first samples an awake baseline for the selected delay. It checks
+the display and charger every five seconds during that baseline and at the
+cycle boundaries. Leave the tablet untouched until both measurements finish.
+`awake_ma` and `cycle_ma` use the fuel gauge's charge counter change in µAh
+divided by each actual boottime interval. The cycle includes suspend entry
+and resume. Positive `awake_minus_cycle_ma` means the cycle consumed less
+average current. Repeat under similar conditions before drawing conclusions.
+Missing discharge, a changed display or charger state or a failed wake
+prevents a comparison.
+
+## Charging measurements
 
 `charge-monitor.py` emits JSON lines with calibrated pack current, the
 negotiated PD ceiling, the configured limits, and all board/SoC thermal

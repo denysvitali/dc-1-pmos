@@ -185,7 +185,7 @@ before changing drivers, DTS, power policy or desktop integration.
 | Sensors | AP and SCP must not own the same pins. MC3416 uses AP i2c6. MN29005 raw ALS uses AP i2c1 at `0x49`, revision `0x1288`, with DT coldplug and SCP disabled; do not create a duplicate client. If DTS gains panel `rotation = <180>`, remove the matching accelerometer mount-matrix compensation. |
 | Audio | Keep `dc1-audio` and UCM mixer sequences in sync. Speakers use LoudSPK headphone routes and `Ext_Speaker_Amp`; DMIC capture uses UL1/device 9, `Mic Type Mux=DMIC`, `MTKAIF_DMIC=Off`. No headset/analog-mic paths. |
 | Audio services | Keep `55-dc1-audio.conf` and `pipewire-pulse`. WirePlumber >= 0.5.16 fixes the nil-name crash in `alsa.lua` upstream. |
-| Suspend | Keep sleep opt-in until current-build display resume and a wake path are proven. `/etc/xdg/powerdevilrc` sets PowerDevil `AutoSuspendAction=0` in every profile. The owner switch applies both the marker and OpenRC service immediately. A restored marker alone must never start the service. Require 60 seconds of confirmed DRM/frontlights off on battery, with one elogind suspend attempt per screen-off cycle. A watchdog cannot provide timed sleep recovery. |
+| Suspend | Keep sleep opt-in until current-build display resume and a wake path are proven. `/etc/xdg/powerdevilrc` sets PowerDevil `AutoSuspendAction=0` in every profile. The owner switch applies both the marker and OpenRC service immediately. A restored marker alone must never start the service. Require 60 seconds of confirmed DRM/frontlights off on battery, with one elogind suspend attempt per screen-off cycle. Keep timed wake tests and chrony-synchronized PMIC write-back mutually exclusive. Never overwrite a pending wake alarm. A watchdog cannot provide timed sleep recovery. |
 
 Preserve script/event support (`BINFMT_SCRIPT`, `EPOLL`, `SIGNALFD`, `TIMERFD`,
 `EVENTFD`), built-in FUSE, Landlock/BPF LSM dependencies, securityfs, kernel
@@ -194,9 +194,10 @@ and the LocalSearch musl `LD_LIBRARY_PATH` drop-in for confined extractors.
 
 ### Headless charging and updates
 
-The OpenRC image boots normally on charger insertion. Preserve the legacy
-preference and keep headless mode unavailable in the UI until a dedicated
-boot path satisfies the following constraints.
+OpenRC selects the experimental `dc1-charging` runlevel once during boot,
+before USB gadget and GPU setup. Keep the display gate available to the
+guarded DRM shutdown helper. Keep the monitor and both exit paths working
+even if display shutdown fails.
 
 - Charging mode requires VBUS, completed first-boot provisioning, no opt-out,
   and either authoritative charger boot reason or a fresh clean-poweroff flag.
@@ -204,8 +205,9 @@ boot path satisfies the following constraints.
   tail marker is present. Reason 1 votes charging; reasons 3/4/5 force normal
   boot. Other/unreadable reasons use the flag fallback. Do not modify dtbswap
   to carry this information.
-- Generators never consume state. Consume the flag once per boot; expire it
-  after seven days. Reboots must not leave a clean-poweroff flag.
+- Keep the decision read-only. Consume the flag once per boot and expire
+  it after seven days. Only explicit poweroff followed by OpenRC shutdown
+  records a flag. Reboots must not leave one.
 - Keep the dedicated charging-mode power-key reader: global logind policy
   ignores this key. Preserve `/var/lib/dc1/no-charging-mode` opt-out.
 - Network loss never triggers an automatic reboot. Keep the hardware watchdog

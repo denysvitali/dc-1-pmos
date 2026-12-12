@@ -207,6 +207,12 @@ for helper in \
 	"$base_dir/dc1-warmth" \
 	"$base_dir/dc1-usb-gadget" \
 	"$base_dir/dc1-usb-host" \
+	"$base_dir/dc1-boot-mode" \
+	"$base_dir/dc1-boot-mode.initd" \
+	"$base_dir/dc1-charging-monitor" \
+	"$base_dir/dc1-charging-monitor.initd" \
+	"$base_dir/dc1-poweroff" \
+	"$base_dir/dc1-rtcsync.initd" \
 	"$base_dir/dc1-base.trigger" \
 	"$base_dir/dc1-base.post-install" \
 	"$base_dir/dc1-base.post-upgrade" \
@@ -236,6 +242,7 @@ for pyhelper in \
 done
 
 python3 "$script_dir/tests/test_gpu_settings_poll.py"
+python3 "$script_dir/tests/test_app_launch.py"
 sh "$script_dir/tests/test_device_trigger.sh"
 sh "$script_dir/tests/test_kwin_gpu.sh"
 sh "$script_dir/tests/test_repack_boot.sh"
