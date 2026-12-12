@@ -41,6 +41,15 @@ class SuspendTests(unittest.TestCase):
         self.put(self.rtc / "device/power/wakeup", "enabled")
         self.put(self.rtc / "since_epoch", self.wall)
         self.alarm = self.put(self.rtc / "wakealarm", "")
+        # sysfs consumes "0" as a request to clear an alarm.
+        original = Path.write_text
+
+        def write(path, data, **kwargs):
+            if path == self.alarm and data == "0\n":
+                data = ""
+            return original(path, data, **kwargs)
+
+        stack.enter_context(patch.object(Path, "write_text", write))
         self.put("sys/class/power_supply/mt6375-charger/online", 0)
         self.put(self.fg / "status", "Discharging")
         self.put(self.fg / "capacity", 70)
@@ -104,6 +113,8 @@ class SuspendTests(unittest.TestCase):
             self.cli()
             with self.assertRaisesRegex(RuntimeError, "root"):
                 self.cli("--suspend", "30")
+            with self.assertRaisesRegex(RuntimeError, "root"):
+                self.cli("--awake-alarm", "20")
         self.request.assert_not_called()
         self.assertEqual(self.alarm.read_text(), "")
         self.assertEqual(list((self.root / "run").iterdir()), [])
@@ -122,8 +133,9 @@ class SuspendTests(unittest.TestCase):
                 path = self.root / path
                 old = path.read_text() if path.exists() else None
                 self.put(path, value)
-                with self.assertRaises(RuntimeError):
-                    self.cli("--suspend", "30")
+                for mode in ("--suspend", "--awake-alarm"):
+                    with self.assertRaises(RuntimeError):
+                        self.cli(mode, "30")
                 self.assertEqual(self.alarm.read_text(), value if path == self.alarm else "")
                 if old is None:
                     path.unlink()
@@ -145,8 +157,81 @@ class SuspendTests(unittest.TestCase):
             check.fcntl.flock(lock, check.fcntl.LOCK_EX)
             with self.assertRaises(BlockingIOError):
                 self.cli("--suspend", "30")
+            with self.assertRaises(BlockingIOError):
+                self.cli("--awake-alarm", "20")
         self.request.assert_not_called()
         self.assertFalse(self.alarm.read_text())
+
+    def test_invalid_modes_never_arm(self):
+        for args in (("9",), ("61",), ("20", "--baseline", "30"),
+                     ("20", "--suspend", "30"), ("20", "--compare")):
+            with self.subTest(args=args), self.assertRaises(SystemExit) as exc:
+                self.cli("--awake-alarm", *args)
+            self.assertEqual(exc.exception.code, 2)
+        self.request.assert_not_called()
+        self.assertEqual(list((self.root / "run").iterdir()), [])
+
+    def run_awake(self, fault=None):
+        self.resume = None
+        start = self.boot
+        initial = check.interrupts()[1]
+
+        def tick(seconds):
+            self.sleep(seconds)
+            alarm = self.alarm.read_text()
+            if seconds == 1 and fault == "duplicate":
+                self.irq(initial + 2)
+            if not alarm:
+                return
+            if fault == "replaced":
+                self.put(self.alarm, "12345")
+                return
+            if fault == "disappeared":
+                self.put(self.alarm, "")
+                return
+            if fault == "missing" or (fault != "early" and self.wall + self.boot < int(alarm)):
+                return
+            if fault == "intervening sleep":
+                self.mono -= 1
+            if fault == "suspend counter":
+                self.put("sys/power/suspend_stats/fail", 1)
+            self.irq(initial + 1)
+            if fault != "stuck":
+                self.put(self.alarm, "")
+
+        with patch.object(check.time, "sleep", tick):
+            try:
+                self.cli("--awake-alarm", "20")
+            finally:
+                self.request.assert_not_called()
+                self.assertLess(self.boot - start, 25)
+                self.assertEqual(check.read("sys/class/rtc/rtc0/wakealarm"), "untouched")
+
+    def test_one_awake_alarm(self):
+        self.irq(42)
+        self.run_awake()
+        result = self.report.call_args.kwargs
+        self.assertTrue(result["awake_alarm_ok"])
+        self.assertEqual(result["rtc_irqs"], 1)
+        self.assertEqual(result["irq_after_s"], 20)
+        self.assertTrue(result["alarm_disarmed"])
+        self.assertFalse(self.alarm.read_text())
+
+    def test_ambiguous_awake_result_is_failure(self):
+        for fault in ("missing", "early", "duplicate", "stuck", "intervening sleep", "suspend counter"):
+            with self.subTest(fault=fault), self.assertRaisesRegex(RuntimeError, "awake alarm check"):
+                self.run_awake(fault)
+            self.assertFalse(self.report.call_args.kwargs["awake_alarm_ok"])
+            self.assertFalse(self.alarm.read_text())
+
+    def test_replaced_alarm_is_never_cleared(self):
+        with self.assertRaisesRegex(RuntimeError, "alarm replaced"):
+            self.run_awake("replaced")
+        self.assertEqual(self.alarm.read_text(), "12345")
+
+    def test_alarm_cancelled_before_deadline(self):
+        with self.assertRaisesRegex(RuntimeError, "alarm disappeared"):
+            self.run_awake("disappeared")
 
     def test_baseline_only_never_needs_an_alarm(self):
         self.put(self.alarm, "12345")
@@ -189,12 +274,7 @@ class SuspendTests(unittest.TestCase):
 
     def test_rejected_request_clears_only_our_alarm(self):
         self.request.return_value.returncode = 1
-        original = Path.write_text
-        def write(path, data, **kwargs):
-            if path == self.alarm and data == "0\n":
-                data = ""
-            return original(path, data, **kwargs)
-        with patch.object(Path, "write_text", write), self.assertRaisesRegex(RuntimeError, "loginctl"):
+        with self.assertRaisesRegex(RuntimeError, "loginctl"):
             self.cli("--suspend", "30")
         self.assertFalse(self.alarm.read_text())
 

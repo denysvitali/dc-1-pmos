@@ -7,8 +7,9 @@ pidfile="/run/dc1-charging-monitor.pid"
 
 depend() {
 	need localmount
-	# Even a failed display handoff must leave both exit paths available.
-	after dc1-display-gate
+	# Sample the starting percentage after the gauge restore attempt.
+	# Neither the gauge nor the display may block charging exits on failure.
+	after dc1-display-gate dc1-battery-state
 }
 
 start_pre() {

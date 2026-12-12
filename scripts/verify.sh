@@ -193,6 +193,7 @@ grep -qF '/etc/periodic/hourly/$job' "$base_dir/APKBUILD" ||
 for helper in \
 	"$base_dir/dc1-gpu-freq" \
 	"$base_dir/dc1-battery-state" \
+	"$base_dir/dc1-battery-state.initd" \
 	"$base_dir/dc1-bluetooth" \
 	"$base_dir/dc1-boot-sync" \
 	"$base_dir/dc1-boot-order.conf" \

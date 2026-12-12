@@ -11,7 +11,8 @@ trap 'rm -rf "$TMP"' EXIT
 
 fail() { echo "dc1-update test failed: $*" >&2; exit 1; }
 
-mkdir -p "$TMP/bin" "$TMP/var"
+mkdir -p "$TMP/bin" "$TMP/var" "$TMP/keys"
+echo 'local public fixture' >"$TMP/keys/dc1-apk.rsa.pub"
 
 # By default only the upgrade fails. Record calls to check the early exits.
 cat >"$TMP/bin/apk" <<'EOF'
@@ -20,6 +21,12 @@ echo "$*" >>"$DC1_TEST_APK_LOG"
 case ${1:-} in
 	update) exit 0 ;;
 	upgrade) exit "${DC1_TEST_UPGRADE_RC:-1}" ;;
+	verify)
+		[ "$2" = --no-network ] && [ "$3" = --keys-dir ] || exit 2
+		[ "$(ls "$4")" = dc1-apk.rsa.pub ] || exit 2
+		cmp "$DC1_APK_KEYS_DIR/dc1-apk.rsa.pub" "$4/dc1-apk.rsa.pub" || exit 2
+		cmp "$DC1_TEST_RELEASE/APKINDEX.tar.gz" "$5" || exit 2
+		[ ! -e "$DC1_TEST_RELEASE/refuse-signature" ] ;;
 	version)
 		[ "$2" = -t ] || exit 2
 		case "$3:$4" in
@@ -33,7 +40,7 @@ esac
 EOF
 chmod +x "$TMP/bin/apk"
 
-# Simulate offline until a local release is prepared. Check that both
+# Simulate offline until a local release is prepared. Check that all
 # downloads are bounded without ever contacting a server.
 cat >"$TMP/bin/curl" <<'EOF'
 #!/bin/sh
@@ -47,6 +54,7 @@ while [ "$#" -gt 1 ]; do
 	shift
 done
 [ "$connect" -gt 0 ] && [ "$total" -gt 0 ] || exit 1
+echo "$1" >>"$DC1_TEST_RELEASE.urls"
 cp "$DC1_TEST_RELEASE/${1##*/}" "$out"
 EOF
 chmod +x "$TMP/bin/curl"
@@ -57,7 +65,7 @@ run_update() {
 	DC1_UPDATE_STATE="${test_state:-$state}" \
 	DC1_LOCAL_KERNEL_PENDING="$TMP/var/local-kernel/pending.json" \
 	DC1_VERSION_CMP="apk version -t" \
-	DC1_APK_DB="$TMP/installed" \
+	DC1_APK_DB="$TMP/installed" DC1_APK_KEYS_DIR="$TMP/keys" \
 	DC1_TEST_RELEASE="$TMP/release" \
 	DC1_TEST_APK_LOG="$TMP/apk.log" \
 	DC1_UPDATE_RETRY_SLEEP=0 \
@@ -117,14 +125,23 @@ done >"$TMP/installed"
 cp "$TMP/installed" "$TMP/release/APKINDEX"
 
 # Match sign-apkindex.sh's two gzip members, using a dummy signature
-# (one tar header and one data block, no end markers). apk handles trust.
+# (one tar header and one data block, no end markers). The apk stub above
+# checks isolation and simulates verification success or failure.
 make_release() (
 	cd "$TMP/release"
 	echo dummy >.SIGN.RSA.dc1-apk.rsa.pub
 	tar -cf signature.tar .SIGN.RSA.dc1-apk.rsa.pub
 	dd if=signature.tar bs=512 count=2 2>/dev/null | gzip -c >APKINDEX.tar.gz
 	tar -czf - APKINDEX >>APKINDEX.tar.gz
-	sha256sum APKINDEX.tar.gz >SHA256SUMS
+	cp "$TMP/keys/dc1-apk.rsa.pub" .
+	cat >PROVENANCE <<'EOF'
+release_tag=alpine-build-518
+release_commit=0123456789abcdef0123456789abcdef01234567
+build_number=518
+device=daylight-jagar
+flash_method=dc1-installer
+EOF
+	sha256sum APKINDEX.tar.gz PROVENANCE dc1-apk.rsa.pub >SHA256SUMS
 )
 assert_state() {
 	grep -Fqx "$1" "$state" || fail "missing state: $1"
@@ -141,6 +158,76 @@ assert_state parity_unknown=0
 [ "$(grep -c '(in sync)' "$state")" -eq 12 ] || fail "did not compare all runtime packages"
 grep -Fq 'parity: in sync with the release' "$TMP/diagnostic" || fail "missing sync report"
 
+assert_state release_tag=alpine-build-518
+assert_state release_commit=0123456789abcdef0123456789abcdef01234567
+
+check_read_only() {
+	expected_rc=$1
+	shift
+	: >"$TMP/apk.log"
+	: >"$TMP/release.urls"
+	cp "$state" "$TMP/saved"
+	rc=0
+	run_update "$@" >"$TMP/report" || rc=$?
+	[ "$rc" -eq "$expected_rc" ] || {
+		cat "$TMP/diagnostic" >&2
+		fail "expected $expected_rc from $*, got $rc"
+	}
+	if grep -qvE '^(version -t |verify --no-network )' "$TMP/apk.log"; then
+		fail "$* ran unexpected apk operation"
+	fi
+	cmp "$state" "$TMP/saved" || fail "$* wrote update-state"
+}
+
+echo "-- read-only comparison respects exact release identity and never upgrades"
+touch "$TMP/var/no-auto-update" "$TMP/dc1-boot-sync.pending"
+check_read_only 0 --check
+grep -qx 'parity_behind=0' "$TMP/report" || fail "missing check summary"
+grep -q '/alpine-latest/PROVENANCE$' "$TMP/release.urls" || fail "missing rolling metadata"
+grep -q '^verify ' "$TMP/apk.log" || fail "no signature check"
+check_read_only 0 --check alpine-build-518
+grep -qx 'release_tag=alpine-build-518' "$TMP/report" || fail "missing release tag"
+[ "$(grep -c '/alpine-build-518/' "$TMP/release.urls")" -eq 3 ] || fail "wrong retained URL"
+check_read_only 3 --check alpine-build-517
+[ ! -s "$TMP/report" ] || fail "mismatched identity produced a report"
+rm "$TMP/var/no-auto-update" "$TMP/dc1-boot-sync.pending"
+
+echo "-- refuse malformed commands and legacy tags without contacting a repository"
+for tag in '' latest build-2 alpine-build-00 alpine-build-9x dc1-vx..y '../release'; do
+	check_read_only 2 --check "$tag"
+	[ ! -s "$TMP/release.urls" ] || fail "fetched invalid tag"
+done
+check_read_only 2 --cron --check
+check_read_only 2 --check alpine-latest extra
+check_read_only 2 ''
+
+echo "-- ignore ambiguous metadata, wrong public key and failed index signatures"
+echo "build_number=518" >>"$TMP/release/PROVENANCE"
+check_read_only 3 --check
+( cd "$TMP/release"; sha256sum APKINDEX.tar.gz PROVENANCE dc1-apk.rsa.pub >SHA256SUMS )
+check_read_only 3 --check
+make_release
+echo different >"$TMP/keys/dc1-apk.rsa.pub"
+check_read_only 3 --check
+[ ! -s "$TMP/apk.log" ] || fail "trusted a different release key"
+cp "$TMP/release/dc1-apk.rsa.pub" "$TMP/keys/"
+touch "$TMP/release/refuse-signature"
+check_read_only 3 --check
+! grep -q '^version ' "$TMP/apk.log" || fail "compared unverified index"
+run_update --cron
+assert_state parity_behind=unknown
+assert_state apk_upgrade=yes
+rm "$TMP/release/refuse-signature"
+
+echo "-- duplicate installed record cannot be a successful match"
+printf 'P:dc1-base\nV:1-r0\n\n' >>"$TMP/installed"
+check_read_only 3 --check
+grep -qx 'parity_unknown=1' "$TMP/report" || fail "ambiguous local version"
+printf 'broken database\n' >"$TMP/installed"
+check_read_only 3 --check
+grep -qx 'parity_unknown=12' "$TMP/report" || fail "treated unreadable database as uninstalled"
+cp "$TMP/release/APKINDEX" "$TMP/installed"
+
 check_divergence() {
 	make_release
 	run_update
@@ -154,10 +241,14 @@ echo "-- newer, behind, uninstalled and multiple candidates"
 sed '/^P:dc1-base$/,/^$/d' "$TMP/release/APKINDEX" >"$TMP/installed"
 printf 'P:dc1-base\nV:2-r0\n\n' >>"$TMP/installed"
 check_divergence 0 1 0
+check_read_only 1 --check
+grep -qx 'parity_newer=1' "$TMP/report" || fail "missing newer release"
 assert_state 'dc1-base: 2-r0 (newer than release)'
 sed '/^P:dc1-audio$/,/^$/d' "$TMP/release/APKINDEX" >"$TMP/installed"
 printf 'P:dc1-base\nV:2-r0\n\n' >>"$TMP/release/APKINDEX"
 check_divergence 2 0 0
+check_read_only 1 --check
+grep -qx 'parity_behind=2' "$TMP/report" || fail "missing behind count"
 assert_state 'dc1-base: 1-r0 -> 2-r0'
 assert_state 'dc1-audio: not installed'
 

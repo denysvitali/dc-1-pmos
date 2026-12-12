@@ -78,13 +78,15 @@ model and records sourced board specifications.
   postmarketOS `latest` release untouched so existing tablets are never broken
   or auto-migrated. Follow the [migration guide](docs/installation.md#migrating-from-an-older-postmarketos-install-opt-in)
   to back up your data off-device and fetch the verified installer. On Vanilla Alpine,
-  `crond` runs `dc1-update` weekly to follow `alpine-latest`. To opt out,
-  use `sudo touch /var/lib/dc1/no-auto-update`. For a manual upgrade, use
+  `crond` runs `dc1-update` weekly to follow `alpine-latest`. In **Charging
+  Profile**, tap **Check** to [compare package versions](docs/installation.md#staying-current)
+  or turn off **Automatic updates** to opt out. For a manual upgrade, use
   `sudo dc1-migrate upgrade`.
 - **Charging** is handled in the kernel. Open **Charging Profile** to see
   charger state, change the current target or turn off experimental
   [headless charging](docs/installation.md#charging-mode). When a charger
-  starts the tablet in that mode, press Power to reboot into Plasma.
+  starts the tablet in that mode, press Power to reboot into Plasma. Reopen
+  **Charging Profile** to see the last session's duration and battery change.
 - **USB docks:** see the [docking guide](docs/usb-docking.md) for USB 2.0 peripheral coverage and compatibility limits. Optional drivers ship in the matching kernel modules APK.
 - **Offline use is supported.** Network loss does not trigger automatic reboots.
 - **Installed-system access uses authenticated SSH.** SSH listens on port

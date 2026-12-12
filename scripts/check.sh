@@ -7,7 +7,7 @@ usage() {
 usage: sh scripts/check.sh [--check-deps] [GROUP ...]
 
 Run selected groups, or all groups when none are supplied:
-  syntax     Parse repository shell scripts, APKBUILDs and performance tools
+  syntax     Parse repository shell scripts, APKBUILDs and measurement tools
   packaging  Verify package inputs, source pins, and export/release helpers
   installer  Run unprivileged installer and device-helper regression tests
   c          Compile installer init programs and device C helpers
@@ -110,7 +110,7 @@ for group do
 			# Parse (without running or caching) the measurement tools.
 			python3 -c 'import ast, sys
 for f in sys.argv[1:]:
-    ast.parse(open(f).read(), f)' tools/performance/*.py
+    ast.parse(open(f).read(), f)' tools/performance/*.py tools/power/*.py
 			;;
 		packaging) sh scripts/verify.sh ;;
 		installer)

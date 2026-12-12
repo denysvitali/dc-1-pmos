@@ -22,6 +22,27 @@ and no intervening sleep. The duration can be 30–300 seconds.
 python3 tools/power/suspend-check.py --baseline 120
 ```
 
+Before trying suspend, test the PMIC alarm **while the tablet stays awake**.
+Turn Automatic sleep off and finish any pending boot switch first. Keep the
+tablet awake and avoid other alarm operations during the test.
+
+```sh
+sudo python3 tools/power/suspend-check.py --awake-alarm 20
+```
+
+`--awake-alarm` accepts 10–60 seconds and runs separately from `--baseline`,
+`--suspend` and `--compare`. Both alarm tests require root, take the RTC and
+boot sync locks, repeat preflight and verify their alarm by reading it back.
+The awake test never requests sleep. It checks for one MT6358 RTC interrupt
+near the deadline, waits one further second to catch a duplicate, then
+checks that the alarm disarmed itself. Elapsed boottime and monotonic time
+must agree and kernel suspend counters must stay unchanged. Cleanup clears
+only a matching test alarm.
+
+Look for `"awake_alarm_ok": true` in the JSON output. Stop if the test fails.
+A pass establishes awake alarm delivery only. Wake from sleep still needs
+a separate test.
+
 **Only attempt a real cycle with local recovery arranged.** Save your work,
 turn Automatic sleep off, finish updates and keep the gadget bound. A failed
 wake can strand the tablet with no remote access. The watchdog stops during

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only DC-1 sleep preflight. Only --suspend requests one timed s2idle cycle."""
+"""Read-only DC-1 preflight by default. Test a PMIC alarm awake or in s2idle."""
 
 import argparse
 from contextlib import ExitStack
@@ -70,7 +70,9 @@ def interrupts():
 
     parent = irq("mt6358-irq")
     alarm = irq("mt6397-rtc")
-    require("mt6358-irq" in alarm, "unexpected RTC interrupt controller")
+    require(len(alarm) > cpus + 1 and alarm[cpus + 1] == "mt6358-irq"
+            and all(value.isdigit() for value in alarm[1:cpus + 1]),
+            "unexpected RTC interrupt controller or counters")
     return int(parent[0].rstrip(":")), sum(map(int, alarm[1:cpus + 1]))
 
 
@@ -130,14 +132,19 @@ def preflight(delay):
     rtcs = [p for p in (ROOT / "sys/class/rtc").glob("rtc[0-9]*") if read(p / "name") == PMIC]
     require(len(rtcs) == 1, "expected exactly one MT6358 PMIC RTC")
     rtc = rtcs[0]
-    start = clock(rtc, delay)
     require(os.access(ROOT / LOGINCTL.lstrip("/"), os.X_OK), "loginctl unavailable")
     require(all(services().values()), "need elogind, NetworkManager, SDDM, KWin and Plasma running")
     counters()
     interrupts()
     battery()
+    start = clock(rtc, delay)
+    begin = boottime()
+    awake = time.monotonic()
     time.sleep(1.1)
-    require(1 <= clock(rtc, delay) - start <= 3, "PMIC clock is not ticking normally")
+    ticks = clock(rtc, delay) - start
+    elapsed = boottime() - begin
+    require(abs(elapsed - (time.monotonic() - awake)) < 0.1, "unexpected sleep during preflight")
+    require(ticks > 0 and abs(ticks - elapsed) <= 1, "PMIC clock is not ticking normally")
     return rtc
 
 
@@ -153,16 +160,76 @@ def baseline(delay):
     require(start is not None and screen_off(), "comparison requires screen off on battery")
     begin = boottime()
     awake = time.monotonic()
-    while boottime() - begin < delay:
-        time.sleep(min(5, max(0, delay - (boottime() - begin))))
+    elapsed = 0
+    while elapsed < delay:
+        time.sleep(min(5, delay - elapsed))
         end = battery()
         require(end is not None and screen_off(), "baseline interrupted by display or charger")
-    elapsed = boottime() - begin
+        elapsed = boottime() - begin
     require(abs(elapsed - (time.monotonic() - awake)) < 0.1, "unexpected sleep during baseline")
     current = average(start, end, elapsed)
     require(current is not None, "no measurable discharge in baseline")
     report(awake_ma=current, elapsed_s=round(elapsed, 3), used_uah=start - end)
     return current
+
+
+def clear_alarm(rtc, target):
+    alarm = rtc / "wakealarm"
+    if read(rtc / "name") == PMIC and read(alarm) == str(target):
+        alarm.write_text("0\n", encoding="ascii")
+        require(not read(alarm), "could not clear PMIC test alarm")
+
+
+def arm(rtc, delay):
+    alarm = rtc / "wakealarm"
+    target = clock(rtc, delay) + delay
+    # A failed write (e.g. EBUSY) gives us no ownership of an existing alarm.
+    alarm.write_text(f"{target}\n", encoding="ascii")
+    try:
+        require(read(alarm) == str(target), "PMIC alarm readback mismatch")
+        remaining = target - int(read(rtc / "since_epoch"))
+        require(delay - 2 <= remaining <= delay, "RTC moved while arming alarm")
+    except BaseException:
+        clear_alarm(rtc, target)
+        raise
+    return target
+
+
+def awake_alarm(rtc, delay):
+    before = counters()
+    parent, irqs = interrupts()
+    begin = boottime()
+    awake = time.monotonic()
+    target = arm(rtc, delay)
+    try:
+        # The RTC rounds down to whole seconds. Allow one tick of rounding,
+        # then watch for a duplicate IRQ for one second after the first.
+        first = None
+        while boottime() - begin < delay + 2:
+            time.sleep(0.25)
+            alarm = read(rtc / "wakealarm")
+            require(alarm in ("", str(target)), "PMIC alarm replaced")
+            if interrupts()[1] != irqs:
+                first = boottime() - begin
+                time.sleep(1)
+                break
+            require(alarm or boottime() - begin >= delay - 1.1, "PMIC alarm disappeared early")
+        elapsed = boottime() - begin
+        running = time.monotonic() - awake
+        controller, count = interrupts()
+        disarmed = not read(rtc / "wakealarm")
+        unchanged = counters() == before
+        passed = (first is not None and delay - 1.1 <= first <= delay + 2
+                  and elapsed <= delay + 3.5 and abs(elapsed - running) < 0.1 and unchanged
+                  and controller == parent and count - irqs == 1
+                  and disarmed and clock(rtc, 0) >= target)
+    finally:
+        clear_alarm(rtc, target)
+    report(awake_alarm_ok=passed, rtc_irqs=count - irqs, alarm_disarmed=disarmed,
+           irq_after_s=round(first, 3) if first is not None else None,
+           boottime_s=round(elapsed, 3), monotonic_s=round(running, 3),
+           suspend_stats_unchanged=unchanged)
+    require(passed, "awake alarm check failed, do not attempt timed suspend")
 
 
 def cycle(rtc, delay, reference):
@@ -175,16 +242,11 @@ def cycle(rtc, delay, reference):
     if reference is not None:
         require(start is not None and screen_off(), "comparison requires screen off on battery")
 
-    alarm = rtc / "wakealarm"
-    target = clock(rtc, delay) + delay
     pending = False
-    alarm.write_text(f"{target}\n", encoding="ascii")
+    begin = boottime()
+    awake = time.monotonic()
+    target = arm(rtc, delay)
     try:
-        require(read(alarm) == str(target), "PMIC alarm readback mismatch")
-        remaining = target - int(read(rtc / "since_epoch"))
-        require(delay - 2 <= remaining <= delay, "RTC moved while arming alarm")
-        begin = boottime()
-        awake = time.monotonic()
         pending = True
         request = subprocess.run([LOGINCTL, "--no-ask-password", "suspend"], timeout=15)
         if request.returncode:
@@ -208,13 +270,13 @@ def cycle(rtc, delay, reference):
         # Keep the one-shot wake armed until expiry if completion is unknown.
         if pending and int(read(rtc / "since_epoch")) < target:
             print("Suspend unresolved. Leaving the timed wake armed until expiry.", file=sys.stderr)
-        elif read(rtc / "name") == PMIC and read(alarm) == str(target):
-            alarm.write_text("0\n", encoding="ascii")
-            require(not read(alarm), "could not clear PMIC test alarm")
+        else:
+            clear_alarm(rtc, target)
 
     delta = {key: after[key] - before[key] for key in STATS}
     slept = elapsed - running
-    rtc_irqs = interrupts()[1] - irqs
+    controller, count = interrupts()
+    rtc_irqs = count - irqs
     try:
         wake_irq = int(read("sys/power/pm_wakeup_irq"))
     except (OSError, ValueError):
@@ -225,7 +287,7 @@ def cycle(rtc, delay, reference):
     wifi_after = wifi_carrier()
     current = average(start, end, elapsed)
     passed = (delta["success"] == 1 and not any(delta[k] for k in STATS[1:])
-              and delay - 15 <= slept <= delay + 2 and rtc_irqs == 1 and wake_irq == parent
+              and delay - 15 <= slept <= delay + 2 and rtc_irqs == 1 and wake_irq == parent == controller
               and not changed and (not wifi or wifi_after))
     report(cycle_ok=passed, stats=delta, slept_s=round(slept, 3), monotonic_s=round(running, 3),
            boottime_s=round(elapsed, 3), pmic_irq=parent, wake_irq=wake_irq, rtc_irqs=rtc_irqs,
@@ -243,6 +305,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--baseline", type=int, metavar="SECONDS", help="measure screen-off discharge without sleeping")
+    mode.add_argument("--awake-alarm", type=int, metavar="SECONDS", help="test a PMIC alarm while awake (10–60 s)")
     mode.add_argument("--suspend", type=int, metavar="SECONDS", help="arm PMIC wake and suspend (30–300 s)")
     parser.add_argument("--compare", action="store_true", help="measure a matching screen-off awake baseline")
     args = parser.parse_args()
@@ -253,13 +316,16 @@ def main():
             parser.error("baseline must be 30–300 seconds")
         baseline(args.baseline)
         return
+    if args.awake_alarm is not None and not 10 <= args.awake_alarm <= 60:
+        parser.error("awake alarm delay must be 10–60 seconds")
     if args.suspend is not None and not 30 <= args.suspend <= 300:
-        parser.error("alarm delay must be 30–300 seconds")
-    if args.suspend is None:
+        parser.error("suspend delay must be 30–300 seconds")
+    delay = args.suspend or args.awake_alarm
+    if delay is None:
         rtc = preflight(30)
         report(preflight="ready", pmic=rtc.name, kernel=os.uname().release)
         return
-    require(os.geteuid() == 0, "--suspend requires root and local recovery")
+    require(os.geteuid() == 0, "arming a PMIC wake alarm requires root")
     reference = None
     if args.compare:
         preflight(args.suspend)
@@ -268,10 +334,13 @@ def main():
         for name in ("dc1-rtc", "dc1-boot-sync"):
             lock = locks.enter_context((ROOT / f"run/{name}.lock").open("a"))
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        rtc = preflight(args.suspend)
-        report(request="one timed s2idle", delay_s=args.suspend, pmic=rtc.name,
+        rtc = preflight(delay)
+        report(request="awake alarm" if args.awake_alarm else "one timed s2idle", delay_s=delay, pmic=rtc.name,
                kernel=os.uname().release)
-        cycle(rtc, args.suspend, reference)
+        if args.awake_alarm:
+            awake_alarm(rtc, delay)
+        else:
+            cycle(rtc, delay, reference)
 
 
 if __name__ == "__main__":

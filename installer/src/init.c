@@ -275,7 +275,7 @@ static int open_panel_gate(void)
 	 * the stock name if neither does. */
 	const char *gce_node;
 	const char *dsi_dev   = "/sys/bus/mipi-dsi/devices/14013000.dsi.0";
-	char gce_dev[64], gce_drv[64], gce_probe[64];
+	char gce_drv[64], gce_probe[64];
 	static const char *prod = "/sys/module/panel_novatek_nt36523/parameters/jagar_production_sequence";
 	static const char *stage = "/sys/module/panel_novatek_nt36523/parameters/jagar_probe_stage";
 
@@ -285,8 +285,7 @@ static int open_panel_gate(void)
 	if (!exists("/sys/bus/platform/devices/10228000.gce") &&
 	    exists("/sys/bus/platform/devices/10228000.mailbox"))
 		gce_node = "10228000.mailbox";
-	snprintf(gce_dev, sizeof(gce_dev), "/sys/bus/platform/devices/%s", gce_node);
-	snprintf(gce_drv, sizeof(gce_drv), "%s/driver", gce_dev);
+	snprintf(gce_drv, sizeof(gce_drv), "/sys/bus/platform/devices/%s/driver", gce_node);
 	snprintf(gce_probe, sizeof(gce_probe), "%s\n", gce_node);
 
 	/* Tell mediatek-drm to skip its intermediate DRM client, so no fbdev

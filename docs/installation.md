@@ -193,8 +193,26 @@ kernel log.
 
 ## Staying current
 
-Installed Vanilla Alpine systems track the rolling release automatically —
-reflashing is not needed for normal updates:
+Installed Vanilla Alpine systems track the rolling release automatically.
+Open **Charging Profile → DC-1 packages → Check** for a version comparison.
+For individual packages, run either command as your usual user.
+
+```sh
+/usr/libexec/dc1-update --check
+/usr/libexec/dc1-update --check alpine-build-518
+```
+
+The first command follows `alpine-latest`. The second selects a retained
+build. Both fetch only release metadata, check the manifest and verify the
+APK index with the installed DC-1 public key. They leave packages, apk
+caches, boot slots and update history untouched. You can check with automatic
+updates off or a slot switch pending. The comparison covers installed
+versions. An installed kernel can still be waiting for a reboot.
+
+Exit status is 0 for an exact match, 1 for older, missing or newer packages,
+2 for invalid arguments and 3 for an incomplete or unverifiable comparison.
+
+### Upgrading
 
 - Run `sudo dc1-migrate upgrade` at any time (or let `dc1-update` run
   automatically) to verify repository trust, run `apk update && apk upgrade`,
@@ -217,7 +235,8 @@ reflashing is not needed for normal updates:
   `dc1-audio`, `eudev`, `eudev-libs`, `eudev-openrc`, `eudev-hwids`,
   `plasma-nm`, `plasma-keyboard`, `plasma-mobile`, `dc1-desktop`) against the
   rolling release.
-- Opt out of automatic updates with `touch /var/lib/dc1/no-auto-update`.
+- Opt out in **Charging Profile → Automatic updates** or with
+  `sudo touch /var/lib/dc1/no-auto-update`.
   `sudo rc-update del crond default` stops all scheduled maintenance and
   stays in effect across upgrades.
 - Upgrades keep autologin. Provisioning writes your account into
@@ -309,6 +328,9 @@ battery image alone cannot confirm charging.
 - Unplug for at least six seconds to request an orderly poweroff.
 - To always boot normally, turn off **Charging Profile → Headless charging**.
   The existing `/var/lib/dc1/no-charging-mode` preference is respected.
+- After the next normal boot, **Charging Profile → Last headless charge**
+  shows the last recorded exit request, duration, battery change and highest
+  sampled pack current. The section is hidden until a record is available.
 
 First setup, a pending kernel switch and watchdog or warm reboots use the
 normal boot path. If the boot reason is unavailable, a clean poweroff less

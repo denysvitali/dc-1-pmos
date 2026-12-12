@@ -11,6 +11,7 @@ to the wheel group.
 from pathlib import Path
 import sys
 import threading
+import time
 
 import gi
 gi.require_version("Gtk", "4.0")
@@ -33,17 +34,14 @@ def read_int(path: Path, default: int) -> int:
         return default
 
 
-def write_int(path: Path, value: int) -> bool:
-    try:
-        path.write_text(f"{value}\n", encoding="utf-8")
-        return True
-    except OSError:
-        return False
+def write_int(path: Path, value: int) -> None:
+    path.write_text(f"{value}\n", encoding="utf-8")
 
 
 BACKLIGHT_NAME = BACKLIGHT_DIR.name
 # PowerDevil's SetBrightness flag that suppresses the on-screen indicator.
 SUPPRESS_INDICATOR = 1
+DBUS_TIMEOUT_MS = 2000
 
 
 class Brightness:
@@ -52,7 +50,8 @@ class Brightness:
     def __init__(self):
         self._kde = None
         self._logind = None
-        self.maximum = max(1, read_int(MAX_BRIGHTNESS_FILE, 255))
+        self._raw_maximum = read_int(MAX_BRIGHTNESS_FILE, 0)
+        self.maximum = self._raw_maximum if self._raw_maximum > 0 else 255
         try:
             self._kde = self._kde_display()
         except GLib.Error:
@@ -64,6 +63,9 @@ class Brightness:
                 return
             # The display may have disappeared during discovery.
             self._kde = None
+        self._open_logind()
+
+    def _open_logind(self):
         try:
             self._logind = Gio.DBusProxy.new_for_bus_sync(
                 Gio.BusType.SYSTEM, Gio.DBusProxyFlags.DO_NOT_LOAD_PROPERTIES, None,
@@ -94,24 +96,109 @@ class Brightness:
             value = self._kde.get_cached_property("Brightness")
             if value is not None:
                 return value.unpack()
-        return read_int(BRIGHTNESS_FILE, 0)
+        raw = read_int(BRIGHTNESS_FILE, 0)
+        if self._kde is not None and self._raw_maximum > 0:
+            return (raw * self.maximum + self._raw_maximum // 2) // self._raw_maximum
+        return raw
 
     def set(self, value: int) -> None:
+        # Called only by the brightness worker. Wait for the reply there so
+        # requests stay ordered and the last request can finish after close.
         if self._kde is not None:
-            self._kde.call("SetBrightness",
-                           GLib.Variant("(iu)", (value, SUPPRESS_INDICATOR)),
-                           Gio.DBusCallFlags.NONE, -1, None, None)
-            return
+            try:
+                self._kde.call_sync("SetBrightness",
+                                    GLib.Variant("(iu)", (value, SUPPRESS_INDICATOR)),
+                                    Gio.DBusCallFlags.NONE, DBUS_TIMEOUT_MS, None)
+                return
+            except GLib.Error:
+                # If PowerDevil disappears, logind takes raw backlight units.
+                if self._raw_maximum <= 0:
+                    raise
+                value = (value * self._raw_maximum + self.maximum // 2) // self.maximum
+                if self._logind is None:
+                    self._open_logind()
         if self._logind is not None:
             try:
                 self._logind.call_sync(
                     "SetBrightness",
                     GLib.Variant("(ssu)", ("backlight", BACKLIGHT_NAME, value)),
-                    Gio.DBusCallFlags.NONE, -1, None)
+                    Gio.DBusCallFlags.NONE, DBUS_TIMEOUT_MS, None)
                 return
             except GLib.Error:
                 pass
         write_int(BRIGHTNESS_FILE, value)
+
+
+class SliderWriter:
+    """One worker per active slider, with room for only the newest request."""
+
+    def __init__(self, write, report):
+        self._write = write
+        self._report = report
+        self._wake = threading.Condition()
+        self._pending = None
+        self._running = False
+        self._closed = False
+        self._generation = 0
+        self._error = ""
+
+    def request(self, value):
+        with self._wake:
+            if self._closed:
+                return
+            self._generation += 1
+            if self._pending is None:
+                self._wake.notify()
+            self._pending = value
+            if not self._running:
+                self._running = True
+                # A non-daemon worker drains the final value on window close.
+                threading.Thread(target=self._drain, name="dc1-light-write", daemon=False).start()
+
+    def close(self):
+        with self._wake:
+            self._closed = True
+            self._wake.notify()
+
+    def _drain(self):
+        last = None
+        deadline = 0
+        while True:
+            with self._wake:
+                # Keep the worker across small gaps in touch events, but leave
+                # no thread or timer running when the slider is idle.
+                if self._pending is None and not self._closed:
+                    self._wake.wait(0.1)
+                if self._pending is None:
+                    self._running = False
+                    return
+                # Send the first value immediately and sample a continued drag
+                # once per display frame. Close skips the wait, never the write.
+                delay = deadline - time.monotonic()
+                if delay > 0 and not self._closed:
+                    self._wake.wait(delay)
+                value, self._pending = self._pending, None
+                generation = self._generation
+
+            error = ""
+            if value != last:
+                deadline = time.monotonic() + 1 / 60
+                try:
+                    self._write(value)
+                    last = value
+                except (OSError, GLib.Error) as exc:
+                    last = None
+                    error = str(exc) or "The device did not accept the new value."
+                    if self._closed:
+                        print(f"dc1-frontlight-settings: {error}", file=sys.stderr)
+            if not self._closed and error != self._error:
+                GLib.idle_add(self._done, generation, error)
+
+    def _done(self, generation, error):
+        if not self._closed and self._generation == generation and error != self._error:
+            self._error = error
+            self._report(error)
+        return False
 
 
 # Vellum: one ink accent on a greyscale panel; follows the system light/dark.
@@ -154,6 +241,7 @@ class SliderRow(Adw.PreferencesRow):
     def __init__(self, title, subtitle, upper, value, fmt):
         super().__init__(title=title, activatable=False, focusable=False)
         self._fmt = fmt
+        self._subtitle = subtitle
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6,
                       margin_top=12, margin_bottom=8, margin_start=12, margin_end=12)
         head = Gtk.Box(spacing=12)
@@ -183,6 +271,9 @@ class SliderRow(Adw.PreferencesRow):
     def _show(self, scale):
         self.value.set_label(self._fmt(int(round(scale.get_value()))))
 
+    def report(self, error):
+        self.subtitle.set_label(f"Could not apply change. {error}" if error else self._subtitle)
+
 
 class FrontlightWindow(Adw.ApplicationWindow):
     def __init__(self, app):
@@ -198,6 +289,7 @@ class FrontlightWindow(Adw.ApplicationWindow):
 
         self._closed = False
         self.brightness = None
+        self._br_writer = None
         self._br_row = SliderRow("Brightness", "Total frontlight luminance", 100, 0,
                                  self._brightness_label)
         self.br_scale = self._br_row.scale
@@ -209,6 +301,7 @@ class FrontlightWindow(Adw.ApplicationWindow):
         cur_warmth = round(read_int(WARMTH_FILE, 0) * 100 / self.max_warmth)
         warmth_row = SliderRow("Warmth", "0% cool white – 100% amber only", 100,
                                cur_warmth, lambda v: f"{v}%")
+        self._warmth_writer = SliderWriter(lambda v: write_int(WARMTH_FILE, v), warmth_row.report)
         self.warmth_scale = warmth_row.scale
         if not WARMTH_FILE.exists():
             warmth_row.subtitle.set_label("Unavailable: the paired amber driver is missing")
@@ -240,6 +333,7 @@ class FrontlightWindow(Adw.ApplicationWindow):
         if self._closed:
             return False
         self.brightness = brightness
+        self._br_writer = SliderWriter(brightness.set, self._br_row.report)
         self.br_scale.set_range(0, brightness.maximum)
         self.br_scale.set_value(current)
         # A zero initial value doesn't emit value-changed.
@@ -250,14 +344,17 @@ class FrontlightWindow(Adw.ApplicationWindow):
 
     def _on_close(self, _window):
         self._closed = True
+        self._warmth_writer.close()
+        if self._br_writer is not None:
+            self._br_writer.close()
         return False
 
     def _on_brightness(self, scale):
-        self.brightness.set(int(round(scale.get_value())))
+        self._br_writer.request(int(round(scale.get_value())))
 
     def _on_warmth(self, scale):
         pct = int(round(scale.get_value()))
-        write_int(WARMTH_FILE, (pct * self.max_warmth + 50) // 100)
+        self._warmth_writer.request((pct * self.max_warmth + 50) // 100)
 
 
 class FrontlightApp(Adw.Application):

@@ -62,7 +62,7 @@ Build revisions come from `scripts/versions.env`, not measurement dates.
 | [`tools/performance/`](../tools/performance/README.md) | GPU throughput, idle-gap latency, frame pacing, app launch, boot timeline and idle sampling tools |
 | [`tools/usb/`](../tools/usb/README.md) | Read-only USB hub, Billboard and DisplayPort AUX diagnostics, with offline tests |
 | [`tools/i2c-survey/`](../tools/i2c-survey/README.md) | Read-only RT9471, pack-gauge and `0x49` sensor survey, with an offline command-list test |
-| [`tools/power/`](../tools/power/README.md) | Bounded charging and thermal measurements, including opt-in main-charger ADC conversions |
+| [`tools/power/`](../tools/power/README.md) | Charging and thermal measurements, screen-off discharge, awake PMIC alarm checks and timed suspend comparisons |
 | [`tools/i2cbb/`](../tools/i2cbb/README.md) | Controlled hardware re-measurement utility; not a build dependency |
 | [Build workflow](../.github/workflows/build.yml) | Complete public-runner verification, build, and release contract |
 

@@ -2,19 +2,26 @@
 # Persist and restore the calibrated MT6358 fuel-gauge anchor across clean reboots.
 
 description="Restore and save DC-1 battery gauge anchor"
+battery_helper=/usr/libexec/dc1-battery-state
 
 depend() {
 	need localmount
+	# Check freshness before the software clock floor can make an old
+	# anchor look recent on a machine whose RTC lost power.
+	before dc1-rtcsync
 }
 
 start() {
 	ebegin "Restoring DC-1 battery state anchor"
-	/usr/libexec/dc1-battery-state restore || true
+	"$battery_helper" restore || true
 	eend 0
 }
 
 stop() {
+	# Both orderly poweroff and reboot pass through shutdown. A service
+	# restart must never seed a subsequent boot after a crash.
+	[ "${RC_RUNLEVEL:-}" = shutdown ] && [ "${RC_GOINGDOWN:-}" = YES ] || return 0
 	ebegin "Saving DC-1 battery state anchor"
-	/usr/libexec/dc1-battery-state save || true
+	"$battery_helper" record || true
 	eend 0
 }

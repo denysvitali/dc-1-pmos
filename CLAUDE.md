@@ -180,7 +180,7 @@ before changing drivers, DTS, power policy or desktop integration.
 | GPU | `dc1-gpu-freq` is the sole min/max writer; keep thermal cooling and autosuspend. Default floor is 812 MHz with 40 ms poll. Measure continuous and idle-gap p95/max using `tools/performance/`; throughput alone is not smoothness proof. Keep `/etc/profile.d/dc1-kwin-gpu.sh` (`KWIN_DRM_DEVICES=<panfrost renderD>:<mediatek card>` followed by any `udl`/`gud` cards present at login): without it, and without `/dev/udmabuf`, KWin lists the display-only card first in its dmabuf v6 feedback and every Wayland client silently renders with llvmpipe. KWin reporting Panfrost does not prove clients do; check client `llvmpipe` threads or `eglinfo -B -p wayland`. |
 | Wayland only | The Plasma session runs without X11: `/etc/profile.d/dc1-wayland-only.sh` puts `/usr/libexec/dc1/wayland-only/kwin_wayland_wrapper` first in PATH, which drops the `--xwayland` that `plasma_session` hardcodes. Do not add `xwayland`; with the lazy X socket but no server, X clients (kded6) block forever and volume keys die. |
 | CPU hints | The Wayland-only shim starts KWin through `/usr/libexec/dc1-uclamp 384` (dc1-base), so its 60 Hz paint is not left at the A55's lowest clocks; it must exec KWin unclamped if the helper is missing or the clamp is refused. Above about 500 KWin no longer fits the A55s and drifts onto the A76s. KWin's own helpers (plasma-keyboard, `kscreenlocker_greet` and its PAM workers) keep the inherited floor on purpose: it cut the greeter's post-PIN teardown from 280 to 190 ms. KWin and plasmashell (via dc1-desktop's `org.kde.plasmashell.desktop` autostart override) start with a ten-second 1024 boost (`dc1-uclamp -b 1024 -t 10`) whose watcher restores the floor, lifting tree tasks another boost's cleanup left below it. Launch boosts stay time-bounded: an inherited clamp never decays, so anything else that hands one to a child must clear it, and `0004` never restores the shell to a 1024 clamp. `dc1-launch-boost` (proc-connector exec events) boosts only visible `.desktop` app binaries, never shells, interpreters or RT tasks, rate-limited, and exits 0 without the connector. Keep `sched_util_clamp_min_rt_default` at 1024 (panfrost job IRQ, CRTC commit and touch threads rely on it); `90-dc1.rules` instead runs `dc1-kthread-little mt76-` on `wlan0` add, confining the mt76 SDIO kthreads to the A55s at uclamp.min 0. The same shim exports `QML_FORCE_DISK_CACHE=1`, which overrides the `QML_DISABLE_DISK_CACHE=1` that `kscreenlocker_greet` sets for itself, so the lock screen QML is not recompiled on every lock; it relies on Qt's atomic cache writes and size check. |
-| Battery | BQ78Z100 stays disabled until live ACK/protocol measurement. Keep calibrated `mt6358-fg` fallback and single-use clean-shutdown anchor (maximum ten minutes old). |
+| Battery | BQ78Z100 stays disabled until live ACK/protocol measurement. Keep the calibrated `mt6358-fg` fallback. Record the single-use anchor only on orderly shutdown. Check its age (maximum ten minutes) before applying the software clock floor. |
 | Charging | Keep RT9471 disabled and active-low GPIO151 CE high until routing, current sharing, thermals and pack-temperature enforcement are established. Do not enable a second charger blindly. |
 | Sensors | AP and SCP must not own the same pins. MC3416 uses AP i2c6. MN29005 raw ALS uses AP i2c1 at `0x49`, revision `0x1288`, with DT coldplug and SCP disabled; do not create a duplicate client. If DTS gains panel `rotation = <180>`, remove the matching accelerometer mount-matrix compensation. |
 | Audio | Keep `dc1-audio` and UCM mixer sequences in sync. Speakers use LoudSPK headphone routes and `Ext_Speaker_Amp`; DMIC capture uses UL1/device 9, `Mic Type Mux=DMIC`, `MTKAIF_DMIC=Off`. No headset/analog-mic paths. |
@@ -210,14 +210,18 @@ even if display shutdown fails.
   records a flag. Reboots must not leave one.
 - Keep the dedicated charging-mode power-key reader: global logind policy
   ignores this key. Preserve `/var/lib/dc1/no-charging-mode` opt-out.
+  The last-session summary is optional. Recording it must never block either
+  exit or trigger periodic storage writes.
 - Network loss never triggers an automatic reboot. Keep the hardware watchdog
   and rescue lease, and retirement of legacy reachability watchdogs.
 - Installed systems ship no unauthenticated debug-shell service or USB log
   streamer. Normal system initramfs boots start neither; physical USB rescue
   is reserved for failed boots and installer mode. Charging mode excludes
   USB networking and DHCP as well as remote login daemons.
-- Automatic updates and parity checks cover all twelve runtime APKs. Respect
-  `/var/lib/dc1/no-auto-update`. `crond` (default runlevel only, enabled
+- Automatic updates and parity checks cover all twelve runtime APKs. Verify
+  the release index with the installed DC-1 key. Keep `dc1-update --check`
+  read-only and available on explicit request even when upgrades are disabled.
+  Upgrades respect `/var/lib/dc1/no-auto-update`. `crond` (default runlevel only, enabled
   once behind `/var/lib/dc1/crond-enabled`) runs the hourly `dc1-periodic`
   entries, which start `dc1-update --cron` and `dc1-fstrim` weekly; they never
   reboot and defer on a discharging battery below 30 %. Upstream versions

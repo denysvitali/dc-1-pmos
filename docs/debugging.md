@@ -215,7 +215,9 @@ State files (not opt-outs; do not create by hand):
 | `/var/lib/dc1/hwdrivers-retired` | `dc1-base` upgrade already removed the redundant `hwdrivers` coldplug from `sysinit` once; an owner who re-adds it keeps it | `dc1-base.post-upgrade` |
 | `/var/lib/dc1/boot-sync-attempted` | Installed kernel hash tried by boot sync. Prevents an automatic retry loop after fallback | `dc1-boot-sync` |
 | `/run/dc1-boot-sync.pending` | A slot switch was requested this boot. Leave it in place until reboot | `dc1-boot-sync` |
-| `/var/lib/dc1/update-state` | Last upgrade result and parity report. Unknown parity means the comparison was incomplete | `dc1-update` |
+| `/var/lib/dc1/update-state` | Last upgrade result and, when verified, the release tag, commit, build number and package comparison. A manual `--check` leaves it alone | `dc1-update` |
+| `/var/lib/dc1/battery-charge` | Single-use charge estimate for a clean reboot within ten minutes. Consumed even if stale | `dc1-battery-state` |
+| `/var/lib/dc1/last-charging-session` | Last headless charge and exit request, readable by local users. The display field records the DRM helper result only | `dc1-charging-monitor` |
 | `/var/lib/dc1/enable-auto-suspend` | Sleep opt-in. Also requires the default runlevel link | `dc1-owner-settings` |
 
 OpenRC services and helpers

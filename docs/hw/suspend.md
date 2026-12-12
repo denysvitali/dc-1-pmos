@@ -27,11 +27,13 @@ On linux-dc1 7.4_rc6-r15, dc1-base 2.0.0-r11 and dc1-desktop 2.0.0-r21,
 the MT6358 RTC reported 2083 against a 2026 system clock. The read-only
 check rejected the timer before writing an alarm. The updated
 [clock service](power.md#rtc) needs verification on a normal boot.
-One 120.01-second screen-off, awake interval on battery consumed 6,318 µAh
-(189.5 mA average). This single sample provides no suspended measurement.
+Three 120-second screen-off, awake intervals on battery averaged 189.5,
+189.9 and 191.2 mA (mean 190.2 mA). Suspended current remains unmeasured.
 
 Run the [preflight and timed comparison](../../tools/power/README.md#timed-suspend-and-battery-comparison)
-with local recovery. Check a short externally powered cycle first. The
+with local recovery. Start with `--awake-alarm 20` and verify that the
+PMIC delivers exactly one interrupt and disarms while the tablet stays
+awake. Then check a short externally powered suspend cycle. The
 paired test uses the same duration awake and suspended on battery, checks
 kernel counters, the PMIC wake IRQ, process continuity and Wi-Fi carrier.
 Also check traffic, the physical display and touch.

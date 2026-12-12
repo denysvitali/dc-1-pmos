@@ -9,8 +9,10 @@ compatible with jagar's 5/9/12 V sink caps, while the MT6375 charger limits
 the pack to its hardware-maximum 3.15 A target.
 """
 
+from functools import cache
 import glob
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -33,6 +35,7 @@ BATTERY = os.path.join(SYSFS, "class/power_supply/mt6358-fg")
 TYPEC_PORT = os.path.join(SYSFS, "class/typec/port0")
 PD_CLASS = os.path.join(SYSFS, "class/usb_power_delivery")
 HELPER = "/usr/libexec/dc1-owner-settings"
+UPDATE_HELPER = "/usr/libexec/dc1-update"
 if not os.path.isfile(HELPER):
     nearby = os.path.join(
         os.path.dirname(os.path.abspath(__file__)), "dc1-owner-settings"
@@ -54,11 +57,11 @@ def read_text(directory, name, default=""):
         return default
 
 
-def read_int(directory, name):
+def read_int(directory, name, default=0):
     try:
         return int(read_text(directory, name))
     except ValueError:
-        return 0
+        return default
 
 
 def active_choice(value):
@@ -76,6 +79,75 @@ def amps(microamps):
     return f"{microamps / 1_000_000:.2f} A" if microamps else "—"
 
 
+@cache
+def read_last_session(path="/var/lib/dc1/last-charging-session"):
+    """The headless monitor can replace this record only on another boot."""
+    try:
+        with open(path, "rb") as stream:
+            data = stream.read(256).decode("ascii")
+    except (OSError, UnicodeError):
+        return None
+    match = re.fullmatch(
+        r"format=1\nexit_request=(power-key|unplug)\n"
+        r"duration_s=(unknown|0|[1-9][0-9]{0,8})\n"
+        r"start_pct=(unknown|0|[1-9][0-9]?|100)\n"
+        r"end_pct=(unknown|0|[1-9][0-9]?|100)\n"
+        r"display=(disabled|failed|unknown)\n"
+        r"peak_charge_ua=(unknown|[1-9][0-9]{0,6})\n", data)
+    if match is None:
+        return None
+    request, duration, start, end, display, peak = match.groups()
+    start = "—" if start == "unknown" else start + "%"
+    end = "—" if end == "unknown" else end + "%"
+    time = "Duration unavailable"
+    if duration != "unknown":
+        minutes, seconds = divmod(int(duration), 60)
+        hours, minutes = divmod(minutes, 60)
+        time = f"{hours} h {minutes} min" if hours else f"{minutes} min {seconds} s"
+    rate = "No charge sample" if peak == "unknown" else f"{amps(int(peak))} peak"
+    reason = ("Power key requested a reboot" if request == "power-key"
+              else "Unplugging requested poweroff")
+    if display != "disabled":
+        reason += " · Display shutdown unconfirmed"
+    return f"{start} → {end} · {time} · {rate}", reason
+
+
+def check_packages():
+    """Run only on request and show only a complete, consistent comparison."""
+    failed = "Could not verify the release. Check your connection and try again."
+    try:
+        result = subprocess.run([UPDATE_HELPER, "--check"], capture_output=True,
+                                text=True, timeout=45, check=False)
+    except (OSError, subprocess.TimeoutExpired, UnicodeError):
+        return failed
+    report = re.match(
+        r"release_tag=alpine-build-([1-9][0-9]*)\nrelease_commit=[0-9a-f]{40}\n"
+        r"build_number=\1\nparity_behind=([0-9]{1,2})\nparity_newer=([0-9]{1,2})\n"
+        r"parity_unknown=0\n", result.stdout)
+    if report is None:
+        return failed
+    build, behind, newer = report.groups()
+    behind, newer = int(behind), int(newer)
+    if behind + newer > 12 or result.returncode != int(behind + newer > 0):
+        return failed
+    rows = result.stdout[report.end():].splitlines()
+    names = [row.partition(": ")[0] for row in rows]
+    if (len(rows) != 12 or len(set(names)) != 12
+            or any(not re.fullmatch(r"[a-z0-9-]+: .+", row) for row in rows)):
+        return failed
+    different = [name for name, row in zip(names, rows) if not row.endswith(" (in sync)")]
+    if len(different) != behind + newer:
+        return failed
+    if not behind and not newer:
+        return f"All 12 packages match build {build}."
+    parts = [f"Build {build}"]
+    if behind:
+        parts.append(f"{behind} behind or missing")
+    if newer:
+        parts.append(f"{newer} newer")
+    return " · ".join(parts) + "\n" + ", ".join(different)
+
+
 def profile_choices(current):
     choices = list(CHARGE_PROFILES)
     if current > 0 and all(value != current for _label, value in choices):
@@ -90,6 +162,10 @@ def rate_explanation(status):
     current = status["battery_ua"]
     custom = target > 0 and all(value != target for _label, value in CHARGE_PROFILES)
     prefix = f"Custom {amps(target)} limit is active. " if custom else ""
+    if current is None:
+        return prefix + "Battery current unavailable."
+    if current < 0:
+        return prefix + "The battery is discharging with the charger connected."
     if status["battery_status"] == "Full":
         return prefix + "Battery reports full; little or no charge current is expected."
     if target and current >= target * .9:
@@ -208,7 +284,7 @@ def read_status():
     contract_uv = read_int(PD_SUPPLY, "voltage_now") if pd_online else 0
     contract_ua = read_int(PD_SUPPLY, "current_max") if pd_online else 0
     battery_uv = read_int(BATTERY, "voltage_now")
-    battery_ua = read_int(BATTERY, "current_now")
+    battery_ua = read_int(BATTERY, "current_now", None)
     fixed, programmable = read_source_profiles()
 
     if pd_online:
@@ -230,7 +306,8 @@ def read_status():
         "contract_ua": contract_ua,
         "battery_uv": battery_uv,
         "battery_ua": battery_ua,
-        "capacity": read_int(BATTERY, "capacity"),
+        "capacity": read_int(BATTERY, "capacity", None),
+        "last_session": read_last_session(),
         "battery_status": read_text(BATTERY, "status", "Unknown"),
         "pack_temperature": read_pack_temperature(),
         "charge_target_ua": read_int(CHARGER, "constant_charge_current"),
@@ -299,6 +376,7 @@ class ChargingSettingsWindow(Adw.ApplicationWindow):
         self._building = True
         self._busy = False
         self._reading = False
+        self._checking = False
         self._closed = False
         self._generation = 0
         self._control_ticks = 0
@@ -365,13 +443,6 @@ class ChargingSettingsWindow(Adw.ApplicationWindow):
         self._charging_mode.connect("notify::active", self._on_switch)
         controls.add(self._charging_mode)
 
-        self._auto_update = Adw.SwitchRow(
-            title="Automatic updates",
-            subtitle="Check after boot and weekly; disabling does not stop a running upgrade.",
-        )
-        self._auto_update.connect("notify::active", self._on_switch)
-        controls.add(self._auto_update)
-
         self._auto_suspend = Adw.SwitchRow(
             title="Automatic sleep",
             subtitle="Sleep after 60 seconds with the screen off on battery. "
@@ -381,10 +452,36 @@ class ChargingSettingsWindow(Adw.ApplicationWindow):
         self._auto_suspend.connect("notify::active", self._on_switch)
         controls.add(self._auto_suspend)
 
+        self._auto_update = Adw.SwitchRow(
+            title="Automatic updates",
+            subtitle="Upgrade weekly when the tablet is on. Turning this off "
+            "leaves any running upgrade in progress.",
+        )
+        self._auto_update.connect("notify::active", self._on_switch)
+        controls.add(self._auto_update)
+
         errors = Adw.PreferencesGroup()
         page.add(errors)
         self._error = error_row()
         errors.add(self._error)
+
+        updates = Adw.PreferencesGroup(title="DC-1 packages")
+        page.add(updates)
+        self._versions = Adw.ActionRow(
+            title="Installed versions",
+            subtitle="Compare with the latest release without installing anything.")
+        self._check_button = Gtk.Button(label="Check", valign=Gtk.Align.CENTER)
+        self._check_button.connect("clicked", self._check_release)
+        self._versions.add_suffix(self._check_button)
+        self._versions.set_activatable_widget(self._check_button)
+        updates.add(self._versions)
+
+        self._history = Adw.PreferencesGroup(title="Last headless charge", visible=False)
+        page.add(self._history)
+        self._last_charge = value_row("Battery")
+        self._last_exit = value_row("Exit request")
+        self._history.add(self._last_charge)
+        self._history.add(self._last_exit)
 
         safety = Adw.PreferencesGroup(
             title="Why there is no faster switch",
@@ -405,6 +502,25 @@ class ChargingSettingsWindow(Adw.ApplicationWindow):
     def _on_close(self, _window):
         self._closed = True
         GLib.source_remove(self._poll_id)
+        return False
+
+    def _check_release(self, _button):
+        if self._closed or self._checking:
+            return
+        self._checking = True
+        self._check_button.set_sensitive(False)
+        self._versions.set_subtitle("Checking the latest release…")
+
+        def work():
+            GLib.idle_add(self._check_done, check_packages())
+
+        threading.Thread(target=work, name="dc1-package-check", daemon=True).start()
+
+    def _check_done(self, message):
+        if not self._closed:
+            self._versions.set_subtitle(message)
+            self._check_button.set_sensitive(True)
+            self._checking = False
         return False
 
     def _set_error(self, message):
@@ -513,16 +629,26 @@ class ChargingSettingsWindow(Adw.ApplicationWindow):
             contract = "No explicit contract"
         self._contract.set_subtitle(contract)
 
-        capacity = f"{status['capacity']}%" if status["capacity"] else "—"
+        percent = status["capacity"]
+        capacity = f"{percent}%" if percent is not None and 0 <= percent <= 100 else "—"
         self._battery.set_subtitle(
             f"{capacity} · {volts(status['battery_uv'])} · {status['battery_status']}"
         )
-        self._rate.set_subtitle(
-            f"{amps(status['battery_ua'])} · "
-            f"{watts(status['battery_uv'], status['battery_ua'])} measured"
-        )
+        current = status["battery_ua"]
+        if current is None or current == 0:
+            self._rate.set_title("Battery current")
+            self._rate.set_subtitle("Unavailable" if current is None else "0.00 A")
+        else:
+            self._rate.set_title("Into the battery" if current > 0 else "From the battery")
+            self._rate.set_subtitle(
+                f"{amps(abs(current))} · {watts(status['battery_uv'], current)} measured")
         self._rate_reason.set_subtitle(rate_explanation(status))
         self._pack_temperature.set_subtitle(status["pack_temperature"])
+        session = status["last_session"]
+        if session:
+            self._last_charge.set_subtitle(session[0])
+            self._last_exit.set_subtitle(session[1])
+        self._history.set_visible(bool(session))
         self._selection.set_subtitle(
             "Highest-power compatible PDO · prefers higher voltage on a tie"
         )

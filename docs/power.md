@@ -17,7 +17,7 @@ mode](installation.md#charging-mode). Press Power briefly to return to Plasma.
 
 Open **Settings → Charging Profile** to see the negotiated profile, the
 source's advertised fixed/PPS profiles, the programmed input and pack
-limits, and the measured current into the battery. The negotiated value is
+limits, and the measured current into or out of the battery. The negotiated value is
 available capacity, not instantaneous wall draw: a meter showing
 11.6 V/1.3 A can coexist with a 12 V/3 A contract because the source supplies
 only what the tablet presently consumes. If the panel says **5 V fallback**,
@@ -27,6 +27,13 @@ The same panel selects the live **Measured default (3.15 A)** or
 **Conservative (2.00 A)** target and controls Headless charging, Automatic updates
 and the opt-in Automatic sleep policy. These policy changes require
 authorization.
+
+**Last headless charge** shows the most recent recorded session. The peak
+is the highest positive battery current sampled with a charger online.
+No sample means the monitor did not observe a usable positive reading.
+The exit request alone cannot establish that shutdown completed. An
+unconfirmed display shutdown means the DRM helper failed or was still
+running when the exit was requested.
 
 Custom targets set outside the two presets are shown explicitly as
 **Custom**, including the active current limit. The rate explanation
@@ -109,8 +116,9 @@ current; see the [performance reference](hw/performance.md).
 Run `python3 tools/power/suspend-check.py` from the repository for a
 read-only check of the PMIC alarm clock and sleep prerequisites.
 `--baseline 120` measures two minutes of screen-off battery use while
-awake without setting an alarm. For a real wake test and paired battery
-measurements, arrange local recovery first and follow the
+awake without setting an alarm. The separate `--awake-alarm 20` test
+requires root and checks PMIC alarm delivery while the system stays awake.
+For a real wake test and paired battery measurements, arrange local recovery first and follow the
 [timed test procedure](../tools/power/README.md#timed-suspend-and-battery-comparison).
 
 ## Automatic sleep

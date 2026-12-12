@@ -6,6 +6,9 @@ set -eu
 MARKER=/run/dc1-charging-mode
 SOFTLEVEL=/run/openrc/softlevel
 ONLINE=/sys/class/power_supply/mt6375-charger/online
+GAUGE=/sys/class/power_supply/mt6358-fg
+UPTIME=/proc/uptime
+SUMMARY=/var/lib/dc1/last-charging-session
 BACKLIGHT=/sys/class/backlight
 DISPLAY_OFF=/usr/libexec/dc1-charging-display
 PWRKEY=/usr/sbin/dc1-pwrkey
@@ -21,10 +24,47 @@ charging_boot() {
 		[ "$(cat "$SOFTLEVEL" 2>/dev/null)" = dc1-charging ]
 }
 
-# Only a complete, single sysfs line containing 0 confirms an unplug.
-offline_sample() {
-	IFS= read -r online && [ "$online" = 0 ] &&
-		! IFS= read -r extra && [ -z "$extra" ]
+# Accept only bounded decimal values before comparing or saving them.
+valid_sample() {
+	case "$sample" in ''|*[!0-9]*|0?*) return 1 ;; esac
+	[ "${#sample}" -le 9 ] && [ "$sample" -le "$1" ]
+}
+
+# One complete sysfs line. Only a confirmed 0 on ONLINE counts as unplugged.
+read_sample() {
+	[ -f "$1" ] && {
+		IFS= read -r sample && ! IFS= read -r extra && [ -z "$extra" ]
+	} 2>/dev/null <"$1" && valid_sample "$2"
+}
+
+uptime_seconds() {
+	[ -f "$UPTIME" ] && read -r sample idle 2>/dev/null <"$UPTIME" || return 1
+	sample=${sample%.[0-9][0-9]}
+	valid_sample 999999999
+}
+
+# Publish only the last requested exit. Repeated failures of the same
+# shutdown command must not turn a parked tablet into a periodic writer.
+record_exit() {
+	[ "$recorded" != "$1" ] || return 0
+	recorded=$1
+	(
+		duration=unknown
+		if [ "$start_s" != unknown ] && uptime_seconds && [ "$sample" -ge "$start_s" ]; then
+			duration=$((sample - start_s))
+		fi
+		end_pct=unknown
+		if read_sample "$GAUGE/capacity" 100; then end_pct=$sample; fi
+		if [ "$peak" = 0 ]; then peak=unknown; fi
+
+		[ ! -d "$SUMMARY" ] || exit 1
+		tmp=$(mktemp "$SUMMARY.XXXXXX") || exit 1
+		trap 'rm -f "$tmp"' EXIT
+		printf '%s\n' format=1 "exit_request=$1" "duration_s=$duration" \
+			"start_pct=$start_pct" "end_pct=$end_pct" "display=$display" \
+			"peak_charge_ua=$peak" >"$tmp" &&
+			chmod 0644 "$tmp" && mv -f "$tmp" "$SUMMARY"
+	) 2>/dev/null || :
 }
 
 lights_off() {
@@ -54,6 +94,13 @@ monitor() {
 	done
 	charging_boot || return 1
 
+	recorded=
+	display=unknown
+	peak=0
+	start_s=unknown
+	start_pct=unknown
+	if uptime_seconds; then start_s=$sample; fi
+	if read_sample "$GAUGE/capacity" 100; then start_pct=$sample; fi
 	key_pid=
 	display_pid=
 	trap 'exit 0' TERM INT HUP
@@ -71,7 +118,12 @@ monitor() {
 	retry=0
 	while charging_boot; do
 		if [ -n "$display_pid" ] && ! kill -0 "$display_pid" 2>/dev/null; then
-			wait "$display_pid" || log "panel shutdown unconfirmed"
+			if wait "$display_pid"; then
+				display=disabled
+			else
+				display=failed
+				log "panel shutdown unconfirmed"
+			fi
 			display_pid=
 			lights_off
 		fi
@@ -82,6 +134,7 @@ monitor() {
 			if [ "$rc" -eq 0 ]; then
 				log "power key pressed, requesting a normal boot"
 				charging_boot || return 0
+				record_exit power-key
 				"$REBOOT" && return 0
 				log "reboot request failed"
 			else
@@ -96,17 +149,23 @@ monitor() {
 
 		# Seven consecutive readings span six full one-second intervals.
 		# Missing, malformed and incomplete samples break the sequence.
-		if offline_sample 2>/dev/null <"$ONLINE"; then
+		if ! read_sample "$ONLINE" 1; then
+			offline=0
+		elif [ "$sample" = 0 ]; then
 			offline=$((offline + 1))
 			if [ "$offline" -ge 7 ]; then
 				log "charger disconnected for six seconds, requesting poweroff"
 				charging_boot || return 0
+				record_exit unplug
 				"$POWEROFF" && return 0
 				log "poweroff request failed"
 				offline=0
 			fi
 		else
 			offline=0
+			if read_sample "$GAUGE/current_now" 9999999 && [ "$sample" -gt "$peak" ]; then
+				peak=$sample
+			fi
 		fi
 		sleep 1
 		if [ "$retry" -gt 0 ]; then retry=$((retry - 1)); fi

@@ -18,8 +18,11 @@ Caveats: the state of charge is initially seeded from open-circuit voltage
 and measured against *design* capacity, since nothing here learns a real
 full-charge capacity. Kernel support plus `dc1-battery-state` preserve the
 measured charge anchor across clean boots no more than ten minutes apart.
-The atomic record is consumed once; stale/corrupt state, hard resets and long
-power-offs deliberately fall back to the voltage seed.
+OpenRC calls `record` on orderly reboot or poweroff. At startup, `restore`
+checks the record before `dc1-rtcsync` advances the software clock floor.
+It must remove the record before applying the estimate to `charge_now`.
+Stale or corrupt state, hard resets and long power-offs fall back to the
+voltage seed. Verify continuity across a clean reboot on the target build.
 
 **The fuel gauge was found to under-report by almost exactly 2×
 (2026-08-21, ten-agent investigation + differential referee test):** the
@@ -317,6 +320,14 @@ An unsuccessful handoff leaves both exits available.
   and request orderly poweroff. Unknown or incomplete readings and a
   reconnect restart the count. A dock that drops VBUS for this long
   also triggers poweroff.
+
+Before requesting either exit, the monitor atomically replaces the local
+`/var/lib/dc1/last-charging-session` summary (mode `0644`). It records the
+request, elapsed uptime, start and end percentage, highest sampled positive
+gauge current while online and DRM helper result. Missing readings stay
+unknown. The helper result cannot confirm the physical panel state. A failed
+save leaves both exits available. Sampling and repeated retries of the
+same exit cause no further writes.
 
 ### Hardware evidence
 

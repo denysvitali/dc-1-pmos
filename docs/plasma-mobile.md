@@ -161,9 +161,16 @@ the warmth whenever the action drawer opens.
 
 The app drawer includes Frontlight & Warmth, GPU Frequency and Charging Profile.
 These apps show their windows while device settings load. Brightness becomes
-available after display discovery. GPU and charging controls wait for the
-current device settings. See [power](power.md) for the charging and sleep
-switches and [performance](hw/performance.md) for launch measurements.
+available after display discovery. During a drag, brightness and warmth
+each send the first value immediately, then the most recent value at most
+once per 60 Hz frame. Closing the window lets the final write finish.
+Each slider reports write failures on its own row.
+
+GPU and charging controls wait for the current device settings. Charging
+Profile reads the latest [headless session](installation.md#charging-mode)
+locally. Only tapping **Check** starts a [release comparison](installation.md#staying-current).
+See [power](power.md) for the charging and sleep switches and
+[performance](hw/performance.md) for launch measurements.
 
 ## Vellum look
 

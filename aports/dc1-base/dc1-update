@@ -11,7 +11,11 @@
 #
 #	touch /var/lib/dc1/no-auto-update
 #
-# Both modes defer (exit 75) while a kernel switch is pending.
+# --check [TAG] only compares installed versions to a published release.
+# It never updates apk caches, changes packages, or writes update-state.
+# Exit 0 for parity, 1 for differences, 2 for usage, 3 for incomplete evidence.
+#
+# Both upgrade modes defer (exit 75) while a kernel switch is pending.
 # --cron also exits 75 (retry next hour) when opted out or when `apk update`
 # failed on all three attempts (usually offline). Neither mode ever reboots.
 #
@@ -25,9 +29,9 @@
 #      inactive A/B slot through the device package's apk trigger -- no
 #      reboot happens here; it lands on the next reboot behind the
 #      A/B fallback.
-#   3. Best-effort parity report: fetch SHA256SUMS + APKINDEX.tar.gz from
-#      the rolling release, verify the index hash strictly, and compare the
-#      overlay packages installed-vs-candidate with `apk version -t`.
+#   3. Best-effort parity report: check the release metadata and verify the
+#      index with the installed DC-1 public key. Compare the overlay
+#      packages installed-vs-candidate with `apk version -t`.
 #      The summary lands in syslog and /var/lib/dc1/update-state.
 #
 # Library mode for the offline tests: DC1_UPDATE_LIB=1 sources this file for
@@ -38,7 +42,11 @@ VAR_DIR=${DC1_VAR_DIR:-/var/lib/dc1}
 MARK_NO_UPDATE="$VAR_DIR/no-auto-update"
 APK_DB=${DC1_APK_DB:-/lib/apk/db/installed}
 STATE_FILE=${DC1_UPDATE_STATE:-$VAR_DIR/update-state}
-URL_BASE=${DC1_URL_BASE:-https://github.com/denysvitali/dc-1-pmos/releases/download/alpine-latest}
+RELEASES=https://github.com/denysvitali/dc-1-pmos/releases/download
+URL_BASE=${DC1_URL_BASE:-$RELEASES/alpine-latest}
+KEY_NAME=dc1-apk.rsa.pub
+KEY_DIR=${DC1_APK_KEYS_DIR:-/etc/apk/keys}
+release=alpine-latest
 VERSION_CMP=${DC1_VERSION_CMP:-apk version -t}
 LOCAL_KERNEL_PENDING=${DC1_LOCAL_KERNEL_PENDING:-$VAR_DIR/local-kernel/pending.json}
 
@@ -54,7 +62,7 @@ log() { echo "dc1-update: $*" >&2; }
 # never guess). Same parser as the installer's netinstall.sh.
 sums_digest() {
 	sd_hits=$(awk -v n="$2" \
-		'{ f = $2; sub(/^\*/, "", f); if (f == n) print $1 }' "$1")
+		'{ f = $2; sub(/^\*/, "", f); if (f == n) print (NF == 2 ? $1 : "invalid") }' "$1")
 	[ -n "$sd_hits" ] || return 1
 	[ "$(printf '%s\n' "$sd_hits" | wc -l)" -eq 1 ] || return 1
 	case "$sd_hits" in
@@ -64,12 +72,32 @@ sums_digest() {
 	printf '%s\n' "$sd_hits"
 }
 
-# installed_version PKG -> the version recorded in the local apk database.
-installed_version() {
-	[ -r "$APK_DB" ] || return 1
-	awk -v pkg="$1" '
-		/^P:/ { p = substr($0, 3) }
-		/^V:/ && p == pkg { print substr($0, 3); exit }
+# Read the local database once. Never combine versions from opposite
+# sides of an atomic apk database replacement. A missing record means
+# uninstalled, a duplicate or damaged record means unknown.
+installed_versions() {
+	awk -v wanted="$OVERLAY_PACKAGES" '
+		BEGIN {
+			n = split(wanted, names, " ")
+			for (i = 1; i <= n; i++) keep[names[i]] = 1
+		}
+		/^P:/ {
+			p = substr($0, 3)
+			if (p != "") packages++
+			if (p in keep) count[p]++
+			next
+		}
+		/^V:/ && (p in keep) { version[p] = substr($0, 3); versions[p]++ }
+		/^$/ { p = "" }
+		END {
+			if (!packages) exit 1
+			for (p in count) {
+				if (count[p] != 1 || versions[p] != 1 ||
+					version[p] !~ /^[0-9][0-9a-z._~-]*$/)
+					print p, "unknown"
+				else print p, version[p]
+			}
+		}
 	' "$APK_DB"
 }
 
@@ -111,38 +139,88 @@ index_max() {
 	printf '%s\n' "$max"
 }
 
-# Bound both downloads even if a connection stalls during a retry.
+# Only fetch small release metadata. Never ask apk to refresh repositories.
 fetch_release_file() {
-	curl -fsSL --connect-timeout 10 --max-time 30 --retry 3 --retry-delay 3 \
-		--retry-all-errors -o "$work/$1" "$URL_BASE/$1"
+	curl -q -fsSL --connect-timeout 5 --max-time "$fetch_timeout" --max-filesize 1048576 \
+		--retry "$retries" --retry-delay 3 --retry-all-errors -o "$work/$1" "$URL_BASE/$1"
 }
 
-# Print state fields on stdout, diagnostics on stderr. An incomplete index
-# cannot establish how many packages are behind, even with a valid hash.
-report_parity() {
-	work=$(mktemp -d) || return 1
-	trap 'rm -rf "$work"' EXIT
-	fetch_release_file SHA256SUMS || {
-		log "parity: cannot fetch SHA256SUMS (offline?)"
+matches_manifest() {
+	want=$(sums_digest "$work/SHA256SUMS" "$1") || {
+		log "parity: no usable $1 entry in SHA256SUMS"
 		return 1
 	}
-	fetch_release_file APKINDEX.tar.gz || {
-		log "parity: cannot fetch APKINDEX.tar.gz"
-		return 1
-	}
-	want=$(sums_digest "$work/SHA256SUMS" APKINDEX.tar.gz) || {
-		log "parity: no usable APKINDEX.tar.gz entry in SHA256SUMS"
-		return 1
-	}
-	got=$(sha256sum "$work/APKINDEX.tar.gz" | cut -d' ' -f1)
+	got=$(sha256sum "$2" | cut -d' ' -f1)
 	[ "$got" = "$want" ] || {
-		log "parity: APKINDEX.tar.gz does not match SHA256SUMS; ignoring it"
+		log "parity: $1 does not match SHA256SUMS"
 		return 1
+	}
+}
+
+# The rolling channel publishes a numbered build. Bind a requested
+# retained tag to its own release, including when two builds share APKs.
+release_identity() {
+	awk -F= -v requested="$release" '
+		$1 ~ /^(device|flash_method|release_tag|release_commit|build_number)$/ {
+			if (NF != 2 || $1 in field) bad = 1
+			field[$1] = $2
+		}
+		END {
+			tag = field["release_tag"]
+			build = field["build_number"]
+			commit = field["release_commit"]
+			if (bad || field["device"] != "daylight-jagar" ||
+				field["flash_method"] != "dc1-installer" ||
+				build !~ /^[1-9][0-9]*$/ || length(commit) != 40 ||
+				commit !~ /^[a-f0-9]+$/) exit 1
+			if (requested != "alpine-latest" && tag != requested) exit 1
+			if ((requested == "alpine-latest" || tag ~ /^alpine-build-/) &&
+				tag != "alpine-build-" build) exit 1
+			print "release_tag=" tag
+			print "release_commit=" commit
+			print "build_number=" build
+		}
+	' "$work/PROVENANCE"
+}
+
+# Results and temporary files are scoped to this comparison. The release
+# manifest establishes consistency. Only the installed DC-1 key can
+# authorize the index, independently of the downloaded files.
+report_parity() (
+	fetch_timeout=30
+	retries=3
+	if [ "${1:-}" = --check ]; then
+		fetch_timeout=12
+		retries=0
+	fi
+	work=$(mktemp -d) || exit 1
+	trap 'rm -rf "$work"' EXIT
+	for asset in SHA256SUMS PROVENANCE APKINDEX.tar.gz; do
+		fetch_release_file "$asset" || {
+			log "parity: cannot fetch $asset"
+			exit 1
+		}
+	done
+	matches_manifest PROVENANCE "$work/PROVENANCE" || exit 1
+	identity=$(release_identity) || {
+		log "parity: inconsistent release identity for $release"
+		exit 1
+	}
+	matches_manifest APKINDEX.tar.gz "$work/APKINDEX.tar.gz" || exit 1
+	mkdir "$work/keys" && cp "$KEY_DIR/$KEY_NAME" "$work/keys/$KEY_NAME" &&
+		matches_manifest "$KEY_NAME" "$work/keys/$KEY_NAME" &&
+		apk verify --no-network --keys-dir "$work/keys" "$work/APKINDEX.tar.gz" >/dev/null || {
+		log "parity: cannot verify the release index with the installed DC-1 key"
+		exit 1
 	}
 	tar -xzOf "$work/APKINDEX.tar.gz" APKINDEX >"$work/index" 2>/dev/null || {
 		log "parity: cannot unpack APKINDEX.tar.gz"
-		return 1
+		exit 1
 	}
+	if ! installed_versions >"$work/installed"; then
+		log "parity: cannot read installed package database"
+		printf '%s unknown\n' $OVERLAY_PACKAGES >"$work/installed" || exit 1
+	fi
 
 	behind=0
 	newer=0
@@ -155,7 +233,8 @@ report_parity() {
 		elif [ -z "$cand" ]; then
 			state="$package: absent from release index"
 			unknown=$((unknown + 1))
-		elif ! inst=$(installed_version "$package"); then
+		elif ! inst=$(awk -v p="$package" '$1 == p { print $2 }' "$work/installed") ||
+				[ "$inst" = unknown ]; then
 			state="$package: cannot read installed version"
 			unknown=$((unknown + 1))
 		elif [ -z "$inst" ]; then
@@ -170,7 +249,7 @@ report_parity() {
 				*) state="$package: $inst vs $cand (incomparable)"; unknown=$((unknown + 1)) ;;
 			esac
 		fi
-		log "parity: $state"
+		[ "${1:-}" = --check ] || log "parity: $state"
 		summary="$summary$state
 "
 	done
@@ -180,9 +259,9 @@ report_parity() {
 		log "parity: $behind behind, $newer newer, $unknown unknown"
 	fi
 	[ "$unknown" -eq 0 ] || behind=unknown
-	printf '%s\n' "parity_behind=$behind" "parity_newer=$newer" "parity_unknown=$unknown"
+	printf '%s\n' "$identity" "parity_behind=$behind" "parity_newer=$newer" "parity_unknown=$unknown"
 	printf '%s' "$summary"
-}
+)
 
 # Rename a complete summary on the same filesystem. Leave the previous
 # summary intact on a write error, including a full disk after an upgrade.
@@ -199,11 +278,34 @@ if [ -n "${DC1_UPDATE_LIB:-}" ]; then
 	return 0 2>/dev/null || exit 0
 fi
 
+usage() {
+	log "usage: dc1-update [--cron | --check [TAG]]"
+	exit 2
+}
+
+# Handle the read-only mode before all state changes and upgrade gates.
+# Only the two exact forms below may ever reach apk update/upgrade.
 cron=no
-case "${1:-}" in
-	--cron) cron=yes ;;
-	"") ;;
-	*) log "usage: dc1-update [--cron]"; exit 2 ;;
+case $#:${1:-} in
+	0:) ;;
+	1:--cron) cron=yes ;;
+	1:--check|2:--check)
+		release=${2-alpine-latest}
+		case "$release" in
+			*[!A-Za-z0-9._-]*|*..*|*.|*.lock) usage ;;
+			alpine-latest|dc1-v[A-Za-z0-9]*|pmos-v[A-Za-z0-9]*) ;;
+			alpine-build-[1-9]*)
+				case "${release#alpine-build-}" in *[!0-9]*) usage ;; esac ;;
+			*) usage ;;
+		esac
+		if [ "$release" != alpine-latest ]; then URL_BASE=$RELEASES/$release; fi
+		result=$(report_parity --check) || exit 3
+		printf '%s\n' "$result"
+		printf '%s\n' "$result" | grep -qx 'parity_unknown=0' || exit 3
+		printf '%s\n' "$result" | grep -qx 'parity_behind=0' || exit 1
+		printf '%s\n' "$result" | grep -qx 'parity_newer=0' || exit 1
+		exit 0 ;;
+	*) usage ;;
 esac
 
 if [ -e "$MARK_NO_UPDATE" ]; then
