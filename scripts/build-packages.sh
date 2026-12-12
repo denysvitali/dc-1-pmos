@@ -61,16 +61,21 @@ for pkg in linux-dc1 eudev dc1-base dc1-audio plasma-nm plasma-keyboard plasma-m
 	ver=$(apkbuild_field "$apkbuild" pkgver)
 	rel=$(apkbuild_field "$apkbuild" pkgrel)
 	arch=$(apkbuild_field "$apkbuild" arch)
-	expected="$pkg_dir/aports/aarch64/$pkg-$ver-r$rel.apk"
-	if [ -f "$expected" ]; then
-		if [ "$pkg" = linux-dc1 ] && [ ! -f "$pkg_dir/aports/aarch64/linux-dc1-modules-$ver-r$rel.apk" ]; then
-			to_build="$to_build $pkg"
-		else
-			echo "reusing cached package: $pkg-$ver-r$rel ($arch)"
-		fi
-	else
+	# A partial cache restore can omit a split package even when the main
+	# APK exists. Require every output exported by export-artifacts.sh.
+	case "$pkg" in
+		linux-dc1) outputs="linux-dc1 linux-dc1-modules" ;;
+		eudev) outputs="eudev eudev-libs eudev-openrc eudev-hwids eudev-dev" ;;
+		*) outputs=$pkg ;;
+	esac
+	for output in $outputs; do
+		expected="$pkg_dir/aports/aarch64/$output-$ver-r$rel.apk"
+		[ -f "$expected" ] && [ -s "$expected" ] && continue
+		echo "missing cached package: ${expected##*/}"
 		to_build="$to_build $pkg"
-	fi
+		continue 2
+	done
+	echo "reusing cached package: $pkg-$ver-r$rel ($arch)"
 done
 
 if [ -z "$to_build" ]; then

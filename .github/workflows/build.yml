@@ -7,7 +7,7 @@
 #   plasma-keyboard, plasma-mobile, dc1-desktop) with standard
 #   abuild, assembles an OpenRC + Plasma Mobile rootfs directly from official
 #   Alpine edge repositories, packs both dtbswap boot images, and publishes
-#   retained build-N releases + rolling latest on main.
+#   retained alpine-build-N releases + rolling alpine-latest on main.
 name: build
 
 on:
@@ -18,8 +18,8 @@ on:
     inputs:
       release_tag:
         description: >-
-          Optional versioned tag (dc1-v* or pmos-v*). Empty uses build-<run number>
-          and refreshes latest when run on the default branch.
+          Optional versioned tag (dc1-v* or pmos-v*). Empty uses alpine-build-<run number>
+          and refreshes alpine-latest when run on the default branch.
         required: false
         default: ""
         type: string
@@ -313,23 +313,11 @@ jobs:
               DTBSWAP_LLVM=/usr/lib/llvm-19/bin/ DTBSWAP_LLD=/usr/bin/ld.lld-19 \
               sh installer/build.sh 2>&1 | tee boot-images.log
           fi
-          python3 - <<'EOF'
-          import struct, gzip
-          for name in ('installer-boot.img', 'jagar-boot.img'):
-              img = open(f'installer/out/{name}','rb').read()
-              ks = struct.unpack_from('<I', img, 8)[0]
-              blob = gzip.decompress(img[4096:4096+ks])
-              assert blob[56:60] == b'ARM\x64', f"{name}: kernel slot is not an arm64 image"
-              doff, dlen, koff, klen = struct.unpack_from('<4I', blob, 0x40)
-              assert blob[doff:doff+4] == b'\xd0\x0d\xfe\xed', f"{name}: no FDT at dtb offset: not a dtbswap payload"
-              assert koff + klen == len(blob), f"{name}: payload table inconsistent"
-              print(f"{name} is a dtbswap payload: dtb {dlen}B @ {doff}, kernel {klen}B @ {koff}")
-          EOF
-
           kernel_apk=$(find out/packages -type f \
             -name 'linux-dc1-*.apk' ! -name '*-modules-*.apk' -print -quit)
           test -n "$kernel_apk"
           python3 scripts/verify-kernel-artifacts.py \
+            --dtb out/boot/mt8781-daylight-jagar.dtb \
             "$kernel_apk" out/boot/Image.gz \
             installer/out/installer-boot.img installer/out/jagar-boot.img
 
@@ -377,13 +365,7 @@ jobs:
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          if gh release view alpine-latest >/dev/null 2>&1; then
-            sh scripts/check-release-version-identity.sh release \
-              https://github.com/denysvitali/dc-1-pmos/releases/download/alpine-latest/SHA256SUMS
-          else
-            echo "no existing alpine-latest rolling release; cross-release identity check skipped"
-          fi
+        run: sh scripts/check-release-version-identity.sh release --rolling
 
       - name: Build and sign APKINDEX
         if: github.event_name != 'pull_request'

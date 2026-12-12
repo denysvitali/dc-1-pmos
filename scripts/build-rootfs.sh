@@ -179,76 +179,7 @@ echo "%wheel ALL=(ALL:ALL) ALL" > /etc/sudoers.d/wheel
 chmod 0440 /etc/sudoers.d/wheel
 EOF
 
-	# Enable OpenRC services cleanly across runlevels.
-	# sshd stays disabled here and is enabled by provision.sh once a real
-	# password hash replaces the build placeholder.
-	mkdir -p \
-		"$rootfs_dir/etc/runlevels/sysinit" \
-		"$rootfs_dir/etc/runlevels/boot" \
-		"$rootfs_dir/etc/runlevels/default" \
-		"$rootfs_dir/etc/runlevels/shutdown"
-
-	# No hwdrivers: it is mdev's coldplug. udev-trigger replays an add event
-	# for every device and 80-drivers.rules loads each MODALIAS, so its two
-	# extra find+modprobe passes (~0.4 s) loaded nothing new.
-	for svc in devfs dmesg udev udev-trigger udev-settle cgroups; do
-		[ -f "$rootfs_dir/etc/init.d/$svc" ] &&
-			ln -sf "/etc/init.d/$svc" "$rootfs_dir/etc/runlevels/sysinit/$svc"
-	done
-	for svc in root localmount loopback modules sysctl hostname bootmisc seedrng syslog \
-		dc1-display-gate dc1-gpu dc1-usb-gadget; do
-		[ -f "$rootfs_dir/etc/init.d/$svc" ] &&
-			ln -sf "/etc/init.d/$svc" "$rootfs_dir/etc/runlevels/boot/$svc"
-	done
-	# polkit is not listed: polkitd is D-Bus activated. elogind activates it
-	# when the autologin session opens, before OpenRC would reach polkit, and
-	# a second, supervised polkitd then loses the bus name and is marked failed.
-	# crond runs /etc/periodic: dc1-base's weekly dc1-update and dc1-fstrim.
-	# Default runlevel only, so no other softlevel starts maintenance; the
-	# marker tells dc1-base.post-upgrade the image already enabled it, so an
-	# owner's later `rc-update del crond default` sticks.
-	for svc in udev-postmount dbus elogind networkmanager bluetooth iio-sensor-proxy \
-		chronyd crond dc1-audio dc1-bluetooth dc1-frontlight dc1-screen-backlight \
-		dc1-rtcsync dc1-battery-state dc1-boot-sync dc1-first-boot sddm; do
-		[ -f "$rootfs_dir/etc/init.d/$svc" ] &&
-			ln -sf "/etc/init.d/$svc" "$rootfs_dir/etc/runlevels/default/$svc"
-	done
-	[ -L "$rootfs_dir/etc/runlevels/default/crond" ] || {
-		echo "ERROR: rootfs has no crond; dc1-update would never run" >&2
-		exit 1
-	}
-	mkdir -p "$rootfs_dir/var/lib/dc1"
-	: >"$rootfs_dir/var/lib/dc1/crond-enabled"
-	for svc in mount-ro killprocs savecache; do
-		[ -f "$rootfs_dir/etc/init.d/$svc" ] &&
-			ln -sf "/etc/init.d/$svc" "$rootfs_dir/etc/runlevels/shutdown/$svc"
-	done
-	rm -f "$rootfs_dir/etc/runlevels/default/sshd"
-
-	# Enable OpenRC user services, started on login via openrc-user-pam
-	# (pam_openrc.so in base-session). The session D-Bus goes in the user
-	# "boot" runlevel: openrc-user exports only that runlevel's environment
-	# (DBUS_SESSION_BUS_ADDRESS) into PAM before login continues, so SDDM's
-	# Plasma session joins this bus instead of plasma-dbus-run-session-if-needed
-	# starting a second one, and PipeWire and Plasma share a bus.
-	# xdg-desktop-portal is not a user service: it would start before the
-	# session with no XDG_CURRENT_DESKTOP or WAYLAND_DISPLAY and pick the
-	# wrong backends; D-Bus activation starts it with Plasma's environment.
-	mkdir -p \
-		"$rootfs_dir/etc/skel/.config/rc/runlevels/boot" \
-		"$rootfs_dir/etc/skel/.config/rc/runlevels/default" \
-		"$rootfs_dir/home/dc1/.config/rc/runlevels/boot" \
-		"$rootfs_dir/home/dc1/.config/rc/runlevels/default"
-	for usvc in dbus:boot pipewire:default pipewire-pulse:default wireplumber:default; do
-		ulevel=${usvc#*:}
-		usvc=${usvc%%:*}
-		if [ -f "$rootfs_dir/etc/user/init.d/$usvc" ]; then
-			ln -sf "/etc/user/init.d/$usvc" \
-				"$rootfs_dir/etc/skel/.config/rc/runlevels/$ulevel/$usvc"
-			ln -sf "/etc/user/init.d/$usvc" \
-				"$rootfs_dir/home/dc1/.config/rc/runlevels/$ulevel/$usvc"
-		fi
-	done
+	sh "$script_dir/setup-rootfs-services.sh" "$rootfs_dir"
 	chown -R 1000:1000 "$rootfs_dir/home/dc1/.config"
 
 	# Never ship a resolver file from the build host or a package script.

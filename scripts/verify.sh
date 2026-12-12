@@ -35,6 +35,7 @@ done
 for s in \
 	"$script_dir/build-packages.sh" \
 	"$script_dir/build-rootfs.sh" \
+	"$script_dir/setup-rootfs-services.sh" \
 	"$script_dir/export-artifacts.sh" \
 	"$script_dir/check-release-version-identity.sh" \
 	"$script_dir/sign-apkindex.sh" \
@@ -43,6 +44,7 @@ for s in \
 	"$script_dir/dc1-migrate.sh" \
 	"$script_dir/verify.sh" \
 	"$script_dir/../boot/repack-boot.sh" \
+	"$script_dir/../boot/dtbswap/prepare-dtb.sh" \
 	"$script_dir/../boot/dtbswap/pack.sh" \
 	"$script_dir/tests/test_repack_boot.sh" \
 	"$script_dir/tests/test_sign_apkindex.sh" \
@@ -69,6 +71,7 @@ python3 "$script_dir/tests/test_bootstrap_alpine_apk.py"
 python3 "$script_dir/tests/test_verify_kernel_artifacts.py"
 python3 "$script_dir/tests/test_verify_kernel_modules.py"
 python3 "$script_dir/tests/test_kernel_config.py"
+python3 "$script_dir/tests/test_kernel_local_install.py"
 
 # Positional source/sha512sums verification across all eight Alpine recipes.
 for dir in "$kernel_dir" "$eudev_dir" "$base_dir" "$audio_dir" "$desktop_dir" \
@@ -159,6 +162,7 @@ grep -qF 'ccache' "$kernel_dir/APKBUILD" || fail "ccache is not a makedepend"
 for forbidden in flasher fastboot ssh scp /dev/sd; do
 	! grep -E "(^|[^A-Za-z0-9_-])$forbidden([^A-Za-z0-9_-]|$)" \
 		"$script_dir/build-packages.sh" "$script_dir/build-rootfs.sh" \
+		"$script_dir/setup-rootfs-services.sh" \
 		"$script_dir/export-artifacts.sh" "$script_dir/make-ext4-image.sh" >/dev/null ||
 		fail "builder contains forbidden deployment primitive: $forbidden"
 done
@@ -179,10 +183,10 @@ grep -q 'RUN+="/usr/libexec/dc1-gpu-freq apply"' "$base_dir/90-dc1.rules" ||
 grep -E 'ATTR\{min_freq\}' "$base_dir/90-dc1.rules" &&
 	fail "udev hardcodes GPU min_freq again" || :
 
-grep -E '^[[:space:]]*for svc in .*hwdrivers' "$script_dir/build-rootfs.sh" &&
-	fail "rootfs enables hwdrivers again; udev-trigger already coldplugs modules" || :
-grep -qF 'runlevels/default/crond' "$script_dir/build-rootfs.sh" ||
-	fail "rootfs no longer enables crond; /etc/periodic jobs would never run"
+grep -qF 'setup-rootfs-services.sh' "$script_dir/build-rootfs.sh" ||
+	fail "rootfs no longer configures and checks OpenRC services"
+sh "$script_dir/tests/test_package_cache.sh"
+sh "$script_dir/tests/test_rootfs_services.sh"
 grep -qF '/etc/periodic/hourly/$job' "$base_dir/APKBUILD" ||
 	fail "dc1-base no longer installs the hourly dc1-periodic entries"
 

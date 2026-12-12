@@ -26,16 +26,15 @@ class Publisher:
         self.tag, self.sha, self.number = tag, sha, number
         self.rolling_tag = rolling_tag
         require(
-            re.fullmatch(r'((alpine-)?build-[1-9][0-9]*|(dc1|pmos)-v[A-Za-z0-9][A-Za-z0-9._-]*)', tag),
+            re.fullmatch(r'(alpine-build-[1-9][0-9]*|(dc1|pmos)-v[A-Za-z0-9][A-Za-z0-9._-]*)', tag)
+            and '..' not in tag and not tag.endswith(('.', '.lock')),
             'invalid release tag',
         )
         require(re.fullmatch(r'[0-9a-f]{40}', sha), 'invalid commit')
         require(number > 0, 'invalid build number')
-        if tag.startswith('build-'):
-            require(tag == f'build-{number}', 'build tag/number mismatch')
-        elif tag.startswith('alpine-build-'):
+        if tag.startswith('alpine-build-'):
             require(tag == f'alpine-build-{number}', 'build tag/number mismatch')
-        require(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*', rolling_tag), 'invalid rolling tag')
+        require(rolling_tag == 'alpine-latest', 'invalid rolling tag')
         self.assets = sorted(p for p in self.directory.iterdir() if p.is_file())
         self.names = {p.name for p in self.assets}
         require({'SHA256SUMS', 'PROVENANCE', 'APKINDEX.tar.gz', 'installer-boot.img', 'jagar-boot.img'} <= self.names,
@@ -48,6 +47,7 @@ class Publisher:
                     'invalid manifest entry')
             sums[name] = digest
         require(set(sums) == self.names - {'SHA256SUMS'}, 'manifest coverage mismatch')
+        self.sums = sums
         for p in self.assets:
             if p.name in sums:
                 with p.open('rb') as stream:
@@ -82,19 +82,28 @@ class Publisher:
     def download(self, tag, name):
         return self.gh('release', 'download', tag, '--pattern', name, '--output', '-')
 
-    def upload_parallel(self, tag, paths, replace):
+    def upload(self, tag, existing=()):
+        # Avoid deleting a still-indexed APK during a rolling update. Only
+        # reuse completed uploads whose remote digest matches the local file.
+        reusable = {
+            asset['name'] for asset in existing
+            if asset['name'].endswith('.apk') and asset['name'] in self.sums
+            and asset.get('state') == 'uploaded'
+            and asset.get('digest') == 'sha256:' + self.sums[asset['name']]
+        }
         # One gh upload per asset streams a single file; the two ~1 GB rootfs
         # images dominate publish time, so send several at once. Every
         # upload must succeed (list() re-raises the first failure) before the
-        # caller commits the manifest.
-        flags = ['--clobber'] if replace else []
+        # signed index can advertise the new packages.
+        paths = [p for p in self.assets if p.name not in ('APKINDEX.tar.gz', 'SHA256SUMS')
+                 and p.name not in reusable]
         with ThreadPoolExecutor(max_workers=4) as pool:
-            list(pool.map(lambda p: self.gh('release', 'upload', tag, p, *flags), paths))
-
-    def upload(self, tag, replace):
-        # Manifest is the commit point for the rolling asset set.
-        self.upload_parallel(tag, [p for p in self.assets if p.name != 'SHA256SUMS'], replace)
-        self.gh('release', 'upload', tag, self.directory/'SHA256SUMS', *(['--clobber'] if replace else []))
+            list(pool.map(lambda p: self.gh('release', 'upload', tag, p, '--clobber'), paths))
+        # Keep obsolete APKs available until the new index replaces the old
+        # one. The installer uses the checksum manifest as its commit point.
+        self.gh('release', 'upload', tag, self.directory/'APKINDEX.tar.gz', '--clobber')
+        self.prune(tag)
+        self.gh('release', 'upload', tag, self.directory/'SHA256SUMS', '--clobber')
 
     def prune(self, tag):
         for asset in self.api('releases/tags/'+tag)['assets']:
@@ -118,8 +127,7 @@ class Publisher:
         else:
             self.gh('release', 'create', self.tag, '--draft', '--prerelease', '--latest=false',
                     '--target', self.sha, '--title', f'DC-1 {self.tag}', '--notes-file', self.notes)
-        self.upload(self.tag, replace=True)  # Only unpublished drafts are replaceable.
-        self.prune(self.tag)
+        self.upload(self.tag)  # Only unpublished drafts are replaceable.
         require({a['name'] for a in self.api('releases/tags/'+self.tag)['assets']} == self.names,
                 'uploaded asset set differs')
         require(self.download(self.tag, 'SHA256SUMS') == self.manifest, 'uploaded manifest differs')
@@ -127,31 +135,33 @@ class Publisher:
                 '--notes-file', self.notes)
 
     def rolling(self):
+        require(self.tag == f'alpine-build-{self.number}', 'only numbered builds can update alpine-latest')
         rtag = self.rolling_tag
         release = self.api('releases/tags/' + rtag)
-        if release:
+        if not release:
+            self.gh('release', 'create', rtag, '--draft', '--prerelease', '--latest=false',
+                    '--target', self.sha, '--title', f'DC-1 {rtag} build', '--notes-file', self.notes)
+        elif release['draft']:
+            # An interrupted first upload can lack both PROVENANCE and
+            # SHA256SUMS. Only resume an unpublished draft for this commit.
+            require(release['target_commitish'] == self.sha and self.api('git/ref/tags/' + rtag) is None,
+                    'cannot resume rolling draft for another commit or existing tag')
+        else:
             old = fields(self.download(rtag, 'PROVENANCE'))
             previous = old.get('build_number', '0')  # Migration from unnumbered releases.
             require(previous.isdigit(), f'invalid {rtag} build number')
             if int(previous) > self.number:
                 print(f'Newer build already published; preserving {rtag}.')
                 return
-        else:
-            self.gh('release', 'create', rtag, '--draft', '--prerelease', '--latest=false',
-                    '--target', self.sha, '--title', f'DC-1 {rtag} build', '--notes-file', self.notes)
-        # Check once more under the workflow's publishing serialization.
-        with tempfile.TemporaryDirectory() as td:
-            if release:
+            # Check once more under the workflow's publishing serialization.
+            with tempfile.TemporaryDirectory() as td:
                 old_sums = Path(td)/'SHA256SUMS'
                 old_sums.write_text(self.download(rtag, 'SHA256SUMS'))
                 check = subprocess.run(['sh', str(Path(__file__).with_name('check-release-version-identity.sh')),
                                         str(self.directory), str(old_sums)], capture_output=True, text=True)
                 print(check.stdout, end='')
                 require(check.returncode == 0, check.stderr.strip() or 'release identity check failed')
-        # Prune after replacement assets exist, but before the final manifest.
-        self.upload_parallel(rtag, [p for p in self.assets if p.name != 'SHA256SUMS'], replace=True)
-        self.prune(rtag)
-        self.gh('release', 'upload', rtag, self.directory/'SHA256SUMS', '--clobber')
+        self.upload(rtag, release['assets'] if release else ())
         if self.api('git/ref/tags/' + rtag) is not None:
             self.gh('api', '--method', 'PATCH', 'repos/{owner}/{repo}/git/refs/tags/' + rtag,
                     '-f', 'sha='+self.sha, '-F', 'force=true')

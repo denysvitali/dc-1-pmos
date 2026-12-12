@@ -23,7 +23,10 @@ class FakePublisher(m.Publisher):
     def api(self, path):
         if path.startswith('releases/tags/'):
             r = self.releases.get(path.split('/')[-1])
-            return None if r is None else dict(r, assets=[{'name': n} for n in r['files']])
+            return None if r is None else dict(r, assets=[
+                {'name': name, 'state': 'uploaded', 'digest': 'sha256:' + hashlib.sha256(data).hexdigest()}
+                for name, data in r['files'].items()
+            ])
         sha = self.refs.get(path.split('/')[-1])
         return None if sha is None else {'object': {'type': 'commit', 'sha': sha}}
 
@@ -80,8 +83,87 @@ class Releases(unittest.TestCase):
         self.assertEqual(self.p.releases['alpine-latest']['files'], self.p.releases['alpine-build-10']['files'])
         self.assertNotIn('latest', self.p.releases)
         uploads = [c for c in self.p.calls if c[:3] == ('release','upload','alpine-latest')]
-        self.assertEqual(Path(uploads[-1][3]).name, 'SHA256SUMS')
+        self.assertEqual([Path(c[3]).name for c in uploads[-2:]], ['APKINDEX.tar.gz', 'SHA256SUMS'])
         self.assertFalse(self.p.releases['alpine-latest']['draft'])
+
+    def test_failed_package_upload_preserves_rolling_index_and_manifest(self):
+        self.p.rolling()
+        files = self.p.releases['alpine-latest']['files']
+        old = dict(files)
+        (self.directory/'kernel.apk').rename(self.directory/'new-kernel.apk')
+        (self.directory/'APKINDEX.tar.gz').write_text('updated index')
+        self.sums()
+        other = FakePublisher(self.directory)
+        other.releases, other.refs = self.p.releases, self.p.refs
+        other.fail_asset = 'new-kernel.apk'
+        with self.assertRaisesRegex(RuntimeError, 'interrupted'):
+            other.rolling()
+        for name in ('APKINDEX.tar.gz', 'SHA256SUMS', 'kernel.apk'):
+            self.assertEqual(files[name], old[name])
+        other.fail_asset = None
+        other.calls.clear()
+        other.rolling()
+        changes = [(c[1], Path(c[3]).name) for c in other.calls
+                   if c[1] in ('upload', 'delete-asset')]
+        self.assertEqual(changes[-3:], [('upload', 'APKINDEX.tar.gz'),
+                                        ('delete-asset', 'kernel.apk'), ('upload', 'SHA256SUMS')])
+        self.assertEqual(files['SHA256SUMS'], (self.directory/'SHA256SUMS').read_bytes())
+
+    def test_rolling_keeps_verified_apk_available_and_repairs_incomplete_upload(self):
+        self.p.rolling()
+        self.p.calls.clear()
+        self.p.fail_asset = 'kernel.apk'
+        self.p.rolling()
+        files = self.p.releases['alpine-latest']['files']
+        self.assertEqual(files['kernel.apk'], b'kernel.apk')
+        self.p.fail_asset = None
+        files['kernel.apk'] = b'incomplete'
+        self.p.rolling()
+        self.assertEqual(files['kernel.apk'], b'kernel.apk')
+
+    def test_interrupted_initial_rolling_draft_resumes(self):
+        self.p.fail_asset = 'PROVENANCE'
+        with self.assertRaisesRegex(RuntimeError, 'interrupted'):
+            self.p.rolling()
+        draft = self.p.releases['alpine-latest']
+        self.assertTrue(draft['draft'])
+        self.assertNotIn('SHA256SUMS', draft['files'])
+        draft['target_commitish'] = 'b'*40
+        self.p.fail_asset = None
+        with self.assertRaisesRegex(RuntimeError, 'cannot resume'):
+            self.p.rolling()
+        draft['target_commitish'] = SHA
+        self.p.rolling()
+        self.assertFalse(draft['draft'])
+        self.assertEqual(draft['files']['SHA256SUMS'], (self.directory/'SHA256SUMS').read_bytes())
+
+    def test_malformed_published_manifest_blocks_rolling_uploads(self):
+        self.p.rolling()
+        self.p.releases['alpine-latest']['files']['SHA256SUMS'] = b'bad  kernel.apk\n'
+        self.p.calls.clear()
+        with self.assertRaisesRegex(RuntimeError, 'invalid existing manifest'):
+            self.p.rolling()
+        self.assertTrue(all(c[:2] == ('release','download') for c in self.p.calls))
+
+    def test_reject_legacy_and_overlapping_tags(self):
+        for tag in ('build-10', 'latest', 'alpine-latest', 'dc1-v1..0', 'pmos-v1.lock'):
+            with self.assertRaisesRegex(RuntimeError, 'invalid release tag'):
+                FakePublisher(self.directory, tag=tag)
+        for tag in ('latest', 'alpine-build-10', 'dc1-v1'):
+            with self.assertRaisesRegex(RuntimeError, 'invalid rolling tag'):
+                FakePublisher(self.directory, rolling_tag=tag)
+
+    def test_manual_tags_are_retained_only(self):
+        for tag in ('dc1-v1.2', 'pmos-v2'):
+            (self.directory/'PROVENANCE').write_text(
+                f'release_commit={SHA}\nrelease_tag={tag}\nbuild_number=10\n')
+            self.sums()
+            publisher = FakePublisher(self.directory, tag=tag)
+            publisher.retained()
+            self.assertFalse(publisher.releases[tag]['draft'])
+            with self.assertRaisesRegex(RuntimeError, 'only numbered builds'):
+                publisher.rolling()
+            self.assertEqual(set(publisher.releases), {tag})
 
     def test_interrupted_draft_resumes_without_publication(self):
         self.p.fail_asset = 'installer-boot.img'
@@ -140,9 +222,9 @@ class Releases(unittest.TestCase):
             FakePublisher(self.directory)
 
     def test_draft_lookup_falls_back_to_authenticated_listing(self):
-        draft = {'tag_name': 'build-10', 'draft': True}
+        draft = {'tag_name': 'alpine-build-10', 'draft': True}
         with patch.object(self.p, 'gh', side_effect=[None, m.json.dumps([[draft]])]):
-            self.assertEqual(m.Publisher.api(self.p, 'releases/tags/build-10'), draft)
+            self.assertEqual(m.Publisher.api(self.p, 'releases/tags/alpine-build-10'), draft)
 
     def test_network_error_is_not_treated_as_missing(self):
         failed = m.subprocess.CompletedProcess([], 1, '', 'HTTP 403 forbidden')
