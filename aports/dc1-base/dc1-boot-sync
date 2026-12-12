@@ -2,7 +2,7 @@
 # dc1-boot-sync -- keep the flashed boot image in sync with the installed
 # kernel apk, using the DC-1's A/B slots. Runs in two modes:
 #
-#   dc1-boot-sync            systemd oneshot, once per boot (network-online)
+#   dc1-boot-sync            OpenRC service, once per boot
 #   dc1-boot-sync --deploy   apk trigger, at `apk upgrade` time (no reboot)
 #
 # WHY COMPARE KERNEL IMAGES, NOT THE RELEASE STRING. The kernel apk installs
@@ -35,7 +35,7 @@
 # does not boot, the preloader decrements the try, marks the slot unbootable,
 # and falls back to the proven slot; the marker stops a reboot loop.
 #
-# The rolling `latest` release can move between the apk upgrade and this
+# The rolling `alpine-latest` release can move between the apk upgrade and this
 # download. The downloaded image therefore has to pass two independent gates:
 # its file hash must match that release's SHA256SUMS, and the kernel inside the
 # dtbswap payload must match the kernel APK already installed in /boot. A
@@ -43,9 +43,10 @@
 # updater pass can converge the APKs and retry.
 set -eu
 
-FLAVOR=dc1
 VMLINUZ=/boot/vmlinuz
 MARK=/var/lib/dc1/boot-sync-attempted
+LOCK=/run/dc1-boot-sync.lock
+PENDING=/run/dc1-boot-sync.pending
 URL_BASE=${DC1_URL_BASE:-https://github.com/denysvitali/dc-1-pmos/releases/download/alpine-latest}
 # boot_a/boot_b size window in 512-byte sectors (8 MiB .. 1 GiB), same as the
 # installer's resolve_named_part uses: outside it the GPT mapping moved.
@@ -192,7 +193,7 @@ image_matches_installed_kernel() {
 	}
 }
 
-# deploy INSTALLED_SHA -- download, verify, flash the INACTIVE slot, arm it.
+# deploy INSTALLED_SHA ACTIVE -- download, verify, flash the INACTIVE slot, arm it.
 # Sets the loop-guard marker. Returns 0 on success. Does NOT reboot.
 #
 # jagar-boot.img (kernel + initramfs + our DTB via the dtbswap stub) is
@@ -202,21 +203,22 @@ image_matches_installed_kernel() {
 # stay out of reach.
 deploy() {
 	installed=$1
+	active=$2
 	log "deploying boot image (kernel sha256 $installed) to the inactive slot"
-	mkdir -p /var/lib/dc1
-	work=$(mktemp -d)
+	mkdir -p "${MARK%/*}" || return 1
+	work=$(mktemp -d) || return 1
 	trap 'rm -rf "$work"' EXIT
-	cd "$work"
+	cd "$work" || return 1
 
 	# Download and verify the matching boot image. curl -f fails on HTTP
 	# errors; -L follows GitHub's S3 redirect for the asset.
 	log "downloading SHA256SUMS"
-	curl -fsSL --retry 3 --retry-delay 3 -o SHA256SUMS "$URL_BASE/SHA256SUMS" \
+	curl -fsSL --connect-timeout 10 --max-time 30 --retry 3 --retry-delay 3 -o SHA256SUMS "$URL_BASE/SHA256SUMS" \
 		|| { log "cannot fetch SHA256SUMS (no network?)"; return 1; }
 	want=$(awk -v n=jagar-boot.img '{ f=$2; sub(/^\*/,"",f); if (f==n) print $1 }' SHA256SUMS)
 	[ -n "$want" ] || { log "no jagar-boot.img entry in SHA256SUMS"; return 1; }
 	log "downloading jagar-boot.img"
-	curl -fsSL --retry 3 --retry-delay 3 -o jagar-boot.img "$URL_BASE/jagar-boot.img" \
+	curl -fsSL --connect-timeout 10 --max-time 180 --retry 3 --retry-delay 3 -o jagar-boot.img "$URL_BASE/jagar-boot.img" \
 		|| { log "cannot fetch jagar-boot.img"; return 1; }
 	got=$(sha256sum jagar-boot.img | cut -d' ' -f1)
 	[ "$got" = "$want" ] || { log "jagar-boot.img sha256 mismatch"; return 1; }
@@ -227,8 +229,7 @@ deploy() {
 	fi
 	image_matches_installed_kernel jagar-boot.img "$installed" || return 1
 
-	active=$(active_slot) || { log "cannot determine the active slot"; return 1; }
-	[ -z "$active" ] && { log "cannot determine the active slot"; return 1; }
+	[ "$(active_slot)" = "$active" ] || { log "slot changed during download"; return 1; }
 	inactive=$([ "$active" = a ] && echo b || echo a)
 	boot_dev=$(resolve_boot "$inactive") || return 1
 
@@ -242,6 +243,11 @@ deploy() {
 		return 1
 	fi
 
+	# After an earlier arm, priority can select an unproven candidate.
+	# Its opposite is our only fallback. Check arm's proven-slot guard
+	# BEFORE overwriting anything, then check it again during the real arm.
+	dc1-slotctl arm "$inactive" --tries 1 --dry-run >/dev/null ||
+		{ log "unsafe to overwrite slot $inactive"; return 1; }
 	log "writing jagar-boot.img ($img_bytes bytes) to $boot_dev (inactive slot $inactive)"
 	dd if=jagar-boot.img of="$boot_dev" bs=1M conv=fsync 2>/dev/null \
 		|| { log "boot image write failed"; return 1; }
@@ -250,75 +256,72 @@ deploy() {
 	[ "$readback" = "$got" ] || { log "boot image read-back mismatch"; return 1; }
 	log "boot image verified on $boot_dev"
 
+	# Persist the loop guard before changing priority. Once arm starts, even
+	# an error can mean misc changed but read-back failed. Keep both guards.
+	printf '%s\n' "$installed" >"$MARK" && sync && touch "$PENDING" ||
+		{ log "cannot record boot attempt; refusing to arm"; return 1; }
+
 	# Arm the inactive slot for one try: priority 15/tries 1/successful 0, the
 	# other (proven) slot dropped to 14. On a failed boot the preloader
 	# decrements the try, marks it unbootable, and falls back.
 	dc1-slotctl arm "$inactive" --tries 1 || { log "arming $inactive failed"; return 1; }
 
-	# Record the attempt so a fallback does not loop.
-	echo "$installed" > "$MARK"
 	sync
 	log "deployed to slot $inactive and armed"
 	return 0
 }
 
-# Library mode for the offline tests: source this file to get resolve_boot
-# and active_slot without running the sync.
-if [ -n "${DC1_BOOT_SYNC_LIB:-}" ]; then
-	return 0 2>/dev/null || exit 0
-fi
+sync_boot() {
+	# Serialize both the service and apk trigger from slot selection through
+	# confirmation or arm. Once armed, active_slot reports the next boot's
+	# selection. A service restart must not confirm it in this boot.
+	flock -n 9 || { log "cannot lock boot sync"; return 1; }
+	if [ -e "$PENDING" ]; then
+		log "slot switch pending; deferring until reboot"
+		return 0
+	fi
 
-[ -f "$VMLINUZ" ] || { log "no $VMLINUZ; nothing to sync"; exit 0; }
-# Uncompressed, to match kernel_sha's dtbswap unwrapping (a plain gzip'd
-# vmlinuz never byte-matches the payload gzip, only the Image inside it).
-installed_sha=$(gunzip -c "$VMLINUZ" 2>/dev/null | sha256sum | cut -d' ' -f1)
-[ "$installed_sha" != "$(printf '' | sha256sum | cut -d' ' -f1)" ] \
-	|| { log "$VMLINUZ does not gunzip; refusing to sync"; exit 0; }
-
-# --deploy (the apk trigger): deploy + arm now, no reboot. FULLY BEST-EFFORT:
-# the trigger also fires inside the build chroot (the kernel package install
-# touches /boot/vmlinuz), where there is no device and no boot partition. Any
-# failure -- no active slot, no boot partition, a failed download -- must exit
-# 0 so it never fails the apk transaction; the boot-time path below is the
-# backstop that retries on next boot.
-if [ "${1:-}" = "--deploy" ]; then
-	active=$(active_slot 2>/dev/null) || active=""
-	[ -n "$active" ] || { log "no active slot (chroot?); deferring to boot"; exit 0; }
-	boot_dev=$(resolve_boot "$active" 2>/dev/null) || { log "no boot partition; deferring to boot"; exit 0; }
-	booted_sha=$(kernel_sha "$boot_dev" 2>/dev/null) || { log "cannot read booted kernel; deferring to boot"; exit 0; }
+	# Compare uncompressed images to match kernel_sha's dtbswap unwrapping.
+	installed_sha=$(gunzip -c "$VMLINUZ" 2>/dev/null | sha256sum | cut -d' ' -f1)
+	[ "$installed_sha" != "$(printf '' | sha256sum | cut -d' ' -f1)" ] \
+		|| { log "$VMLINUZ does not gunzip; refusing to sync"; return 1; }
+	active=$(active_slot)
+	case "$active" in
+		a|b) ;;
+		*) log "cannot determine the active slot"; return 1 ;;
+	esac
+	boot_dev=$(resolve_boot "$active") || return 1
+	booted_sha=$(kernel_sha "$boot_dev") || return 1
 	if [ "$booted_sha" = "$installed_sha" ]; then
 		log "already running the installed kernel; nothing to deploy"
-		exit 0
+		[ "${1:-}" != "--deploy" ] || return 0
+		dc1-slotctl mark-successful "$active" || return 1
+		rm -f "$MARK"
+		return 0
 	fi
-	deploy "$installed_sha" || { log "deploy failed; will retry at boot"; exit 0; }
-	exit 0
+
+	# On fallback the service may not automatically retry the same image.
+	if [ "${1:-}" != "--deploy" ] && [ "$(cat "$MARK" 2>/dev/null)" = "$installed_sha" ]; then
+		log "already tried to switch to $installed_sha; staying on the current kernel"
+		return 1
+	fi
+	log "installed kernel $installed_sha differs from booted $booted_sha; syncing"
+	deploy "$installed_sha" "$active" || return 1
+	[ "${1:-}" != "--deploy" ] || return 0
+	log "armed the new kernel; rebooting into it"
+	reboot
+}
+
+main() {
+	[ -f "$VMLINUZ" ] || { log "no $VMLINUZ; nothing to sync"; return 0; }
+	if [ "${1:-}" = "--deploy" ]; then
+		# Best effort even in the build chroot, which may lack /run and misc.
+		sync_boot --deploy 9>"$LOCK" || log "deploy failed; deferring to boot"
+		return 0
+	fi
+	sync_boot 9>"$LOCK"
+}
+
+if [ -z "${DC1_BOOT_SYNC_LIB:-}" ]; then
+	main "$@"
 fi
-
-# Boot-time (oneshot) path. On a real device these must succeed: a slot we
-# cannot resolve here is a failure worth surfacing, not a silent skip.
-active=$(active_slot) || { log "cannot determine the active slot"; exit 1; }
-[ -z "$active" ] && { log "cannot determine the active slot"; exit 1; }
-boot_dev=$(resolve_boot "$active") || exit 1
-booted_sha=$(kernel_sha "$boot_dev") || exit 1
-
-if [ "$booted_sha" = "$installed_sha" ]; then
-	# In sync: nothing to flash. Ensure the running slot is proven so a LATER
-	# arm of the other slot has a reliable fallback. Best-effort: misc may be
-	# unreadable on a device whose A/B block was never set up.
-	dc1-slotctl mark-successful "$active" 2>/dev/null || true
-	rm -f "$MARK"
-	exit 0
-fi
-
-# Out of sync. One attempt per installed kernel image, so a kernel that cannot
-# boot does not become a reboot loop.
-if [ "$(cat "$MARK" 2>/dev/null)" = "$installed_sha" ]; then
-	log "already tried to switch to $installed_sha; it did not stick"
-	log "staying on the current kernel -- re-run 'apk upgrade' after fixing it"
-	exit 1
-fi
-
-log "installed kernel $installed_sha differs from booted $booted_sha; syncing"
-deploy "$installed_sha" || exit 1
-log "armed the new kernel; rebooting into it"
-reboot

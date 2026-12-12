@@ -32,8 +32,9 @@ class SleepOnBlankTests(unittest.TestCase):
         self.log = self.root / "attempts"
         self.enable = self.root / "enable-auto-suspend"
         self.enable.touch()
-        command = self.root / "fake-systemctl"
-        command.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$DC1_TEST_LOG"\n')
+        command = self.root / "fake-loginctl"
+        command.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$DC1_TEST_LOG"\n'
+                           '[ ! -e "$DC1_TEST_LOG.fail" ]\n')
         command.chmod(0o755)
         self.env = dict(os.environ, DC1_SLEEP_SYSFS=str(self.root),
                         DC1_SLEEP_COMMAND=str(command), DC1_SLEEP_DELAY="0.20",
@@ -55,8 +56,7 @@ class SleepOnBlankTests(unittest.TestCase):
             self.fail("sleep helper did not stop")
 
     def attempts(self):
-        lines = self.log.read_text().splitlines() if self.log.exists() else []
-        return [line for line in lines if line == "--no-wall suspend"]
+        return self.log.read_text().splitlines() if self.log.exists() else []
 
     def expect_attempts(self, count):
         deadline = time.monotonic() + 2
@@ -70,15 +70,20 @@ class SleepOnBlankTests(unittest.TestCase):
     def test_one_attempt_per_screen_off_cycle(self):
         self.dpms.write_text("Off\n")
         self.expect_attempts(1)
-        self.assertEqual(self.attempts(), ["--no-wall suspend"])
-        self.assertEqual(self.log.read_text().splitlines()[:2],
-                         ["unmask sleep.target suspend.target", "--no-wall suspend"])
+        self.assertEqual(self.attempts(), ["suspend"])
         time.sleep(0.30)
         self.assertEqual(len(self.attempts()), 1, "immediate resume retried suspend")
         self.dpms.write_text("On\n")
         time.sleep(0.10)
         self.dpms.write_text("Off\n")
         self.expect_attempts(2)
+
+    def test_failed_request_waits_for_screen_on(self):
+        self.log.with_suffix(".fail").touch()
+        self.dpms.write_text("Off\n")
+        self.expect_attempts(1)
+        time.sleep(0.30)
+        self.assertEqual(self.attempts(), ["suspend"])
 
     def test_requires_battery_and_dark_frontlights(self):
         self.online.write_text("1\n")
@@ -105,6 +110,12 @@ class SleepOnBlankTests(unittest.TestCase):
         second.parent.mkdir()
         second.write_text("On\n")
         self.dpms.write_text("Off\n")
+        time.sleep(0.30)
+        self.assertEqual(self.attempts(), [])
+        second.write_text("unknown\n")
+        time.sleep(0.30)
+        self.assertEqual(self.attempts(), [])
+        second.write_text("Off")  # Another connector is off but this read is incomplete.
         time.sleep(0.30)
         self.assertEqual(self.attempts(), [])
         second.unlink()

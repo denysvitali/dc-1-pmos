@@ -8,7 +8,7 @@ command_background="yes"
 pidfile="/run/dc1-sleep-on-blank.pid"
 
 depend() {
-	need localmount dc1-screen-backlight
+	need localmount dc1-screen-backlight elogind
 }
 
 start_pre() {

@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
 """Suspend once after a minute of screen-off time on battery.
 
-The screen state comes from DRM, not GNOME's idle hint: a short power-key
-press blanks the panel but leaves the logind session marked active. Require
-the frontlights to be off as well. After a suspend attempt, wait for an
-observed screen-on state before arming again; an immediate wake or a failed
-request must not create a suspend loop.
+A short power-key press can blank the panel while the session remains
+active. Require DRM and the frontlights to be off. After a suspend attempt,
+wait for an observed screen-on state before arming again so an immediate
+wake or a failed request cannot create a suspend loop.
 
 The service has a separate opt-in marker until a current-build wake path has
 been verified on hardware. Environment overrides exist only for fake-sysfs
-offline tests; the packaged unit supplies none.
+offline tests. The OpenRC service supplies none.
 """
 
 import glob
@@ -20,7 +19,7 @@ import time
 
 
 SYSFS = os.environ.get("DC1_SLEEP_SYSFS", "/sys")
-COMMAND = os.environ.get("DC1_SLEEP_COMMAND", "/usr/sbin/systemctl")
+COMMAND = os.environ.get("DC1_SLEEP_COMMAND", "/usr/bin/loginctl")
 ENABLE_FILE = os.environ.get("DC1_SLEEP_ENABLE_FILE", "/var/lib/dc1/enable-auto-suspend")
 DELAY = float(os.environ.get("DC1_SLEEP_DELAY", "60"))
 POLL = float(os.environ.get("DC1_SLEEP_POLL", "0.5"))
@@ -36,14 +35,12 @@ def read(path):
 
 
 def screen_state():
-    off = False
-    for path in glob.glob(f"{SYSFS}/class/drm/*/dpms"):
-        value = read(path)
-        if value == "On":
-            return "on"
-        if value is not None:
-            off = True
-    return "off" if off else "unknown"
+    states = [read(path) for path in glob.glob(f"{SYSFS}/class/drm/*/dpms")]
+    if "On" in states:
+        return "on"
+    if states and all(state == "Off" for state in states):
+        return "off"
+    return "unknown"
 
 
 def ready_to_sleep():
@@ -76,16 +73,7 @@ def main():
                 attempted = True
                 print("dc1-sleep-on-blank: requesting suspend", file=sys.stderr, flush=True)
                 try:
-                    # Old device packages masked these targets. The unit's
-                    # opt-in marker is the owner's authority to lift them.
-                    unmask = subprocess.run([COMMAND, "unmask", "sleep.target",
-                                             "suspend.target"], check=False)
-                    if unmask.returncode:
-                        print(f"dc1-sleep-on-blank: unmask returned {unmask.returncode}",
-                              file=sys.stderr, flush=True)
-                        time.sleep(POLL)
-                        continue
-                    result = subprocess.run([COMMAND, "--no-wall", "suspend"], check=False)
+                    result = subprocess.run([COMMAND, "suspend"], check=False)
                     if result.returncode:
                         print(f"dc1-sleep-on-blank: suspend returned {result.returncode}",
                               file=sys.stderr, flush=True)

@@ -35,6 +35,17 @@ def fixture():
 
 
 class LocalKernelTests(unittest.TestCase):
+    def test_openrc_refused_before_preparing_local_install(self):
+        for action in ('install', 'install-release', 'check-host'):
+            args = [] if action == 'check-host' else ['repo', 'kernel.apk', 'keys']
+            with self.subTest(action=action), patch.object(local.sys, 'argv', ['tool', action, *args]), \
+                    patch.object(Path, 'is_dir', return_value=False), \
+                    patch.object(Path, 'mkdir') as mkdir, patch.object(local, 'devices') as devices:
+                with self.assertRaisesRegex(RuntimeError, 'requires systemd'):
+                    local.main()
+                mkdir.assert_not_called()
+                devices.assert_not_called()
+
     def release_fixture(self, root, fields=None):
         apk = root/'kernel.apk'
         apk.write_bytes(b'archive')

@@ -1,11 +1,6 @@
 #!/bin/sh
-# Offline tests for dc1-boot-sync's fail-closed boot-slot resolution,
-# kernel extraction, and release-image/installed-kernel match gate. The
-# destructive path (download, dd, arm, reboot) is not exercised here; the
-# parts worth proving offline are that resolve_boot refuses
-# a moved or ambiguous GPT mapping rather than pointing dd at a boot-critical
-# partition, and that kernel_sha reads the gzip'd kernel out of an Android v4
-# boot image (kernel_size at offset 8, kernel at offset 4096).
+# Offline tests for dc1-boot-sync's slot resolution, kernel extraction,
+# image matching and A/B deployment against temporary regular files.
 set -eu
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -23,8 +18,10 @@ mkpart() { # name partname sectors
 	printf '%s\n' "$3" > "$tmp/sys/$1/size"
 }
 
-# Source just the resolver, no side effects.
-DC1_BOOT_SYNC_LIB=1 DC1_SYSBLOCK="$tmp/sys" . "$SRC" || fail "could not source"
+# Keep all sysfs lookups on the fixture, including after sourcing.
+DC1_BOOT_SYNC_LIB=1
+export DC1_SYSBLOCK="$tmp/sys"
+. "$SRC" || fail "could not source"
 
 # boot partitions are 64 MiB = 131072 sectors; the window is 8 MiB..1 GiB.
 mkpart sdc26 boot_a 131072
@@ -87,6 +84,12 @@ hdr = bytearray(1584)
 hdr[0:8] = b'ANDROID!'
 struct.pack_into('<I', hdr, 8, len(gz))
 open(sys.argv[1], 'wb').write(hdr + b'\0' * (4096 - 1584) + gz)
+# A second release with a different kernel for the staged upgrade tests.
+kern = b'Z' * len(kern)
+gz = gzip.compress(bytes(stub) + dtb + kern)
+struct.pack_into('<I', hdr, 8, len(gz))
+open(sys.argv[1] + '.other', 'wb').write(hdr + b'\0' * (4096 - 1584) + gz)
+open(sys.argv[1] + '.vmlinuz', 'wb').write(gzip.compress(kern))
 PY
 got=$(kernel_sha "$tmp/dtbswap.img") || fail "kernel_sha failed on a dtbswap image"
 [ "$got" = "$want" ] || fail "dtbswap kernel_sha = $got, want $want (inner kernel not unwrapped)"
@@ -133,8 +136,91 @@ is_dtbswap_img "$tmp/dtbswap.img" || fail "is_dtbswap_img refused a dtbswap payl
 is_dtbswap_img "$tmp/synth.img" 2>/dev/null && fail "is_dtbswap_img accepted a plain image" || :
 is_dtbswap_img "$tmp/notgz.img" 2>/dev/null && fail "is_dtbswap_img accepted a non-gzip slot" || :
 
-# deploy()-level guard exercised through the same function the installer
-# uses structurally; the layout facts are asserted once, here and in
-# test-netinstall.sh.
+echo "-- A/B deployment, service re-entry and pending switch"
 
-echo "boot-sync resolver + kernel-match tests passed"
+# Use real slotctl policy with a synthetic misc (A proven and preferred).
+base=${SRC%/*}
+gcc -o "$tmp/dc1-slotctl" "$base/dc1-slotctl.c" "$base/dc1-misc.c"
+export DC1_DEVDIR="$tmp" PATH="$tmp:$PATH"
+mkpart misc misc 2048
+mkpart slot-a boot_a 131072
+mkpart slot-b boot_b 131072
+python3 - "$tmp/misc" <<'PY'
+import sys
+block = bytes.fromhex("5f61000042434142010200008f008e000000000000000000000000001b0c9745")
+open(sys.argv[1], 'wb').write(bytes(2048) + block)
+PY
+cp "$tmp/misc" "$tmp/proven"
+cp "$tmp/dtbswap.img" "$tmp/slot-a"
+: >"$tmp/slot-b"
+VMLINUZ="$tmp/vmlinuz"
+MARK="$tmp/attempt"
+LOCK="$tmp/lock"
+PENDING="$tmp/pending"
+
+resolve_boot() { echo "$tmp/slot-$1"; }
+curl() {
+	while [ "$1" != -o ]; do shift; done
+	cp "$tmp/$2" "$2"
+}
+sync() { :; }
+reboot() { touch "$tmp/reboot"; }
+dd() {
+	for arg do
+		case "$arg" in
+			of="$tmp"/slot-[ab]) echo "$arg" >> "$tmp/writes" ;;
+			of=*) fail "unexpected output $arg" ;;
+		esac
+	done
+	command dd "$@"
+}
+release() {
+	cp "$1" "$tmp/jagar-boot.img"
+	cp "$2" "$VMLINUZ"
+	(cd "$tmp" && sha256sum jagar-boot.img > SHA256SUMS)
+}
+run_sync() ( main "$@" ) >"$tmp/log" 2>&1
+
+release "$tmp/dtbswap.img.other" "$tmp/dtbswap.img.vmlinuz"
+(
+	exec 8>"$LOCK"
+	flock -n 8
+	run_sync --deploy
+)
+[ ! -s "$tmp/writes" ] || fail "wrote while another sync held the lock"
+
+mkdir "$MARK"
+run_sync --deploy
+grep -q 'cannot record boot attempt' "$tmp/log" || fail "missing marker check"
+cmp "$tmp/misc" "$tmp/proven" || fail "armed without a loop guard"
+rmdir "$MARK"
+run_sync --deploy
+cmp "$tmp/slot-b" "$tmp/dtbswap.img.other" || fail "candidate image mismatch"
+dc1-slotctl status | grep -q 'slot b: pri=15 tries=1 ok=0' || fail "B was not armed"
+[ -s "$MARK" ] && [ -e "$PENDING" ] || fail "missing guards"
+cp "$tmp/misc" "$tmp/armed"
+: >"$tmp/writes"
+run_sync
+cmp "$tmp/misc" "$tmp/armed" || fail "service restart confirmed B before reboot"
+
+# Another upgrade before reboot must leave A intact, even if /run state
+# is missing. The dry-run must independently enforce the proven fallback.
+release "$tmp/dtbswap.img" "$tmp/kernel.gz"
+run_sync --deploy
+rm "$PENDING"
+run_sync --deploy
+grep -q 'unsafe to overwrite slot a' "$tmp/log" || fail "missing pre-write arm check"
+[ ! -s "$tmp/writes" ] || fail "overwrote the only proven slot"
+cmp "$tmp/misc" "$tmp/armed" || fail "changed pending metadata"
+cmp "$tmp/slot-a" "$tmp/dtbswap.img" || fail "changed fallback"
+
+release "$tmp/dtbswap.img.other" "$tmp/dtbswap.img.vmlinuz"
+cp "$tmp/proven" "$tmp/misc"
+! run_sync || fail "service retried after fallback"
+[ ! -s "$tmp/writes" ] || fail "fallback retried the same kernel"
+cp "$tmp/armed" "$tmp/misc"
+run_sync
+dc1-slotctl status | grep -q 'slot b: pri=15 tries=0 ok=1' || fail "B not confirmed after reboot"
+[ ! -e "$MARK" ] || fail "confirmation left loop guard behind"
+[ ! -e "$tmp/reboot" ] || fail "unexpected reboot"
+echo "boot-sync tests passed"

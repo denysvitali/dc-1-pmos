@@ -74,7 +74,7 @@ for group do
 			require sh python3 "${CC:-cc}" git openssl zstd tar gzip sha256sum sha512sum \
 				mkfs.ext4 e2fsck dumpe2fs debugfs
 			;;
-		installer) require sh python3 gcc "${CC:-cc}" openssl mkfs.ext4 blkid pkg-config; require_libdrm ;;
+		installer) require sh python3 gcc "${CC:-cc}" openssl mkfs.ext4 blkid pkg-config flock; require_libdrm ;;
 		c) require gcc pkg-config; require_libdrm ;;
 		go) require go ;;
 		dtbswap) require make "${stub_llvm}clang" "${stub_llvm}llvm-objcopy" "$stub_lld" ;;

@@ -1,7 +1,7 @@
 # Maintainer: Denys Vitali <denys@denv.it>
 pkgname=dc1-desktop
 pkgver=2.0.0
-pkgrel=21
+pkgrel=22
 pkgdesc="Daylight DC-1 Vanilla Alpine Plasma Mobile tablet desktop integration"
 url="https://github.com/denysvitali/dc-1-pmos"
 arch="noarch"
@@ -16,7 +16,7 @@ depends="
 	dbus
 	dbus-openrc
 	dc1-audio
-	dc1-base>=2.0.0-r9
+	dc1-base>=2.0.0-r12
 	dolphin
 	elogind
 	elogind-openrc
@@ -271,7 +271,7 @@ c756cbd3f4ae6a85571264333570421ed135b02e86d51f72b67a88c65a0ee4aa05c59fdedef407ab
 d8420d62c8033e338da2e73812924c598daa1f078521f71db5fcaf7488ab83873b28a28d7e20b2e2a9b830a4daa3a8466e1d415d8a95584590ca75c2d5efa437  dc1-sway.conf
 6c8ec58ddf17a9d4e5016b0023e15adc289155c507fe696a836e15c8b048345d522bc10cd13924d53387143c9158efd396c059575e1890981801ec87492dbeed  dc1-gpu-settings
 4a8bdb6bf5478252ff16ea65f1b8b13d7f25d83cd3ad45098a5fc54fccab688795f9c9add323fce43b6af4aeef40ee3a7e3e39e8a12cdc346a2399c08b0a37bc  dc1-gpu-settings.desktop
-fa36eac0f0979ee46fbfdaf0b06dff341f794bdb82e57a9af46befc70e59c7c0de7d4af32de0676aae42b0ba3731f0e6def41e43273fb5660782ee979b0771b3  dc1-charging-settings
+f7b4ed951b2a5964f21771269e86213925735ebc87cd81360074cc079db9698dc5816f4b64811ad7ab119c28f29f91f03e3bd742492ac850f5d7c18d470da97e  dc1-charging-settings
 4e45e7e2ff83cf9d8e21fdf67078c2d3058f92c4439dc7bccaac2a34d5f2c195f0d8da181377d0158d24202e61346ee6d3550ee6c467f64e7a852b8b6cda0de3  dc1-charging-settings.desktop
 889d1bf886481a49e666c6fc380f539689ee425003891c394dc588f8b03fbc8c2b7424ac45e21c393c6b387c3cd8e85f698d8d79fbffde31e5bcbf09a0d6153c  dc1-frontlight-settings
 0ec4a9130ac84e9e617a3b072967ba63878d6d4987c41a57744964a0bd4671647e1494b4c547c3854a47b91d607b204814d79391ebf5b150572e9ffa9f5ba51c  dc1-frontlight-settings.desktop

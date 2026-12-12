@@ -43,6 +43,7 @@ Commands:
   backup OUTPUT.tar.gz [--user NAME] [--skip-cache]
       Archive user home data, NetworkManager Wi-Fi profiles, SSH host keys,
       and /var/lib/dc1 owner settings into a mode-0600 tarball before reflashing.
+      Choose a destination outside the home directory being archived.
 
   restore INPUT.tar.gz [--user NAME] [--dry-run]
       Safely restore a backup archive created by `dc1-migrate backup` onto a
@@ -92,6 +93,10 @@ user_uid_gid() {
 }
 
 cmd_upgrade() {
+	if [ -e "$ROOT/var/lib/dc1/local-kernel/pending.json" ] || [ -e "$ROOT/run/dc1-boot-sync.pending" ]; then
+		die "kernel switch pending; finish it before upgrading"
+	fi
+
 	while [ "$#" -gt 0 ]; do
 		case "$1" in
 			--url-base)
@@ -214,37 +219,34 @@ EOF
 		fi
 	fi
 
-	mkdir -p "$out_dir" "$ROOT/var/lib/dc1"
-	printf 'opted_in=yes\nchannel=alpine-latest\n' > "$ROOT/var/lib/dc1/vanilla-alpine-opt-in"
+	umask 077
+	mkdir -p "$out_dir"
 
 	backup_file="$out_dir/dc1-backup.tar.gz"
-	if [ -n "$user" ]; then
-		if [ "$skip_cache" = yes ]; then
-			cmd_backup "$backup_file" --user "$user" --skip-cache
-		else
-			cmd_backup "$backup_file" --user "$user"
-		fi
-	else
-		if [ "$skip_cache" = yes ]; then
-			cmd_backup "$backup_file" --skip-cache
-		else
-			cmd_backup "$backup_file"
-		fi
-	fi
+	set -- "$backup_file"
+	[ -z "$user" ] || set -- "$@" --user "$user"
+	[ "$skip_cache" = no ] || set -- "$@" --skip-cache
+	cmd_backup "$@"
 
 	msg "downloading and verifying Vanilla Alpine installer from $URL_BASE"
-	"$CURL_BIN" -fsSL -o "$out_dir/SHA256SUMS" "$URL_BASE/SHA256SUMS" ||
+	tmp=$(mktemp -d "$out_dir/.dc1-installer.XXXXXX")
+	trap 'rm -rf -- "$tmp"' EXIT
+	"$CURL_BIN" -fsSL -o "$tmp/SHA256SUMS" "$URL_BASE/SHA256SUMS" ||
 		die "failed to download SHA256SUMS from $URL_BASE"
-	want_img=$(sums_digest "$out_dir/SHA256SUMS" "installer-boot.img") ||
+	want_img=$(sums_digest "$tmp/SHA256SUMS" "installer-boot.img") ||
 		die "missing installer-boot.img digest in SHA256SUMS"
-	"$CURL_BIN" -fsSL -o "$out_dir/installer-boot.img" "$URL_BASE/installer-boot.img" ||
+	"$CURL_BIN" -fsSL -o "$tmp/installer-boot.img" "$URL_BASE/installer-boot.img" ||
 		die "failed to download installer-boot.img"
-	got_img=$(sha256sum "$out_dir/installer-boot.img" | awk '{ print $1 }')
+	got_img=$(sha256sum "$tmp/installer-boot.img" | awk '{ print $1 }')
 	[ "$got_img" = "$want_img" ] ||
 		die "installer-boot.img checksum mismatch (expected $want_img, got $got_img)"
 
+	mv -fT -- "$tmp/SHA256SUMS" "$out_dir/SHA256SUMS"
+	mv -fT -- "$tmp/installer-boot.img" "$out_dir/installer-boot.img"
+	mkdir -p "$ROOT/var/lib/dc1"
+	printf 'opted_in=yes\nchannel=alpine-latest\n' > "$ROOT/var/lib/dc1/vanilla-alpine-opt-in"
 	msg "opt-in complete! Files staged in $out_dir:"
-	msg "  1. Copy $backup_file and $out_dir/installer-boot.img off the tablet (or backup to microSD)."
+	msg "  1. Copy $backup_file and $out_dir/installer-boot.img off the tablet and verify both copies before erasing userdata."
 	msg "  2. Reboot into fastboot: sudo dc1-reboot-fastboot"
 	msg "  3. On your host computer:"
 	msg "       fastboot flash boot_a installer-boot.img"
@@ -255,7 +257,7 @@ EOF
 	msg "       sudo dc1-migrate restore /path/to/dc1-backup.tar.gz"
 }
 
-cmd_backup() {
+cmd_backup() (
 	[ "$#" -ge 1 ] || die "backup requires OUTPUT.tar.gz"
 	output=$1
 	shift
@@ -273,8 +275,19 @@ cmd_backup() {
 	[ -n "$user" ] || user=$(detect_user)
 	user_uid_gid "$user" >/dev/null
 
+	home_src=$(CDPATH= cd -P "$ROOT/home/$user" && pwd -P) ||
+		die "cannot access home directory for $user"
+	[ ! -e "$output" ] || [ -f "$output" ] || die "expected a regular file at $output"
+	output_dir=$(CDPATH= cd -P "$(dirname -- "$output")" && pwd -P) ||
+		die "cannot access destination for $output"
+	case "$output_dir/" in
+		"$home_src/"*) die "choose a backup destination outside $home_src" ;;
+	esac
+
+	umask 077
 	stage=$(mktemp -d)
-	trap 'rm -rf -- "$stage"' EXIT
+	partial=""
+	trap 'rm -rf -- "$stage"; if [ -n "$partial" ]; then rm -f -- "$partial"; fi' EXIT
 
 	mkdir -p "$stage/meta"
 	printf 'format=dc1-migrate-v1\nuser=%s\n' "$user" > "$stage/meta/manifest"
@@ -285,7 +298,7 @@ cmd_backup() {
 
 	if [ -d "$ROOT/etc/NetworkManager/system-connections" ]; then
 		mkdir -p "$stage/nm"
-		cp -a "$ROOT/etc/NetworkManager/system-connections/." "$stage/nm/" 2>/dev/null || true
+		cp -a "$ROOT/etc/NetworkManager/system-connections/." "$stage/nm/"
 	fi
 
 	mkdir -p "$stage/ssh"
@@ -300,21 +313,20 @@ cmd_backup() {
 		cp -p "$ROOT/var/lib/dc1/$item" "$stage/dc1-state/"
 	done
 
-	home_src="$ROOT/home/$user"
-	if [ -d "$home_src" ]; then
-		mkdir -p "$stage/home"
-		if [ "$skip_cache" = yes ]; then
-			(cd "$home_src" && tar --exclude='.cache' -cf - .) | (cd "$stage/home" && tar -xf -)
-		else
-			cp -a "$home_src/." "$stage/home/" 2>/dev/null || true
-		fi
-	fi
-
-	umask 077
-	(cd "$stage" && tar -czf - .) > "$output"
-	chmod 0600 "$output"
+	# The trailing /. follows only the staging link. Stream the v1 home tree
+	# directly into tar, preserving links inside it without a copy in /tmp.
+	ln -s "$home_src" "$stage/home"
+	partial=$(mktemp "$output_dir/.dc1-backup.XXXXXX")
+	set -- ./meta ./ssh ./dc1-state ./home/.
+	[ ! -d "$stage/nm" ] || set -- "$@" ./nm
+	[ "$skip_cache" = no ] || set -- --exclude='.cache' "$@"
+	(cd "$stage" && tar -czf "$partial" "$@")
+	gzip -t "$partial"
+	chmod 0600 "$partial"
+	mv -fT -- "$partial" "$output"
+	partial=""
 	msg "wrote backup archive ($output) for user $user"
-}
+)
 
 validate_tar_paths() {
 	archive=$1

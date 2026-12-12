@@ -11,11 +11,9 @@
 #
 #	touch /var/lib/dc1/no-auto-update
 #
-# --cron differs from a manual run only in its exit status and two extra
-# gates: it exits 75 (retry next hour) when opted out, while a local-kernel
-# transaction is pending (/var/lib/dc1/local-kernel/pending.json), or when
-# `apk update` failed on all three attempts (usually offline); it then skips
-# the upgrade. Neither mode ever reboots.
+# Both modes defer (exit 75) while a kernel switch is pending.
+# --cron also exits 75 (retry next hour) when opted out or when `apk update`
+# failed on all three attempts (usually offline). Neither mode ever reboots.
 #
 # Steps:
 #   1. `apk update` with a bounded retry (3x15 s). A partial failure is a
@@ -97,32 +95,38 @@ cmp_versions() {
 # ordering is apk's, not sort's.
 index_max() {
 	max=""
-	for v in $(awk -v pkg="$2" '
+	versions=$(awk -v pkg="$2" '
 		/^P:/ { p = substr($0, 3) }
-		/^V:/ && p == pkg { print substr($0, 3) }
-	' "$1"); do
+		/^V:/ && p == pkg {
+			if ($0 !~ /^V:[0-9][0-9a-z._~-]*$/) exit 1
+			print substr($0, 3)
+		}
+	' "$1") || return 1
+	for v in $versions; do
 		[ -n "$max" ] || { max=$v; continue; }
 		# rel is the relation of candidate $v to the running maximum.
-		rel=$(cmp_versions "$v" "$max" 2>/dev/null) || continue
+		rel=$(cmp_versions "$v" "$max" 2>/dev/null) || return 1
 		[ "$rel" = ">" ] && max=$v
 	done
 	printf '%s\n' "$max"
 }
 
-# report_parity -- compare installed versions against the release index and
-# persist the summary. Best-effort: every failure degrades to "unknown",
-# never blocks the upgrade that already happened.
+# Bound both downloads even if a connection stalls during a retry.
+fetch_release_file() {
+	curl -fsSL --connect-timeout 10 --max-time 30 --retry 3 --retry-delay 3 \
+		--retry-all-errors -o "$work/$1" "$URL_BASE/$1"
+}
+
+# Print state fields on stdout, diagnostics on stderr. An incomplete index
+# cannot establish how many packages are behind, even with a valid hash.
 report_parity() {
-	upgrade_result=$1
-	work=$(mktemp -d)
+	work=$(mktemp -d) || return 1
 	trap 'rm -rf "$work"' EXIT
-	curl -fsSL --retry 3 --retry-delay 3 --retry-all-errors \
-		-o "$work/SHA256SUMS" "$URL_BASE/SHA256SUMS" || {
+	fetch_release_file SHA256SUMS || {
 		log "parity: cannot fetch SHA256SUMS (offline?)"
 		return 1
 	}
-	curl -fsSL --retry 3 --retry-delay 3 --retry-all-errors \
-		-o "$work/APKINDEX.tar.gz" "$URL_BASE/APKINDEX.tar.gz" || {
+	fetch_release_file APKINDEX.tar.gz || {
 		log "parity: cannot fetch APKINDEX.tar.gz"
 		return 1
 	}
@@ -141,12 +145,19 @@ report_parity() {
 	}
 
 	behind=0
+	newer=0
+	unknown=0
 	summary=""
 	for package in $OVERLAY_PACKAGES; do
-		inst=$(installed_version "$package")
-		cand=$(index_max "$work/index" "$package")
-		if [ -z "$cand" ]; then
+		if ! cand=$(index_max "$work/index" "$package"); then
+			state="$package: cannot determine release version"
+			unknown=$((unknown + 1))
+		elif [ -z "$cand" ]; then
 			state="$package: absent from release index"
+			unknown=$((unknown + 1))
+		elif ! inst=$(installed_version "$package"); then
+			state="$package: cannot read installed version"
+			unknown=$((unknown + 1))
 		elif [ -z "$inst" ]; then
 			state="$package: not installed"
 			behind=$((behind + 1))
@@ -155,28 +166,33 @@ report_parity() {
 			case "$rel" in
 				"<") state="$package: $inst -> $cand"; behind=$((behind + 1)) ;;
 				"=") state="$package: $inst (in sync)" ;;
-				">") state="$package: $inst (newer than release)" ;;
-				*) state="$package: $inst vs $cand (incomparable)" ;;
+				">") state="$package: $inst (newer than release)"; newer=$((newer + 1)) ;;
+				*) state="$package: $inst vs $cand (incomparable)"; unknown=$((unknown + 1)) ;;
 			esac
 		fi
 		log "parity: $state"
 		summary="$summary$state
 "
 	done
-	if [ "$behind" -eq 0 ]; then
+	if [ "$((behind + newer + unknown))" -eq 0 ]; then
 		log "parity: in sync with the release"
 	else
-		log "parity: $behind of $(echo $OVERLAY_PACKAGES | wc -w) behind the release"
+		log "parity: $behind behind, $newer newer, $unknown unknown"
 	fi
-
-	{
-		echo "last_run=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-		echo "apk_upgrade=$upgrade_result"
-		echo "parity_behind=$behind"
-		printf '%s' "$summary"
-	} >"$STATE_FILE"
-	return 0
+	[ "$unknown" -eq 0 ] || behind=unknown
+	printf '%s\n' "parity_behind=$behind" "parity_newer=$newer" "parity_unknown=$unknown"
+	printf '%s' "$summary"
 }
+
+# Rename a complete summary on the same filesystem. Leave the previous
+# summary intact on a write error, including a full disk after an upgrade.
+save_state() (
+	tmp=$(mktemp -d "$STATE_FILE.tmp.XXXXXX") || exit 1
+	trap 'rm -rf "$tmp"' EXIT
+	printf '%s\n' "last_run=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+		"apk_upgrade=$1" "$2" >"$tmp/state" &&
+		mv -f "$tmp/state" "$STATE_FILE"
+)
 
 # Library mode for the offline tests.
 if [ -n "${DC1_UPDATE_LIB:-}" ]; then
@@ -195,8 +211,8 @@ if [ -e "$MARK_NO_UPDATE" ]; then
 	[ "$cron" = yes ] && exit 75
 	exit 0
 fi
-if [ "$cron" = yes ] && [ -e "$LOCAL_KERNEL_PENDING" ]; then
-	log "local kernel transaction pending ($LOCAL_KERNEL_PENDING); deferring"
+if [ -e "$LOCAL_KERNEL_PENDING" ] || [ -e "${DC1_RUN_DIR:-/run}/dc1-boot-sync.pending" ]; then
+	log "kernel switch pending; deferring until confirmed after reboot"
 	exit 75
 fi
 mkdir -p "$VAR_DIR"
@@ -226,13 +242,8 @@ else
 	upgrade_ok=no
 fi
 
-# The state file records whichever upgrade result preceded it.
-if ! report_parity "$upgrade_ok"; then
-	{
-		echo "last_run=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-		echo "apk_upgrade=$upgrade_ok"
-		echo "parity_behind=unknown"
-	} >"$STATE_FILE"
-fi
+# Neither network trouble nor a failed state write changes the upgrade result.
+parity=$(report_parity) || parity=parity_behind=unknown
+save_state "$upgrade_ok" "$parity" || log "cannot save update state to $STATE_FILE"
 
 [ "$upgrade_ok" = yes ]

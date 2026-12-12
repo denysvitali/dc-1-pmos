@@ -496,7 +496,19 @@ def install(repo, apk, keydir, index=None):
     print('Verified installation; fallback '+active+' preserved. Records: '+str(directory))
 
 
+def require_confirmation_service():
+    require(Path('/run/systemd/system').is_dir() and
+            Path('/proc/1/comm').read_text().strip() == 'systemd',
+            'local kernel installation requires systemd for rollback confirmation. '
+            'On Alpine OpenRC use dc1-migrate upgrade for a published kernel.')
+
+
 def main():
+    if sys.argv[1:] == ['check-host']:
+        require_confirmation_service()
+        return
+    if len(sys.argv) > 1 and sys.argv[1] in ('install', 'install-release'):
+        require_confirmation_service()
     require(os.geteuid() == 0, 'run installer through sudo')
     os.umask(0o077)
     BASE.mkdir(mode=0o700, parents=True, exist_ok=True)

@@ -160,7 +160,6 @@ def parse_owner_status(text):
         charge_current = 0
     return {
         "charge_current": charge_current,
-        "charging_mode": result.get("charging_mode") == "on",
         "auto_update": result.get("auto_update") == "on",
         "auto_suspend": result.get("auto_suspend") == "on",
     }
@@ -353,13 +352,13 @@ class ChargingSettingsWindow(Adw.ApplicationWindow):
         self._profile.connect("notify::selected", self._on_profile)
         controls.add(self._profile)
 
-        self._charging_mode = Adw.SwitchRow(
-            title="Charging mode",
-            subtitle="On the next charger-started boot, stop the desktop and "
-            "network, and shut down the display.",
-        )
-        self._charging_mode.connect("notify::active", self._on_switch)
-        controls.add(self._charging_mode)
+        # The helper retains the legacy preference, but OpenRC has no
+        # charging-only boot path.
+        controls.add(Adw.ActionRow(
+            title="Headless charging",
+            subtitle="Unavailable on Alpine. Connecting a charger can start "
+            "the desktop and networking.",
+        ))
 
         self._auto_update = Adw.SwitchRow(
             title="Automatic updates",
@@ -404,8 +403,7 @@ class ChargingSettingsWindow(Adw.ApplicationWindow):
             self._error.set_visible(False)
 
     def _set_controls_sensitive(self, sensitive):
-        for row in (self._profile, self._charging_mode, self._auto_update,
-                    self._auto_suspend):
+        for row in (self._profile, self._auto_update, self._auto_suspend):
             row.set_sensitive(sensitive)
 
     def _refresh_controls(self):
@@ -427,7 +425,6 @@ class ChargingSettingsWindow(Adw.ApplicationWindow):
                 selected = index
                 break
         self._profile.set_selected(selected)
-        self._charging_mode.set_active(status["charging_mode"])
         self._auto_update.set_active(status["auto_update"])
         self._auto_suspend.set_active(status["auto_suspend"])
         self._building = was_building
@@ -445,12 +442,12 @@ class ChargingSettingsWindow(Adw.ApplicationWindow):
     def _on_switch(self, row, _pspec):
         if self._building or self._busy:
             return
-        if row is self._charging_mode:
-            command = "charging-mode"
-        elif row is self._auto_update:
+        if row is self._auto_update:
             command = "auto-update"
-        else:
+        elif row is self._auto_suspend:
             command = "auto-suspend"
+        else:
+            return
         state = "on" if row.get_active() else "off"
         self._write([command, state])
 

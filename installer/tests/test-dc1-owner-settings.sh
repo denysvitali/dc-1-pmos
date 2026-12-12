@@ -9,27 +9,36 @@ trap 'rm -rf "$TMP"' EXIT
 
 fail() { echo "dc1-owner-settings test failed: $*" >&2; exit 1; }
 
-mkdir -p "$TMP/var"
+mkdir -p "$TMP/var" "$TMP/default"
 printf '3150000\n' >"$TMP/constant_charge_current"
-cat >"$TMP/systemctl" <<'EOF'
+cat >"$TMP/rc-update" <<'EOF'
 #!/bin/sh
-printf '%s\n' "$*" >>"$DC1_TEST_SYSTEMCTL_LOG"
-case $1 in
-enable) [ -f "$DC1_TEST_VAR_DIR/enable-auto-suspend" ] || exit 2 ;;
-stop) [ ! -e "$DC1_TEST_VAR_DIR/enable-auto-suspend" ] || exit 2 ;;
+set -eu
+cd "$DC1_TEST_DIR"
+printf '%s\n' "${0##*/} $*" >>openrc.log
+[ ! -f "fail-$1" ] || exit 1
+case "${0##*/} $*" in
+"rc-update add dc1-sleep-on-blank default") ln -s ../service default/dc1-sleep-on-blank ;;
+"rc-update del dc1-sleep-on-blank default") rm default/dc1-sleep-on-blank ;;
+"rc-service dc1-sleep-on-blank start")
+	[ -f var/enable-auto-suspend ] && [ -L default/dc1-sleep-on-blank ] || exit 2
+	[ ! -f fail-start ] ;;
+"rc-service dc1-sleep-on-blank stop")
+	[ ! -e var/enable-auto-suspend ] || exit 2
+	[ ! -f fail-stop ] ;;
 *) exit 2 ;;
 esac
-[ ! -e "$DC1_TEST_SYSTEMCTL_FAIL" ]
 EOF
-chmod +x "$TMP/systemctl"
-export DC1_TEST_SYSTEMCTL_LOG="$TMP/systemctl.log"
-export DC1_TEST_SYSTEMCTL_FAIL="$TMP/systemctl.fail"
-export DC1_TEST_VAR_DIR="$TMP/var"
+chmod +x "$TMP/rc-update"
+ln -s rc-update "$TMP/rc-service"
+export DC1_TEST_DIR="$TMP"
 
 DC1_OWNER_SETTINGS_LIB=1 \
 DC1_OWNER_VAR_DIR="$TMP/var" \
 DC1_OWNER_CHARGE_CURRENT="$TMP/constant_charge_current" \
-DC1_OWNER_SYSTEMCTL="$TMP/systemctl" \
+DC1_OWNER_RC_UPDATE="$TMP/rc-update" \
+DC1_OWNER_RC_SERVICE="$TMP/rc-service" \
+DC1_OWNER_DEFAULT_RUNLEVEL="$TMP/default" \
 	. "$HELPER"
 
 status_value() {
@@ -67,34 +76,55 @@ set_feature auto-update on
 	fail "temporary marker file was left behind"
 
 echo "-- automatic sleep applies the marker and service together without reboot"
+link="$TMP/default/dc1-sleep-on-blank"
+opt_in_file="$TMP/var/enable-auto-suspend"
+touch "$opt_in_file"
+[ "$(status_value auto_suspend)" = off ] || fail "restored marker enabled automatic sleep"
+[ ! -e "$TMP/openrc.log" ] || fail "status changed the service"
+rm "$opt_in_file"
 set_auto_suspend on
 [ "$(status_value auto_suspend)" = on ] || fail "automatic sleep opt-in missing"
 set_auto_suspend on
-[ "$(tail -n 1 "$TMP/systemctl.log")" = 'enable --now dc1-sleep-on-blank.service' ] ||
-	fail "automatic sleep did not enable/start its conditional unit"
+[ "$(tail -n 1 "$TMP/openrc.log")" = 'rc-service dc1-sleep-on-blank start' ] ||
+	fail "automatic sleep did not start its helper"
 set_auto_suspend off
 [ "$(status_value auto_suspend)" = off ] || fail "automatic sleep opt-in not removed"
+[ ! -L "$link" ] || fail "service still in default runlevel"
 set_auto_suspend off
-[ "$(tail -n 1 "$TMP/systemctl.log")" = 'stop dc1-sleep-on-blank.service' ] ||
+[ "$(tail -n 1 "$TMP/openrc.log")" = 'rc-service dc1-sleep-on-blank stop' ] ||
 	fail "automatic sleep did not stop its helper"
 
 echo "-- failed service start rolls back a new opt-in, preserving an existing choice"
-touch "$TMP/systemctl.fail"
+touch "$TMP/fail-add"
+! set_auto_suspend on >/dev/null 2>&1 || fail "failed enable reported success"
+[ ! -e "$opt_in_file" ] || fail "failed enable left the marker"
+rm "$TMP/fail-add"
+touch "$TMP/fail-start"
 ! set_auto_suspend on >/dev/null 2>&1 || fail "failed start reported success"
-[ "$(status_value auto_suspend)" = off ] || fail "failed start left a new opt-in"
-touch "$TMP/var/enable-auto-suspend"
+[ ! -e "$opt_in_file" ] && [ ! -L "$link" ] || fail "failed start left a new opt-in"
+rm "$TMP/fail-start"
+set_auto_suspend on
+touch "$TMP/fail-start"
 ! set_auto_suspend on >/dev/null 2>&1 || fail "failed repeat start reported success"
 [ "$(status_value auto_suspend)" = on ] || fail "failed start removed the prior choice"
+rm "$TMP/fail-start"
+touch "$TMP/fail-stop"
 ! set_auto_suspend off >/dev/null 2>&1 || fail "failed stop reported success"
-[ "$(status_value auto_suspend)" = off ] || fail "failed stop retained sleep authorization"
-rm "$TMP/systemctl.fail"
+[ ! -e "$opt_in_file" ] && [ ! -L "$link" ] || fail "failed stop retained sleep authorization"
+rm "$TMP/fail-stop"
+set_auto_suspend on
+touch "$TMP/fail-del"
+! set_auto_suspend off >/dev/null 2>&1 || fail "failed disable reported success"
+[ ! -e "$opt_in_file" ] || fail "failed disable retained sleep authorization"
+rm "$TMP/fail-del"
+set_auto_suspend off
 
 echo "-- unknown commands and states fail closed"
 ! set_feature suspend on >/dev/null 2>&1 || fail "unknown feature accepted"
 ! set_feature auto-update maybe >/dev/null 2>&1 || fail "unknown state accepted"
-before=$(cat "$TMP/systemctl.log")
+before=$(cat "$TMP/openrc.log")
 ! set_auto_suspend maybe >/dev/null 2>&1 || fail "unknown automatic sleep state accepted"
 [ "$(status_value auto_suspend)" = off ] || fail "invalid state changed the marker"
-[ "$(cat "$TMP/systemctl.log")" = "$before" ] || fail "invalid state controlled a service"
+[ "$(cat "$TMP/openrc.log")" = "$before" ] || fail "invalid state controlled a service"
 
 echo "dc1-owner-settings tests passed"

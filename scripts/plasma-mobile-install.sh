@@ -1,10 +1,15 @@
 #!/bin/sh
+# Legacy postmarketOS only. Vanilla Alpine ships Plasma Mobile as its desktop.
 # Add a Plasma Mobile session to an installed DC-1 (run on the tablet as root).
 #
 # Additive: GNOME stays installed and remains the default session. Afterwards
 # the owner picks a session with `dc1-session --now plasma-mobile` and
 # returns with `dc1-session --now gnome`. Removal: scripts/plasma-mobile-remove.sh.
 set -eu
+case "$(grep '^ID=' /etc/os-release 2>/dev/null)" in
+	ID=postmarketos|ID='"postmarketos"'|ID="'postmarketos'") ;;
+	*) echo "This helper is for legacy postmarketOS only. Vanilla Alpine ships Plasma Mobile." >&2; exit 1 ;;
+esac
 [ "$(id -u)" -eq 0 ] || { echo "run as root" >&2; exit 1; }
 
 # postmarketos-ui-plasma-mobile: pmOS Plasma Mobile meta package (KWin,

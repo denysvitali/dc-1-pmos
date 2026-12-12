@@ -6,6 +6,7 @@ from pathlib import Path
 import tempfile
 from types import SimpleNamespace
 import unittest
+from unittest.mock import Mock
 
 SOURCE = Path(__file__).resolve().parents[2] / "aports/dc1-desktop/dc1-charging-settings"
 tree = ast.parse(SOURCE.read_text())
@@ -13,7 +14,8 @@ functions = {"amps", "profile_choices", "rate_explanation", "read_text", "read_p
 nodes = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name in functions]
 namespace = {"CHARGE_PROFILES": (("Conservative", 2_000_000), ("Default", 3_150_000)), "glob": glob, "os": os}
 window = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "ChargingSettingsWindow")
-methods = [node for node in window.body if isinstance(node, ast.FunctionDef) and node.name in {"_refresh_controls", "_on_profile"}]
+methods = [node for node in window.body if isinstance(node, ast.FunctionDef)
+           and node.name in {"_refresh_controls", "_set_controls_sensitive", "_on_profile", "_on_switch"}]
 controls_class = ast.parse("class Controls: pass").body[0]
 controls_class.body = methods
 nodes.append(controls_class)
@@ -55,7 +57,7 @@ class ChargingSettingsTests(unittest.TestCase):
         controls._write = writes.append
         controls._set_controls_sensitive = lambda value: None
         controls._set_error = lambda value: None
-        for name in ("_charging_mode", "_auto_update", "_auto_suspend"):
+        for name in ("_auto_update", "_auto_suspend"):
             setattr(controls, name, SimpleNamespace(set_active=lambda value: None))
         class Profile:
             def set_model(self, model): self.model = model
@@ -74,6 +76,32 @@ class ChargingSettingsTests(unittest.TestCase):
         self.assertEqual(writes, [])
         controls._profile.set_selected(1)
         self.assertEqual(writes, [["charge-current", "3150000"]])
+
+    def test_legacy_charging_preference_does_not_control_a_switch(self):
+        controls = namespace["Controls"]()
+        controls._busy = controls._building = False
+        controls._profile_choices = list(namespace["CHARGE_PROFILES"])
+        controls._profile = Mock()
+        controls._auto_update = Mock()
+        controls._auto_suspend = Mock()
+        controls._set_error = Mock()
+        writes = []
+        controls._write = writes.append
+        namespace["Gtk"] = SimpleNamespace(INVALID_LIST_POSITION=0xffffffff)
+        for preference in ("on", "off"):
+            output = (f"charging_mode={preference}\ncharge_current=3150000\n"
+                      "auto_update=on\nauto_suspend=off\n")
+            namespace["run_helper"] = lambda args: (0, output, "")
+            controls._refresh_controls()
+            controls._auto_update.set_active.assert_called_with(True)
+            controls._auto_suspend.set_active.assert_called_with(False)
+        controls._on_switch(object(), None)
+        self.assertEqual(writes, [])
+        controls._auto_update.get_active.return_value = False
+        controls._on_switch(controls._auto_update, None)
+        controls._auto_suspend.get_active.return_value = True
+        controls._on_switch(controls._auto_suspend, None)
+        self.assertEqual(writes, [["auto-update", "off"], ["auto-suspend", "on"]])
 
     def test_temperature_requires_a_present_pack_gauge(self):
         with tempfile.TemporaryDirectory() as root:

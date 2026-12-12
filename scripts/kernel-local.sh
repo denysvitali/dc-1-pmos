@@ -16,6 +16,10 @@ case "$action" in build|install|build-install) ;; *) usage ;; esac
 [ "$action:$reboot" != build:yes ] || usage
 
 repo=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+# The rollback confirmation unit only runs on legacy systemd installations.
+if [ "$action" != build ]; then
+	python3 "$repo/scripts/kernel-local-install.py" check-host
+fi
 work=${DC1_KERNEL_WORK:-$repo/work/alpine}
 mkdir -p "$work"
 work=$(CDPATH= cd -- "$work" && pwd)
