@@ -5,6 +5,8 @@ The GNOME, GDM and systemd notes below describe the earlier postmarketOS
 image. The [Chromium WebGPU settings](#chromium-webgpu) also ship in
 Vanilla Alpine.
 
+To switch builds, follow the [migration guide](migration.md) before flashing.
+
 ## Provisioning and package compatibility
 
 The installer supplies a libelogind-to-libsystemd compatibility symlink and

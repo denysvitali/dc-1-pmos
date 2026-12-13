@@ -248,42 +248,9 @@ Exit status is 0 for an exact match, 1 for older, missing or newer packages,
 
 ### Migrating from an older postmarketOS install (opt-in)
 
-Existing postmarketOS installs stay on the legacy `latest` channel.
-To prepare a clean Alpine install, close active apps and run the migration
-helper on the tablet. It asks for confirmation, backs up your home (excluding
-`.cache` by default), Wi-Fi profiles, SSH host keys and DC-1 preferences, and
-verifies the Alpine installer. It does not flash the tablet.
-
-```sh
-curl -fsSL -o /tmp/dc1-migrate.sh \
-  https://github.com/denysvitali/dc-1-pmos/raw/main/scripts/dc1-migrate.sh
-sudo sh /tmp/dc1-migrate.sh opt-in
-sudo sha256sum /tmp/dc1-vanilla-alpine-migration/dc1-backup.tar.gz
-```
-
-Use `--output-dir DIR` outside the selected home if the default temporary
-directory lacks room for the compressed archive and installer. Use a
-filesystem that supports private files. **The backup contains secrets and
-is unencrypted.** Keep it private, including during transfer.
-
-Before rebooting or flashing, copy `dc1-backup.tar.gz`, `installer-boot.img`
-and `SHA256SUMS` to a trusted computer. From that directory run
-`sha256sum dc1-backup.tar.gz` and compare it with the tablet's result. Check
-`tar -tzf dc1-backup.tar.gz` for the files you need. Then follow the
-[installation steps](#step-1--verify-the-download), including installer
-verification. A copy on the tablet can disappear on reboot or be erased
-by installation.
-
-After installing, copy your verified archive back to a private location.
-Restore needs temporary space for the uncompressed data. If `/tmp` lacks
-space, replace `sudo` in both commands with
-`sudo env TMPDIR=/path/to/private-directory` on a larger filesystem.
-Preview the restore before allowing it to overwrite files in the new account.
-
-```sh
-sudo dc1-migrate restore /path/to/dc1-backup.tar.gz --dry-run
-sudo dc1-migrate restore /path/to/dc1-backup.tar.gz
-```
+Follow the [postmarketOS to Alpine migration guide](migration.md) before
+rebooting or flashing. The clean install erases your existing Linux system.
+Verify your backup on another computer first.
 
 ### Updating an old (pre-August-2026) installation
 

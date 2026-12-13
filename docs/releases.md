@@ -4,7 +4,7 @@ Each successful push build on `main` publishes a retained prerelease named
 `alpine-build-N`, where N is GitHub's workflow run number, then refreshes
 [the Vanilla Alpine channel](https://github.com/denysvitali/dc-1-pmos/releases/tag/alpine-latest).
 The legacy postmarketOS tags `latest` and `build-N` stay untouched. See
-[migration](installation.md#migrating-from-an-older-postmarketos-install-opt-in)
+[migration](migration.md)
 to opt in from postmarketOS.
 
 Browse [all releases](https://github.com/denysvitali/dc-1-pmos/releases) and

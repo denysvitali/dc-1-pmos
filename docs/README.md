@@ -9,6 +9,7 @@ and the measurements supporting them. A successful build is not hardware validat
 | Guide | Covers |
 | --- | --- |
 | [Installation](installation.md) | Prerequisites, unlocking, on-device and Linux-host installation, updates, buttons, charging mode, and recovery limits |
+| [Migrate from postmarketOS and GNOME](migration.md) | Back up, verify the off-device copy, install Alpine and restore your files |
 | [USB docking](usb-docking.md) | Driver coverage, modules package, dock compatibility and acceptance tests |
 | [Battery and charging](power.md) | Charge profiles, battery percentage limitations, and owner controls |
 | [Waydroid Manager](waydroid.md) | Install, open, diagnose and remove Android |

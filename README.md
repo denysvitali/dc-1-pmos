@@ -10,6 +10,7 @@ directly from official Alpine edge repositories — with zero postmarketOS or
 systemd forks.
 
 **Start here:** [Installation](docs/installation.md) ·
+[Migrate from pmOS / GNOME](docs/migration.md) ·
 [Vanilla Alpine Downloads (`alpine-latest`)](https://github.com/denysvitali/dc-1-pmos/releases/tag/alpine-latest) ·
 [Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md)
 
@@ -76,7 +77,7 @@ model and records sourced board specifications.
 - **Opt-in channel & migration:** Vanilla Alpine releases publish under
   **`alpine-latest`** (retained `alpine-build-<N>`), leaving the legacy
   postmarketOS `latest` release untouched so existing tablets are never broken
-  or auto-migrated. Follow the [migration guide](docs/installation.md#migrating-from-an-older-postmarketos-install-opt-in)
+  or auto-migrated. Follow the [migration guide](docs/migration.md)
   to back up your data off-device and fetch the verified installer. On Vanilla Alpine,
   `crond` runs `dc1-update` weekly to follow `alpine-latest`. In **Charging
   Profile**, tap **Check** to [compare package versions](docs/installation.md#staying-current)
